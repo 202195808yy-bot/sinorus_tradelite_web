@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Предложения по {{ rfq.number }}{% endblock %}
+{% block title %}{{ t.offers_title }} {{ rfq.number }}{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Сравнение предложений по {{ rfq.number }} — {{ rfq.title }}</h4>
+<h4 class="fw-bold mb-3">{{ t.offers_title }} {{ rfq.number }} — {{ rfq.title }}</h4>
 <div class="tl-card p-3 mb-4">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Поставщик</th><th>Цена</th><th>MOQ</th><th>Срок (дн.)</th><th>Incoterms</th><th>Статус</th><th></th></tr></thead>
+    <thead><tr><th>{{ t.col_supplier }}</th><th>{{ t.offers_col_price }}</th><th>{{ t.cat_col_moq }}</th><th>{{ t.offers_col_lead }}</th><th>{{ t.col_incoterms }}</th><th>{{ t.col_status }}</th><th></th></tr></thead>
     <tbody>
       {% for off in offers %}
       <tr>
-        <td>{{ off.supplier_company.name_ru }}</td>
+        <td>{% if ui_lang == 'zh' %}{{ off.supplier_company.name_cn|default:off.supplier_company.name_ru }}{% else %}{{ off.supplier_company.name_ru }}{% endif %}</td>
         <td class="fw-bold">{{ off.price }} {{ off.currency }}</td>
         <td>{{ off.moq }}</td>
         <td>{{ off.lead_days }}</td>
@@ -20,24 +20,24 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="accept_offer">
             <input type="hidden" name="offer_id" value="{{ off.pk }}">
-            <button type="submit" class="btn btn-sm btn-success">Подтвердить и создать заказ</button>
+            <button type="submit" class="btn btn-sm btn-success">{{ t.offers_accept }}</button>
           </form>
           {% endif %}
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" class="text-center text-muted">Предложений пока нет.</td></tr>
+      <tr><td colspan="7" class="text-center text-muted">{{ t.offers_empty }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 {% if user_role in "supplier admin" %}
 <div class="tl-card p-4" style="max-width: 560px;">
-  <h6 class="fw-bold mb-3">Подать коммерческое предложение / 提交供应商报价</h6>
+  <h6 class="fw-bold mb-3">{{ t.offers_submit_title }}</h6>
   <form method="post">
     {% csrf_token %}
     {{ offer_form.as_p }}
-    <button type="submit" class="btn btn-primary">Отправить предложение</button>
+    <button type="submit" class="btn btn-primary">{{ t.offers_submit_btn }}</button>
   </form>
 </div>
 {% endif %}

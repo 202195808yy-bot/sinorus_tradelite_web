@@ -76,3 +76,28 @@ def error_404(request, exception=None):
 
 def error_500(request):
     return render(request, "500.html", status=500)
+
+
+from django.contrib import messages as dj_messages
+from django.shortcuts import redirect
+from django.views.decorators.http import require_POST
+from .i18n import LOCALE_MAP, UI_TEXT, normalize_lang
+
+
+@require_POST
+def set_language(request):
+    """Switch active UI language (RU / ZH / EN), persist in session + cookie + user.locale."""
+    lang = normalize_lang(request.POST.get("lang"))
+    request.session["ui_lang"] = lang
+    if request.user.is_authenticated:
+        new_locale = LOCALE_MAP[lang]
+        if getattr(request.user, "locale", None) != new_locale:
+            request.user.locale = new_locale
+            request.user.save(update_fields=["locale"])
+    dj_messages.success(request, UI_TEXT[lang]["lang_switched"])
+    next_url = request.POST.get("next") or request.META.get("HTTP_REFERER") or "/"
+    if not next_url.startswith("/"):
+        next_url = "/"
+    response = redirect(next_url)
+    response.set_cookie("tradelite_lang", lang, max_age=365 * 24 * 3600, samesite="Lax")
+    return response
