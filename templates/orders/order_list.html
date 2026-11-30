@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Заказы — SinoRus TradeLite{% endblock %}
+{% block title %}{{ t.orders_title }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Реестр заказов / 订单列表</h4>
+<h4 class="fw-bold mb-3">{{ t.orders_title }}</h4>
 <div class="tl-card p-3">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Номер</th><th>Покупатель</th><th>Поставщик</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
+    <thead><tr><th>{{ t.col_number }}</th><th>{{ t.col_buyer }}</th><th>{{ t.col_supplier }}</th><th>{{ t.col_amount }}</th><th>{{ t.col_status }}</th><th></th></tr></thead>
     <tbody>
       {% for o in orders %}
       <tr>
         <td>{{ o.number }}</td>
-        <td>{{ o.buyer_company.name_ru }}</td>
-        <td>{{ o.supplier_company.name_ru }}</td>
+        <td>{% if ui_lang == 'zh' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }}{% endif %}</td>
+        <td>{% if ui_lang == 'zh' %}{{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.supplier_company.name_ru }}{% endif %}</td>
         <td>{{ o.total_amount }} {{ o.currency }}</td>
         <td><span class="badge bg-primary">{{ o.status }}</span></td>
-        <td><a href="{% url 'orders:detail' o.pk %}" class="btn btn-sm btn-outline-primary">Открыть</a></td>
+        <td><a href="{% url 'orders:detail' o.pk %}" class="btn btn-sm btn-outline-primary">{{ t.btn_open }}</a></td>
       </tr>
       {% empty %}
-      <tr><td colspan="6" class="text-center text-muted">Заказов нет.</td></tr>
+      <tr><td colspan="6" class="text-center text-muted">{{ t.empty_orders }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

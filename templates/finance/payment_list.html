@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Счета и платежи{% endblock %}
+{% block title %}{{ t.pay_title }}{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Реестр счетов и платежей / 账单与收付款</h4>
+<h4 class="fw-bold mb-3">{{ t.pay_title }}</h4>
 <div class="tl-card p-3 mb-4">
   <table class="table align-middle mb-0">
-    <thead><tr><th>Номер</th><th>Заказ</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
+    <thead><tr><th>{{ t.col_number }}</th><th>{{ t.col_order }}</th><th>{{ t.col_amount }}</th><th>{{ t.col_status }}</th><th></th></tr></thead>
     <tbody>
       {% for p in payments %}
       <tr>
@@ -14,18 +14,18 @@
         <td><span class="badge bg-secondary">{{ p.status }}</span></td>
         <td>
           {% if p.status != "confirmed" and user_role in "buyer finance admin" %}
-          <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="confirm_id" value="{{ p.pk }}"><button class="btn btn-sm btn-success">Подтвердить оплату</button></form>
+          <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="confirm_id" value="{{ p.pk }}"><button class="btn btn-sm btn-success">{{ t.pay_confirm }}</button></form>
           {% endif %}
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="5" class="text-center text-muted">Платежей нет.</td></tr>
+      <tr><td colspan="5" class="text-center text-muted">{{ t.pay_empty }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 <div class="tl-card p-3" style="max-width: 560px;">
-  <h6 class="fw-bold">Выставить счёт</h6>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Создать счёт</button></form>
+  <h6 class="fw-bold">{{ t.pay_create_title }}</h6>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">{{ t.pay_create_btn }}</button></form>
 </div>
 {% endblock %}

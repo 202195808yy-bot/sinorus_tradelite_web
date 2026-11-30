@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Запросы RFQ — SinoRus TradeLite{% endblock %}
+{% block title %}{{ t.rfq_list_title }} — SinoRus TradeLite{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Реестр запросов цены (RFQ) / 询价单列表</h4>
+  <h4 class="fw-bold mb-0">{{ t.rfq_list_title }}</h4>
   {% if user_role in "buyer admin" %}
-  <a href="{% url 'procurement:create' %}" class="btn btn-primary">+ Новый RFQ / 新建询价</a>
+  <a href="{% url 'procurement:create' %}" class="btn btn-primary">{{ t.rfq_new }}</a>
   {% endif %}
 </div>
 <div class="tl-card p-3">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Номер</th><th>Товар</th><th>Объём</th><th>Incoterms</th><th>Дедлайн</th><th>Статус</th><th></th></tr></thead>
+    <thead><tr><th>{{ t.col_number }}</th><th>{{ t.col_product }}</th><th>{{ t.col_qty }}</th><th>{{ t.col_incoterms }}</th><th>{{ t.col_deadline }}</th><th>{{ t.col_status }}</th><th></th></tr></thead>
     <tbody>
       {% for r in rfqs %}
       <tr>
@@ -19,10 +19,10 @@
         <td>{{ r.incoterms }}</td>
         <td>{{ r.deadline|default:"—" }}</td>
         <td><span class="badge bg-info text-dark">{{ r.status }}</span></td>
-        <td><a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">Предложения</a></td>
+        <td><a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">{{ t.rfq_offers_btn }}</a></td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" class="text-center text-muted">Запросов нет.</td></tr>
+      <tr><td colspan="7" class="text-center text-muted">{{ t.rfq_empty }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

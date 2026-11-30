@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Пользователи и RBAC{% endblock %}
+{% block title %}{{ t.adm_users_title }}{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Управление пользователями и ролями (RBAC) / 用户与权限管理</h4>
+<h4 class="fw-bold mb-3">{{ t.adm_users_title }}</h4>
 <div class="tl-card p-3">
   <table class="table align-middle mb-0">
-    <thead><tr><th>Логин</th><th>ФИО</th><th>Компания</th><th>Роль</th><th>Сменить роль</th></tr></thead>
+    <thead><tr><th>{{ t.adm_col_login }}</th><th>{{ t.adm_col_fio }}</th><th>{{ t.adm_col_company }}</th><th>{{ t.adm_col_role }}</th><th>{{ t.adm_col_change }}</th></tr></thead>
     <tbody>
       {% for u in users %}
       <tr>
         <td>{{ u.username }}</td>
         <td>{{ u.full_name }}</td>
-        <td>{{ u.company.name_ru|default:"—" }}</td>
+        <td>{% if u.company %}{% if ui_lang == 'zh' %}{{ u.company.name_cn|default:u.company.name_ru }}{% else %}{{ u.company.name_ru }}{% endif %}{% else %}—{% endif %}</td>
         <td><span class="badge bg-primary">{{ u.role_code }}</span></td>
         <td>
           <form method="post" class="d-flex gap-2">
@@ -19,7 +19,7 @@
             <select name="role_id" class="form-select form-select-sm" style="max-width: 180px;">
               {% for r in roles %}<option value="{{ r.pk }}" {% if u.role_id == r.pk %}selected{% endif %}>{{ r.code }}</option>{% endfor %}
             </select>
-            <button type="submit" class="btn btn-sm btn-outline-primary">Сохранить</button>
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ t.btn_save }}</button>
           </form>
         </td>
       </tr>

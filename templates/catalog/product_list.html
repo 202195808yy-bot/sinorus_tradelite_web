@@ -1,27 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Каталог — SinoRus TradeLite{% endblock %}
+{% block title %}{{ t.cat_title }} — SinoRus TradeLite{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Каталог номенклатуры / 双语商品目录</h4>
+  <h4 class="fw-bold mb-0">{{ t.cat_title }}</h4>
   {% if user_role in "supplier admin" %}
-  <a href="{% url 'catalog:create' %}" class="btn btn-primary">+ Добавить товар / 新增商品</a>
+  <a href="{% url 'catalog:create' %}" class="btn btn-primary">{{ t.cat_add }}</a>
   {% endif %}
 </div>
 <div class="tl-card p-3">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Наименование (RU / CN)</th><th>Код ТН ВЭД</th><th>Категория</th><th>MOQ</th><th>Поставщик</th><th></th></tr></thead>
+    <thead><tr><th>{{ t.cat_col_name }}</th><th>{{ t.cat_col_hs }}</th><th>{{ t.cat_col_category }}</th><th>{{ t.cat_col_moq }}</th><th>{{ t.col_supplier }}</th><th></th></tr></thead>
     <tbody>
       {% for p in products %}
       <tr>
-        <td><strong>{{ p.title_ru }}</strong><div class="small text-muted">{{ p.title_cn }}</div></td>
+        <td>
+          {% if ui_lang == 'zh' %}
+            <strong>{{ p.title_cn|default:p.title_ru }}</strong><div class="small text-muted">{{ p.title_ru }}</div>
+          {% else %}
+            <strong>{{ p.title_ru }}</strong><div class="small text-muted">{{ p.title_cn }}</div>
+          {% endif %}
+        </td>
         <td>{{ p.hs_code }}</td>
-        <td>{{ p.category.name_ru }}</td>
+        <td>{% if ui_lang == 'zh' %}{{ p.category.name_cn|default:p.category.name_ru }}{% else %}{{ p.category.name_ru }}{% endif %}</td>
         <td>{{ p.moq }} {{ p.unit }}</td>
-        <td>{{ p.supplier_company.name_ru }}</td>
-        <td>{% if user_role in "supplier admin" %}<a href="{% url 'catalog:edit' p.pk %}" class="btn btn-sm btn-outline-primary">Правка</a>{% endif %}</td>
+        <td>{% if ui_lang == 'zh' %}{{ p.supplier_company.name_cn|default:p.supplier_company.name_ru }}{% else %}{{ p.supplier_company.name_ru }}{% endif %}</td>
+        <td>{% if user_role in "supplier admin" %}<a href="{% url 'catalog:edit' p.pk %}" class="btn btn-sm btn-outline-primary">{{ t.btn_edit }}</a>{% endif %}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="6" class="text-center text-muted">Каталог пуст.</td></tr>
+      <tr><td colspan="6" class="text-center text-muted">{{ t.cat_empty }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

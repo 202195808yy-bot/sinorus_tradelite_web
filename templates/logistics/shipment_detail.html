@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Отгрузка {{ shipment.number }}{% endblock %}
+{% block title %}{{ t.log_detail_title }} {{ shipment.number }}{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Карточка отгрузки {{ shipment.number }} (Заказ {{ shipment.order.number }})</h4>
+<h4 class="fw-bold mb-3">{{ t.log_detail_title }} {{ shipment.number }} ({{ t.order_prefix }} {{ shipment.order.number }})</h4>
 <div class="row g-4">
   <div class="col-md-7">
     <div class="tl-card p-3">
-      <h6 class="fw-bold mb-3">История трекинга / 跨境物流轨迹</h6>
+      <h6 class="fw-bold mb-3">{{ t.log_history_title }}</h6>
       <ul class="list-group list-group-flush">
         {% for ev in events %}
         <li class="list-group-item px-0"><strong>{{ ev.status_code }}</strong> — {{ ev.location }} <span class="text-muted small">({{ ev.event_at }})</span></li>
         {% empty %}
-        <li class="list-group-item px-0 text-muted">Событий нет.</li>
+        <li class="list-group-item px-0 text-muted">{{ t.log_empty_events }}</li>
         {% endfor %}
       </ul>
     </div>
@@ -18,11 +18,11 @@
   {% if user_role in "supplier logistics admin" %}
   <div class="col-md-5">
     <div class="tl-card p-3">
-      <h6 class="fw-bold mb-3">Добавить событие маршрута</h6>
+      <h6 class="fw-bold mb-3">{{ t.log_add_event }}</h6>
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit" class="btn btn-primary">Обновить трекинг</button>
+        <button type="submit" class="btn btn-primary">{{ t.log_update_btn }}</button>
       </form>
     </div>
   </div>
