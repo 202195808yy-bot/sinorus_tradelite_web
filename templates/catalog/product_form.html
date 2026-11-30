@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Карточка товара — SinoRus TradeLite{% endblock %}
+{% block content %}
+<div class="tl-card p-4 mx-auto" style="max-width: 680px;">
+  <h4 class="fw-bold mb-3">Карточка товара / 商品编辑</h4>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Сохранить / 保存</button>
+    <a href="{% url 'catalog:list' %}" class="btn btn-outline-secondary">Отмена</a>
+  </form>
+</div>
+{% endblock %}

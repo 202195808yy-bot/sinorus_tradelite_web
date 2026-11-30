@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Справочники и аудит{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Системные справочники и журнал аудита / 字典与审计日志</h4>
+<div class="row g-4">
+  <div class="col-md-4">
+    <div class="tl-card p-3">
+      <h6 class="fw-bold">Типы документов</h6>
+      {% for dt in doc_types %}<div>{{ dt.code }} — {{ dt.name_ru }}</div>{% endfor %}
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="tl-card p-3">
+      <h6 class="fw-bold">Журнал аудита (AuditLog)</h6>
+      {% for a in audit_logs %}<div class="small border-bottom py-1">{{ a.action }} ({{ a.target_model }}) · {{ a.created_at }}</div>{% empty %}<div class="text-muted small">Записей нет.</div>{% endfor %}
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="tl-card p-3">
+      <h6 class="fw-bold">Офлайн-синхронизация (SyncLog)</h6>
+      {% for s in sync_logs %}<div class="small border-bottom py-1">{{ s.entity }} {{ s.operation }} [{{ s.status }}]</div>{% empty %}<div class="text-muted small">Записей нет.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

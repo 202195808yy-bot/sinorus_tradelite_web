@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Поиск — SinoRus TradeLite{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Глобальный поиск / 全局检索: «{{ q }}»</h4>
+<div class="row g-3">
+  <div class="col-md-4"><div class="tl-card p-3"><h6>Заказы ({{ orders|length }})</h6>{% for o in orders %}<div><a href="{% url 'orders:detail' o.pk %}">{{ o.number }}</a></div>{% empty %}<div class="text-muted small">Нет совпадений</div>{% endfor %}</div></div>
+  <div class="col-md-4"><div class="tl-card p-3"><h6>Запросы RFQ ({{ rfqs|length }})</h6>{% for r in rfqs %}<div><a href="{% url 'procurement:offers' r.pk %}">{{ r.number }} — {{ r.title }}</a></div>{% empty %}<div class="text-muted small">Нет совпадений</div>{% endfor %}</div></div>
+  <div class="col-md-4"><div class="tl-card p-3"><h6>Каталог ({{ products|length }})</h6>{% for p in products %}<div>{{ p.title_ru }} ({{ p.hs_code }})</div>{% empty %}<div class="text-muted small">Нет совпадений</div>{% endfor %}</div></div>
+</div>
+{% endblock %}

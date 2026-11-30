@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Аналитика и отчёты{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0">Аналитика и отчётность (M9) / 经营分析报表</h4>
+  <a href="?export=csv" class="btn btn-outline-primary">Экспорт CSV</a>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="tl-card p-3"><div class="small text-muted">Объём заказов</div><div class="tl-kpi-value">{{ summary.total_volume|default:0 }}</div></div></div>
+  <div class="col-md-4"><div class="tl-card p-3"><div class="small text-muted">Всего заказов</div><div class="tl-kpi-value">{{ summary.total_count|default:0 }}</div></div></div>
+  <div class="col-md-4"><div class="tl-card p-3"><div class="small text-muted">Инциденты</div><div class="tl-kpi-value text-danger">{{ incidents_count }}</div></div></div>
+</div>
+<div class="tl-card p-3">
+  <table class="table mb-0">
+    <thead><tr><th>Статус</th><th>Кол-во</th><th>Сумма</th></tr></thead>
+    <tbody>
+      {% for row in by_status %}
+      <tr><td>{{ row.status }}</td><td>{{ row.cnt }}</td><td>{{ row.amt }}</td></tr>
+      {% empty %}
+      <tr><td colspan="3" class="text-muted text-center">Нет данных.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

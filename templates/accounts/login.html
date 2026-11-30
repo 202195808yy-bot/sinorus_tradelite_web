@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Вход — SinoRus TradeLite{% endblock %}
+{% block content %}
+<div class="tl-card p-4 mx-auto mt-4" style="max-width: 440px;">
+  <h4 class="fw-bold text-center mb-3">Вход в SinoRus TradeLite</h4>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary w-100">Войти / 登录</button>
+  </form>
+  <div class="text-center mt-3 small">
+    Нет аккаунта? <a href="{% url 'accounts:register' %}">Регистрация компании / 企业注册</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Логистика — SinoRus TradeLite{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Реестр партий отгрузки / 发运批次列表</h4>
+<div class="tl-card p-3">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Партия</th><th>Заказ</th><th>Перевозчик</th><th>ТС / Трек</th><th>Статус</th><th></th></tr></thead>
+    <tbody>
+      {% for s in shipments %}
+      <tr>
+        <td>{{ s.number }}</td>
+        <td>{{ s.order.number }}</td>
+        <td>{{ s.carrier.name_ru }}</td>
+        <td>{{ s.vehicle_no }} / {{ s.tracking_no }}</td>
+        <td><span class="badge bg-primary">{{ s.status }}</span></td>
+        <td><a href="{% url 'logistics:detail' s.pk %}" class="btn btn-sm btn-outline-primary">Трекинг</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="text-center text-muted">Отгрузок нет.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

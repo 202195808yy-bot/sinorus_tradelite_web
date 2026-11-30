@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Чат {{ order.number }}{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Двуязычный чат сделки {{ order.number }} (RU↔ZH)</h4>
+<div class="tl-card p-3 mb-3">
+  {% for m in chat_messages %}
+  <div class="border-bottom py-2">
+    <div class="small text-muted">{{ m.sender.full_name|default:m.sender.username }} · {{ m.created_at }}</div>
+    <div>{{ m.body_original }}</div>
+    {% if m.body_translated %}<div class="small text-primary">{{ m.body_translated }}</div>{% endif %}
+  </div>
+  {% empty %}
+  <div class="text-muted small">Сообщений пока нет.</div>
+  {% endfor %}
+</div>
+<div class="tl-card p-3">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Отправить с переводом</button>
+  </form>
+</div>
+{% endblock %}

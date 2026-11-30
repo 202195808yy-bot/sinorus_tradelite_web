@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Заказы — SinoRus TradeLite{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Реестр заказов / 订单列表</h4>
+<div class="tl-card p-3">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Номер</th><th>Покупатель</th><th>Поставщик</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
+    <tbody>
+      {% for o in orders %}
+      <tr>
+        <td>{{ o.number }}</td>
+        <td>{{ o.buyer_company.name_ru }}</td>
+        <td>{{ o.supplier_company.name_ru }}</td>
+        <td>{{ o.total_amount }} {{ o.currency }}</td>
+        <td><span class="badge bg-primary">{{ o.status }}</span></td>
+        <td><a href="{% url 'orders:detail' o.pk %}" class="btn btn-sm btn-outline-primary">Открыть</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="text-center text-muted">Заказов нет.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}403 — Доступ запрещён / 无访问权限{% endblock %}
+{% block content %}
+<div class="tl-card p-5 text-center mx-auto" style="max-width: 560px;">
+  <h2 class="fw-bold text-danger">403 — Доступ запрещён / 无访问权限</h2>
+  <p class="text-muted my-3">У вашей роли недостаточно прав для просмотра этой страницы.</p>
+  <a href="{% url 'core:dashboard' %}" class="btn btn-primary">На главную / 返回首页</a>
+</div>
+{% endblock %}

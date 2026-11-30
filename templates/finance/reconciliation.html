@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Сверка {{ order.number }}{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Сверка расчётов по заказу {{ order.number }} / 订单对账</h4>
+<div class="tl-card p-4">
+  <p><strong>Сумма заказа:</strong> {{ order.total_amount }} {{ order.currency }}</p>
+  <p><strong>Подтверждено оплат:</strong> {{ paid_total }} {{ order.currency }}</p>
+  <p><strong>Итоговое сальдо:</strong> <span class="fw-bold">{{ balance }} {{ order.currency }}</span></p>
+</div>
+{% endblock %}

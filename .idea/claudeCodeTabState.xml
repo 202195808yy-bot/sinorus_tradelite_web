@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ClaudeCodeTabState">
+    <option name="tabSessions">
+      <map>
+        <entry key="0">
+          <value>
+            <TabSessionState>
+              <option name="projectPath" value="F:\ASoftWare\Russian\Python Web\sinorus_tradelite_web" />
+              <option name="provider" value="claude" />
+              <option name="sessionId" value="228e8943-71f4-45c0-b441-f0583ee1b29b" />
+              <option name="cwd" value="F:\ASoftWare\Russian\Python Web\sinorus_tradelite_web" />
+              <option name="model" value="claude-sonnet-5[1m]" />
+              <option name="permissionMode" value="default" />
+              <option name="claudeSupplierId" value="__local_settings_json__" />
+              <option name="codexSupplierId" value="__codex_cli_login__" />
+              <option name="ompApprovalMode" value="" />
+              <option name="reviewTargetId" value="93e9bd71-e86b-4b16-bf8a-e92feecbff44" />
+            </TabSessionState>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>

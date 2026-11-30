@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Профиль — SinoRus TradeLite{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="tl-card p-4">
+      <h5 class="fw-bold mb-3">Профиль пользователя / 个人档案</h5>
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-primary">Сохранить / 保存</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="tl-card p-4">
+      <h5 class="fw-bold mb-3">Согласия 152-ФЗ / 个人数据授权记录</h5>
+      <ul class="list-group list-group-flush">
+        {% for c in consents %}
+        <li class="list-group-item px-0">{{ c.purpose }} (v{{ c.doc_version }}) — {{ c.granted_at }}</li>
+        {% empty %}
+        <li class="list-group-item px-0 text-muted">Записей нет.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

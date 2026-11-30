@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Инциденты {{ order.number }}{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Инциденты по заказу {{ order.number }} / 订单异常管理</h4>
+<div class="row g-4">
+  <div class="col-md-5">
+    <div class="tl-card p-3">
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-warning">Зарегистрировать инцидент</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-md-7">
+    <div class="tl-card p-3">
+      <h6 class="fw-bold">Зарегистрированные инциденты</h6>
+      {% for inc in incidents %}
+      <div class="border-bottom py-2"><strong>{{ inc.incident_type }}</strong> ({{ inc.status }})<div class="small">{{ inc.description }}</div></div>
+      {% empty %}
+      <div class="text-muted small">Инцидентов нет.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

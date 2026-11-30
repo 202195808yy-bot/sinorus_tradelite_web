@@ -1,0 +1,32 @@
+<component name="InspectionProjectProfileManager">
+  <profile version="1.0">
+    <option name="myName" value="Project Default" />
+    <inspection_tool class="PyPackageRequirementsInspection" enabled="true" level="WARNING" enabled_by_default="true">
+      <option name="ignoredPackages">
+        <list>
+          <option value="sqlalchemy" />
+          <option value="psycopg2-binary" />
+          <option value="alembic" />
+          <option value="python-jose" />
+          <option value="passlib" />
+          <option value="python-multipart" />
+          <option value="pydantic-settings" />
+          <option value="python-dotenv" />
+          <option value="requests" />
+          <option value="redis" />
+          <option value="python-magic" />
+          <option value="fastapi-cors" />
+          <option value="pytest" />
+          <option value="pytest-asyncio" />
+          <option value="httpx" />
+          <option value="gunicorn" />
+          <option value="gevent" />
+          <option value="Flask-RESTful" />
+          <option value="PyMySQL" />
+          <option value="marshmallow" />
+          <option value="mysqlclient" />
+        </list>
+      </option>
+    </inspection_tool>
+  </profile>
+</component>

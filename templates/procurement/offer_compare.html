@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Предложения по {{ rfq.number }}{% endblock %}
+{% block content %}
+<h4 class="fw-bold mb-3">Сравнение предложений по {{ rfq.number }} — {{ rfq.title }}</h4>
+<div class="tl-card p-3 mb-4">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Поставщик</th><th>Цена</th><th>MOQ</th><th>Срок (дн.)</th><th>Incoterms</th><th>Статус</th><th></th></tr></thead>
+    <tbody>
+      {% for off in offers %}
+      <tr>
+        <td>{{ off.supplier_company.name_ru }}</td>
+        <td class="fw-bold">{{ off.price }} {{ off.currency }}</td>
+        <td>{{ off.moq }}</td>
+        <td>{{ off.lead_days }}</td>
+        <td>{{ off.incoterms }}</td>
+        <td><span class="badge bg-secondary">{{ off.status }}</span></td>
+        <td>
+          {% if user_role in "buyer admin" and rfq.status != "confirmed" %}
+          <form method="post" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="accept_offer">
+            <input type="hidden" name="offer_id" value="{{ off.pk }}">
+            <button type="submit" class="btn btn-sm btn-success">Подтвердить и создать заказ</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="text-center text-muted">Предложений пока нет.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if user_role in "supplier admin" %}
+<div class="tl-card p-4" style="max-width: 560px;">
+  <h6 class="fw-bold mb-3">Подать коммерческое предложение / 提交供应商报价</h6>
+  <form method="post">
+    {% csrf_token %}
+    {{ offer_form.as_p }}
+    <button type="submit" class="btn btn-primary">Отправить предложение</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

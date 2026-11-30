@@ -1,0 +1,78 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SinoRus TradeLite{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{% static 'css/tradelite.css' %}" rel="stylesheet">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-dark tl-navbar px-3">
+    <button class="btn btn-outline-light btn-sm me-2 d-lg-none" id="sidebarToggle" type="button">☰</button>
+    <a class="navbar-brand fw-bold" href="{% url 'core:dashboard' %}">SinoRus TradeLite</a>
+    {% if user.is_authenticated %}
+    <form class="d-flex mx-auto w-50" action="{% url 'core:search' %}" method="get">
+      <input class="form-control form-control-sm me-2" type="search" name="q" placeholder="Поиск по заказам, RFQ, ТН ВЭД / 搜索订单、询价、商品...">
+      <button class="btn btn-light btn-sm" type="submit">Найти</button>
+    </form>
+    <div class="d-flex align-items-center gap-2 text-white">
+      <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-light">
+        Задачи {% if unread_notifications %}<span class="badge bg-danger">{{ unread_notifications }}</span>{% endif %}
+      </a>
+      <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-outline-light">{{ user.full_name|default:user.username }} ({{ user_role }})</a>
+      <form action="{% url 'accounts:logout' %}" method="post" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-light">Выйти</button>
+      </form>
+    </div>
+    {% endif %}
+  </nav>
+
+  <div class="container-fluid">
+    <div class="row">
+      {% if user.is_authenticated %}
+      <aside id="tlSidebar" class="col-lg-2 col-md-3 p-3 tl-sidebar">
+        <ul class="nav flex-column gap-1">
+          <li class="nav-item"><a class="nav-link" href="{% url 'core:dashboard' %}">M0 Дашборд / 工作台</a></li>
+          {% if user_role in "buyer supplier finance admin" %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'catalog:list' %}">M2 Каталог / 商品目录</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'procurement:list' %}">M3 Запросы RFQ / 询报价</a></li>
+          {% endif %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'orders:list' %}">M4 Заказы / 订单管理</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'logistics:list' %}">M5 Логистика / 物流口岸</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'comms:tasks' %}">M8 Задачи / 待办通知</a></li>
+          {% if user_role in "buyer supplier finance admin" %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'finance:analytics' %}">M9 Аналитика / 统计报表</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'finance:payments' %}">M10 Расчёты / 结算对账</a></li>
+          {% endif %}
+          {% if user_role == "admin" %}
+          <li class="nav-item"><a class="nav-link" href="{% url 'admin_panel:users' %}">M11 Пользователи / 权限</a></li>
+          <li class="nav-item"><a class="nav-link" href="{% url 'admin_panel:dictionaries' %}">M11 Справочники / 审计</a></li>
+          {% endif %}
+        </ul>
+      </aside>
+      {% endif %}
+
+      <main class="{% if user.is_authenticated %}col-lg-10 col-md-9{% else %}col-12{% endif %} p-4">
+        {% if messages %}
+          {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+              {{ message }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <footer class="text-center text-muted py-3 small border-top bg-white">
+    SinoRus TradeLite v1.0 · ВлГУ ПРИк-223 · Соответствие 152-ФЗ / 149-ФЗ / PIPL
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{% static 'js/tradelite.js' %}"></script>
+</body>
+</html>

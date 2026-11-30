@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Создать RFQ — SinoRus TradeLite{% endblock %}
+{% block content %}
+<div class="tl-card p-4 mx-auto" style="max-width: 680px;">
+  <h4 class="fw-bold mb-3">Создание запроса цены (RFQ) / 创建询价单</h4>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Опубликовать запрос / 发布询价</button>
+  </form>
+</div>
+{% endblock %}
