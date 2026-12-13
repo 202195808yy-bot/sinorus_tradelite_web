@@ -2,11 +2,11 @@
 {% block title %}Задачи и уведомления — SinoRus TradeLite{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="fw-bold mb-0">Центр задач и уведомлений / 待办与通知中心</h4>
-  <div class="d-flex gap-2">
+  <h4 class="fw-bold mb-0">M8 Центр задач и уведомлений / 待办与通知中心</h4>
+  <div class="d-flex flex-wrap gap-2">
     <div class="btn-group btn-group-sm">
-      <a href="?filter=all" class="btn {% if active_filter != 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Все / 全部</a>
-      <a href="?filter=unread" class="btn {% if active_filter == 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Непрочитанные ({{ unread_count }})</a>
+      <a href="?filter=all&ntype={{ active_ntype|urlencode }}" class="btn {% if active_filter != 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Все / 全部</a>
+      <a href="?filter=unread&ntype={{ active_ntype|urlencode }}" class="btn {% if active_filter == 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Непрочитанные ({{ unread_count }})</a>
     </div>
     {% if unread_count %}
     <form method="post" class="d-inline">
@@ -15,6 +15,25 @@
       <button type="submit" class="btn btn-sm btn-outline-success">Прочитать все / 全部已读</button>
     </form>
     {% endif %}
+    {% if read_count %}
+    <form method="post" class="d-inline">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="clear_read">
+      <button type="submit" class="btn btn-sm btn-outline-danger">Очистить прочитанные / 清理已读</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tl-card p-3 mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 small">
+    <span class="text-muted">Тип / 分类:</span>
+    <a href="?filter={{ active_filter }}" class="btn btn-sm {% if not active_ntype %}btn-primary{% else %}btn-outline-secondary{% endif %}">Все / 全部</a>
+    <a href="?filter={{ active_filter }}&ntype=new_message" class="btn btn-sm {% if active_ntype == 'new_message' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Сообщения / 消息</a>
+    <a href="?filter={{ active_filter }}&ntype=incident" class="btn btn-sm {% if active_ntype == 'incident' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Инциденты / 异常</a>
+    <a href="?filter={{ active_filter }}&ntype=shipment" class="btn btn-sm {% if active_ntype == 'shipment' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Логистика / 物流</a>
+    <a href="?filter={{ active_filter }}&ntype=payment_confirmed" class="btn btn-sm {% if active_ntype == 'payment_confirmed' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Оплата / 付款</a>
+    <a href="?filter={{ active_filter }}&ntype=offer_accepted" class="btn btn-sm {% if active_ntype == 'offer_accepted' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Оферты / 中标</a>
   </div>
 </div>
 
@@ -25,6 +44,7 @@
       <div>
         <div class="d-flex align-items-center gap-2">
           {% if not n.is_read %}<span class="badge bg-warning text-dark">Новое</span>{% endif %}
+          <span class="badge bg-light text-muted border">{{ n.ntype }}</span>
           <span class="fw-semibold">{{ n.title }}</span>
         </div>
         <div class="small text-muted mt-1">{{ n.body }}</div>

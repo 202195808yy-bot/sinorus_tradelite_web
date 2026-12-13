@@ -1,7 +1,10 @@
+import csv
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views import View
 
 from accounts.models import Role, User
@@ -51,6 +54,21 @@ class UsersAdminView(RoleRequiredMixin, View):
     def post(self, request):
         target = get_object_or_404(User, pk=request.POST.get("user_id"))
         action = request.POST.get("action", "change_role")
+
+        if action == "verify_company":
+            if target.company and not target.company.verified_at:
+                target.company.verified_at = timezone.now()
+                target.company.save(update_fields=["verified_at", "updated_at"])
+                AuditLog.objects.create(
+                    actor=request.user,
+                    action="verify_company",
+                    target_model="Company",
+                    target_id=target.company_id,
+                    details={"company_ru": target.company.name_ru, "inn": target.company.inn or ""},
+                    ip_address=_client_ip(request),
+                )
+                messages.success(request, f"Компания «{target.company.name_ru}» подтверждена. / 企业资质已认证通过。")
+            return redirect("admin_panel:users")
 
         if action == "toggle_active":
             if target.pk == request.user.pk:
@@ -108,6 +126,23 @@ class DictionariesAuditView(RoleRequiredMixin, View):
         audit_qs = AuditLog.objects.select_related("actor").order_by("-created_at")
         if action_filter:
             audit_qs = audit_qs.filter(action=action_filter)
+
+        if request.GET.get("export") == "audit_csv":
+            resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+            resp["Content-Disposition"] = 'attachment; filename="sinorus_audit_log.csv"'
+            writer = csv.writer(resp)
+            writer.writerow(["Timestamp", "Actor", "Action", "Target Model", "Target ID", "IP", "Details"])
+            for row in audit_qs[:500]:
+                writer.writerow([
+                    row.created_at.isoformat(),
+                    row.actor.username if row.actor else "",
+                    row.action,
+                    row.target_model,
+                    row.target_id or "",
+                    row.ip_address or "",
+                    row.details,
+                ])
+            return resp
         return render(
             request,
             self.template_name,

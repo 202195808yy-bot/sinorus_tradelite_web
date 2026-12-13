@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Счёт {{ payment.number }} — Печать / PDF{% endblock %}
+{% block extra_css %}
+<style>
+  @media print {
+    .tl-navbar, .tl-sidebar, .tl-footer, .no-print { display: none !important; }
+    .tl-main { width: 100% !important; max-width: 100% !important; padding: 0 !important; }
+    .tl-card { border: none !important; box-shadow: none !important; }
+  }
+</style>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 no-print">
+  <a href="{% url 'finance:payments' %}" class="btn btn-outline-secondary btn-sm">← К платежам / 返回账单列表</a>
+  <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">🖨 Печать / 保存为 PDF</button>
+</div>
+
+<div class="tl-card p-5 mx-auto" style="max-width: 820px;">
+  <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-4">
+    <div>
+      <h4 class="fw-bold mb-1">КОММЕРЧЕСКИЙ СЧЁТ / COMMERCIAL INVOICE / 商业发票</h4>
+      <div class="small text-muted">SinoRus TradeLite · ВлГУ ПРИк-223</div>
+    </div>
+    <div class="text-end small">
+      <div class="fw-bold fs-5">{{ payment.number }}</div>
+      <div class="text-muted">Дата / 日期: {{ today|date:"d.m.Y" }}</div>
+      <div class="text-muted">Заказ / 订单: {{ order.number }}</div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4 small">
+    <div class="col-md-6">
+      <div class="text-muted fw-semibold mb-1">Поставщик / 卖方 (Supplier)</div>
+      <div class="fw-bold">{{ order.supplier_company.name_ru }}</div>
+      <div>{{ order.supplier_company.name_cn }}</div>
+      <div class="text-muted">ИНН/Tax ID: {{ order.supplier_company.inn|default:"—" }}</div>
+    </div>
+    <div class="col-md-6">
+      <div class="text-muted fw-semibold mb-1">Покупатель / 买方 (Buyer)</div>
+      <div class="fw-bold">{{ order.buyer_company.name_ru }}</div>
+      <div>{{ order.buyer_company.name_cn }}</div>
+      <div class="text-muted">ИНН/Tax ID: {{ order.buyer_company.inn|default:"—" }}</div>
+    </div>
+  </div>
+
+  <table class="table table-bordered align-middle mb-4 small">
+    <thead class="table-light">
+      <tr>
+        <th>Описание / 品名与订单</th>
+        <th>Способ / 结算方式</th>
+        <th>Референс / 银行流水</th>
+        <th class="text-end">Сумма / 金额</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Оплата по заказу {{ order.number }} / 跨境订单货款结算</td>
+        <td>{{ payment.method }}</td>
+        <td class="font-monospace">{{ payment.bank_ref|default:"—" }}</td>
+        <td class="text-end fw-bold fs-6">{{ payment.amount }} {{ payment.currency }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="d-flex justify-content-between align-items-center small border-top pt-3">
+    <div>
+      Статус оплаты / 支付状态:
+      <strong class="text-uppercase">{{ payment.get_status_display }}</strong>
+      {% if payment.paid_at %} ({{ payment.paid_at|date:"Y-m-d H:i" }}){% endif %}
+    </div>
+    <div class="text-muted">Подпись / 签章: ______________________</div>
+  </div>
+</div>
+{% endblock %}

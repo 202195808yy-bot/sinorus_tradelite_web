@@ -189,19 +189,30 @@ class DealChatView(LoginRequiredMixin, View):
 
 
 class TasksCenterView(LoginRequiredMixin, View):
-    """P-19 (M8): Personal tasks, deadlines, and notification center."""
+    """P-19 (M8): Personal tasks, deadlines, type-filtered notifications, and cleanup."""
     template_name = "comms/tasks.html"
 
     def get(self, request):
         flt = request.GET.get("filter", "all")
-        qs = Notification.objects.filter(user=request.user).select_related("order").order_by("is_read", "-created_at")
-        unread_count = qs.filter(is_read=False).count()
+        ntype = request.GET.get("ntype", "").strip()
+        base_qs = Notification.objects.filter(user=request.user).select_related("order").order_by("is_read", "-created_at")
+        unread_count = base_qs.filter(is_read=False).count()
+        read_count = base_qs.filter(is_read=True).count()
+        qs = base_qs
         if flt == "unread":
             qs = qs.filter(is_read=False)
+        if ntype:
+            qs = qs.filter(ntype=ntype)
         return render(
             request,
             self.template_name,
-            {"notifications": qs[:100], "active_filter": flt, "unread_count": unread_count},
+            {
+                "notifications": qs[:100],
+                "active_filter": flt,
+                "active_ntype": ntype,
+                "unread_count": unread_count,
+                "read_count": read_count,
+            },
         )
 
     def post(self, request):
@@ -209,6 +220,11 @@ class TasksCenterView(LoginRequiredMixin, View):
         if action == "mark_all_read":
             Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
             messages.success(request, "Все уведомления отмечены как прочитанные. / 已全部标为已读。")
+            return redirect("comms:tasks")
+
+        if action == "clear_read":
+            deleted, _ = Notification.objects.filter(user=request.user, is_read=True).delete()
+            messages.info(request, f"Удалено прочитанных уведомлений: {deleted}. / 已清理 {deleted} 条已读通知。")
             return redirect("comms:tasks")
 
         nid = request.POST.get("mark_read_id")
