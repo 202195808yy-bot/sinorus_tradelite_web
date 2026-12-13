@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
@@ -10,16 +11,28 @@ from .models import Category, Product
 
 
 class ProductListView(RoleRequiredMixin, View):
-    """P-06: Bilingual product catalog with category filter and search."""
+    """P-06: Bilingual product catalog with category filter, sort, ownership filter, and pagination."""
     allowed_roles = ("buyer", "supplier", "finance", "admin")
     template_name = "catalog/product_list.html"
+
+    SORT_MAP = {
+        "newest": "-created_at",
+        "moq_asc": "moq",
+        "title": "title_ru",
+    }
 
     def get(self, request):
         cat_code = request.GET.get("category", "").strip()
         q = request.GET.get("q", "").strip()
-        qs = Product.objects.select_related("category", "supplier_company").order_by("-created_at")
+        sort = request.GET.get("sort", "newest").strip()
+        mine = request.GET.get("mine", "") == "1"
+
+        order_by = self.SORT_MAP.get(sort, "-created_at")
+        qs = Product.objects.select_related("category", "supplier_company").order_by(order_by, "-id")
         if cat_code:
             qs = qs.filter(category__code=cat_code)
+        if mine and request.user.company_id:
+            qs = qs.filter(supplier_company_id=request.user.company_id)
         if q:
             qs = qs.filter(
                 Q(title_ru__icontains=q)
@@ -28,13 +41,22 @@ class ProductListView(RoleRequiredMixin, View):
                 | Q(supplier_company__name_ru__icontains=q)
                 | Q(supplier_company__name_cn__icontains=q)
             )
+
+        paginator = Paginator(qs, 15)
+        page_obj = paginator.get_page(request.GET.get("page"))
+
+        categories = Category.objects.annotate(product_count=Count("products")).order_by("code")
         return render(
             request,
             self.template_name,
             {
-                "products": qs[:50],
-                "categories": Category.objects.all().order_by("code"),
+                "products": page_obj,
+                "page_obj": page_obj,
+                "total_products": paginator.count,
+                "categories": categories,
                 "active_cat": cat_code,
+                "sort": sort,
+                "mine": mine,
                 "q": q,
             },
         )
@@ -68,3 +90,17 @@ class ProductEditView(RoleRequiredMixin, View):
             messages.success(request, "Карточка товара сохранена. / 商品信息已保存。")
             return redirect("catalog:list")
         return render(request, self.template_name, {"form": form, "product": instance})
+
+
+class ProductDeleteView(RoleRequiredMixin, View):
+    """Delete a catalog product (only owning Supplier or Admin)."""
+    allowed_roles = ("supplier", "admin")
+
+    def post(self, request, pk):
+        product = get_object_or_404(Product, pk=pk)
+        if request.user.role_code == "supplier" and product.supplier_company_id != request.user.company_id:
+            raise PermissionDenied("Можно удалять только товары своей компании.")
+        title = product.title_ru
+        product.delete()
+        messages.info(request, f"Товар «{title}» удалён из каталога. / 商品「{title}」已删除。")
+        return redirect("catalog:list")

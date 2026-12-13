@@ -2,7 +2,10 @@
 {% block title %}Каталог — SinoRus TradeLite{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="fw-bold mb-0">Каталог номенклатуры / 双语商品目录</h4>
+  <div>
+    <h4 class="fw-bold mb-0">Каталог номенклатуры / 双语商品目录</h4>
+    <div class="small text-muted">Найдено позиций / 共计商品: {{ total_products }}</div>
+  </div>
   {% if user_role in "supplier admin" %}
   <a href="{% url 'catalog:create' %}" class="btn btn-primary">+ Добавить товар / 新增商品</a>
   {% endif %}
@@ -10,20 +13,33 @@
 
 <div class="tl-card p-3 mb-3">
   <form method="get" class="row g-2 align-items-center">
-    <div class="col-md-5">
-      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по названию (RU/CN), коду ТН ВЭД, поставщику / 搜索品名、HS编码、供应商...">
-    </div>
     <div class="col-md-4">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по названию (RU/CN), ТН ВЭД, поставщику / 搜索品名、HS编码...">
+    </div>
+    <div class="col-md-3">
       <select name="category" class="form-select form-select-sm">
         <option value="">Все категории / 全部分类</option>
         {% for c in categories %}
-        <option value="{{ c.code }}" {% if active_cat == c.code %}selected{% endif %}>{{ c.code }} — {{ c.name_ru }} / {{ c.name_cn }}</option>
+        <option value="{{ c.code }}" {% if active_cat == c.code %}selected{% endif %}>{{ c.code }} — {{ c.name_ru }} ({{ c.product_count }})</option>
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-3 d-flex gap-2">
+    <div class="col-md-2">
+      <select name="sort" class="form-select form-select-sm">
+        <option value="newest" {% if sort == "newest" %}selected{% endif %}>Сначала новые / 最新</option>
+        <option value="moq_asc" {% if sort == "moq_asc" %}selected{% endif %}>MOQ по возрастанию / 起订量升序</option>
+        <option value="title" {% if sort == "title" %}selected{% endif %}>По названию / 按品名</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex align-items-center gap-2">
+      {% if user_role == "supplier" %}
+      <div class="form-check form-check-inline mb-0 small text-nowrap">
+        <input class="form-check-input" type="checkbox" id="mineCheck" name="mine" value="1" {% if mine %}checked{% endif %}>
+        <label class="form-check-label" for="mineCheck">Мои / 本厂</label>
+      </div>
+      {% endif %}
       <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
-      {% if q or active_cat %}
+      {% if q or active_cat or mine or sort != "newest" %}
       <a href="{% url 'catalog:list' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
       {% endif %}
     </div>
@@ -47,8 +63,15 @@
         {% for p in products %}
         <tr>
           <td>
-            <strong>{{ p.title_ru }}</strong>
-            <div class="small text-muted">{{ p.title_cn }}</div>
+            <div class="d-flex align-items-center gap-2">
+              {% if p.photo_url %}
+              <img src="{{ p.photo_url }}" alt="{{ p.title_ru }}" class="rounded border" style="width:40px;height:40px;object-fit:cover;">
+              {% endif %}
+              <div>
+                <strong>{{ p.title_ru }}</strong>
+                <div class="small text-muted">{{ p.title_cn }}</div>
+              </div>
+            </div>
           </td>
           <td><code>{{ p.hs_code|default:"—" }}</code></td>
           <td>{{ p.category.name_ru }}<div class="small text-muted">{{ p.category.name_cn }}</div></td>
@@ -60,6 +83,10 @@
             {% endif %}
             {% if user_role == "admin" or user_role == "supplier" and p.supplier_company_id == user.company_id %}
             <a href="{% url 'catalog:edit' p.pk %}" class="btn btn-sm btn-outline-primary">Правка / 编辑</a>
+            <form method="post" action="{% url 'catalog:delete' p.pk %}" class="d-inline" onsubmit="return confirm('Удалить товар «{{ p.title_ru|escapejs }}»? / 确认删除该商品？');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger">Удалить / 删除</button>
+            </form>
             {% endif %}
           </td>
         </tr>
@@ -69,5 +96,19 @@
       </tbody>
     </table>
   </div>
+
+  {% if page_obj.has_other_pages %}
+  <nav class="mt-3 d-flex justify-content-between align-items-center small">
+    <span class="text-muted">Стр. {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+    <ul class="pagination pagination-sm mb-0">
+      {% if page_obj.has_previous %}
+      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&category={{ active_cat|urlencode }}&sort={{ sort }}&mine={% if mine %}1{% endif %}&page={{ page_obj.previous_page_number }}">←</a></li>
+      {% endif %}
+      {% if page_obj.has_next %}
+      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&category={{ active_cat|urlencode }}&sort={{ sort }}&mine={% if mine %}1{% endif %}&page={{ page_obj.next_page_number }}">→</a></li>
+      {% endif %}
+    </ul>
+  </nav>
+  {% endif %}
 </div>
 {% endblock %}

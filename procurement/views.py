@@ -1,12 +1,17 @@
+import csv
 from datetime import timedelta
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 
 from catalog.models import Product
+from comms.models import Notification
 from core.permissions import RoleRequiredMixin
 from orders.models import Order, OrderStage
 from .forms import OfferSubmitForm, RFQCreateForm
@@ -23,14 +28,42 @@ def _next_unique_number(model_cls, prefix: str) -> str:
         seq += 1
 
 
+def _annotate_offers(offers, rfq, today):
+    """Attach price/lead weighted score (0-100), target price delta %, and expiry flag."""
+    if not offers:
+        return None, None, None
+
+    best_price = min(o.price for o in offers)
+    best_lead_days = min(o.lead_days for o in offers)
+    best_score = None
+
+    for off in offers:
+        off.is_expired = off.valid_until < today
+        price_ratio = float(best_price) / float(off.price) if off.price else 0.0
+        lead_ratio = float(best_lead_days) / float(off.lead_days) if off.lead_days else 0.0
+        off.score = round((price_ratio * 65.0) + (lead_ratio * 35.0), 1)
+        if not off.is_expired:
+            best_score = off.score if best_score is None else max(best_score, off.score)
+
+        if rfq.target_price and rfq.target_price > 0 and off.currency == rfq.currency:
+            delta = (float(off.price) - float(rfq.target_price)) * 100.0 / float(rfq.target_price)
+            off.target_diff_pct = round(delta, 1)
+        else:
+            off.target_diff_pct = None
+
+    return best_price, best_lead_days, best_score
+
+
 class RFQListView(RoleRequiredMixin, View):
-    """P-08: List of Requests for Quotation (RFQ) with status filter and search."""
+    """P-08: List of Requests for Quotation (RFQ) with status filter, search, and pagination."""
     allowed_roles = ("buyer", "supplier", "finance", "admin")
     template_name = "procurement/rfq_list.html"
 
     def get(self, request):
         status_filter = request.GET.get("status", "").strip()
         q = request.GET.get("q", "").strip()
+        mine = request.GET.get("mine", "") == "1"
+
         qs = (
             Request.objects.select_related("buyer", "company")
             .annotate(offers_count=Count("offers"))
@@ -38,15 +71,24 @@ class RFQListView(RoleRequiredMixin, View):
         )
         if status_filter:
             qs = qs.filter(status=status_filter)
+        if mine and request.user.company_id:
+            qs = qs.filter(company_id=request.user.company_id)
         if q:
             qs = qs.filter(Q(number__icontains=q) | Q(title__icontains=q) | Q(category_code__icontains=q))
+
+        paginator = Paginator(qs, 15)
+        page_obj = paginator.get_page(request.GET.get("page"))
+
         return render(
             request,
             self.template_name,
             {
-                "rfqs": qs[:50],
+                "rfqs": page_obj,
+                "page_obj": page_obj,
+                "total_rfqs": paginator.count,
                 "status_choices": Request.Status.choices,
                 "active_status": status_filter,
+                "mine": mine,
                 "q": q,
             },
         )
@@ -89,20 +131,53 @@ class RFQCreateView(RoleRequiredMixin, View):
         return render(request, self.template_name, {"form": form})
 
 
+class RFQCancelView(RoleRequiredMixin, View):
+    """Cancel an open/quoted RFQ (only owning Buyer company or Admin; blocked once ordered)."""
+    allowed_roles = ("buyer", "admin")
+
+    @transaction.atomic
+    def post(self, request, pk):
+        rfq = get_object_or_404(Request, pk=pk)
+        if request.user.role_code == "buyer" and rfq.company_id != request.user.company_id:
+            raise PermissionDenied("Можно отменять только запросы своей компании.")
+
+        if rfq.status == Request.Status.CONFIRMED or Order.objects.filter(request=rfq).exists():
+            messages.warning(request, "Нельзя отменить RFQ, по которому уже создан заказ. / 已成单的询价单无法取消。")
+            return redirect("procurement:offers", pk=rfq.pk)
+
+        rfq.status = Request.Status.CANCELLED
+        rfq.save(update_fields=["status", "updated_at"])
+        rfq.offers.filter(status=Offer.Status.SENT).update(status=Offer.Status.REJECTED)
+        messages.info(request, f"Запрос {rfq.number} отменён. / 询价单 {rfq.number} 已取消。")
+        return redirect("procurement:offers", pk=rfq.pk)
+
+
 class OfferCompareView(RoleRequiredMixin, View):
-    """P-10: Submit supplier offer or compare & accept offer to create an Order."""
+    """P-10: Submit supplier offer, export CSV, or compare & accept offer to create an Order."""
     allowed_roles = ("buyer", "supplier", "admin")
     template_name = "procurement/offer_compare.html"
 
     def _build_context(self, request, rfq, offer_form=None):
+        today = timezone.localdate()
         sort = request.GET.get("sort", "price")
-        order_field = "lead_days" if sort == "lead_days" else "price"
-        offers = list(rfq.offers.select_related("supplier", "supplier_company").order_by(order_field, "price"))
-        best_price = min((o.price for o in offers), default=None)
-        best_lead_days = min((o.lead_days for o in offers), default=None)
+        offers = list(rfq.offers.select_related("supplier", "supplier_company").order_by("price", "lead_days"))
+        best_price, best_lead_days, best_score = _annotate_offers(offers, rfq, today)
+
+        if sort == "lead_days":
+            offers.sort(key=lambda o: (o.lead_days, o.price))
+        elif sort == "score":
+            offers.sort(key=lambda o: (-o.score, o.price))
+        else:
+            offers.sort(key=lambda o: (o.price, o.lead_days))
+
         linked_order = Order.objects.filter(request=rfq).first()
         can_submit_offer = (
             request.user.role_code in ("supplier", "admin")
+            and rfq.status not in (Request.Status.CONFIRMED, Request.Status.CLOSED, Request.Status.CANCELLED)
+            and linked_order is None
+        )
+        can_cancel_rfq = (
+            (request.user.role_code == "admin" or (request.user.role_code == "buyer" and rfq.company_id == request.user.company_id))
             and rfq.status not in (Request.Status.CONFIRMED, Request.Status.CLOSED, Request.Status.CANCELLED)
             and linked_order is None
         )
@@ -111,15 +186,41 @@ class OfferCompareView(RoleRequiredMixin, View):
             "offers": offers,
             "best_price": best_price,
             "best_lead_days": best_lead_days,
+            "best_score": best_score,
             "sort": sort,
             "linked_order": linked_order,
             "can_submit_offer": can_submit_offer,
+            "can_cancel_rfq": can_cancel_rfq,
             "offer_form": offer_form or OfferSubmitForm(initial={"currency": rfq.currency, "incoterms": rfq.incoterms}),
         }
 
+    def _export_csv(self, rfq, offers):
+        resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+        resp["Content-Disposition"] = f'attachment; filename="offers_{rfq.number}.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(["RFQ", "Supplier (RU)", "Supplier (CN)", "Price", "Currency", "MOQ", "Lead Days", "Incoterms", "Valid Until", "Score", "Status"])
+        for off in offers:
+            writer.writerow([
+                rfq.number,
+                off.supplier_company.name_ru,
+                off.supplier_company.name_cn,
+                off.price,
+                off.currency,
+                off.moq,
+                off.lead_days,
+                off.incoterms,
+                off.valid_until.isoformat(),
+                off.score,
+                off.status,
+            ])
+        return resp
+
     def get(self, request, pk):
         rfq = get_object_or_404(Request.objects.select_related("buyer", "company"), pk=pk)
-        return render(request, self.template_name, self._build_context(request, rfq))
+        ctx = self._build_context(request, rfq)
+        if request.GET.get("export") == "csv":
+            return self._export_csv(rfq, ctx["offers"])
+        return render(request, self.template_name, ctx)
 
     @transaction.atomic
     def post(self, request, pk):
@@ -127,6 +228,10 @@ class OfferCompareView(RoleRequiredMixin, View):
         action = request.POST.get("action")
 
         if action == "accept_offer" and request.user.role_code in ("buyer", "admin"):
+            if rfq.status == Request.Status.CANCELLED:
+                messages.warning(request, "Нельзя подтвердить предложение по отменённому RFQ. / 已取消的询价单无法选定报价。")
+                return redirect("procurement:offers", pk=rfq.pk)
+
             existing_order = Order.objects.filter(request=rfq).first()
             if existing_order or rfq.status == Request.Status.CONFIRMED:
                 messages.warning(request, "По данному RFQ уже подтверждено предложение. / 该询价单已选定报价。")
@@ -135,6 +240,10 @@ class OfferCompareView(RoleRequiredMixin, View):
                 return redirect("procurement:offers", pk=rfq.pk)
 
             offer = get_object_or_404(Offer, pk=request.POST.get("offer_id"), request=rfq)
+            if offer.valid_until < timezone.localdate():
+                messages.error(request, "Срок действия этого предложения истёк. / 该供应商报价已过期，无法选定。")
+                return redirect("procurement:offers", pk=rfq.pk)
+
             if rfq.company_id == offer.supplier_company_id:
                 messages.error(
                     request,
@@ -166,6 +275,14 @@ class OfferCompareView(RoleRequiredMixin, View):
                     stage_code=scode,
                     planned_date=today + timedelta(days=(idx + 1) * 3),
                 )
+
+            Notification.objects.create(
+                user=offer.supplier,
+                order=order,
+                ntype="offer_accepted",
+                title=f"Оферта принята: {order.number} / 报价已中标",
+                body=f"Ваше предложение по {rfq.number} ({offer.price} {offer.currency}) подтверждено. / 您对 {rfq.number} 的报价已选定并生成订单。",
+            )
             messages.success(request, f"Предложение подтверждено. Создан заказ {order.number}. / 已确认报价并生成订单 {order.number}。")
             return redirect("orders:detail", pk=order.pk)
 
