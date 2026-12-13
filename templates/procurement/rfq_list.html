@@ -1,30 +1,74 @@
 {% extends "base.html" %}
 {% block title %}Запросы RFQ — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="fw-bold mb-0">Реестр запросов цены (RFQ) / 询价单列表</h4>
   {% if user_role in "buyer admin" %}
   <a href="{% url 'procurement:create' %}" class="btn btn-primary">+ Новый RFQ / 新建询价</a>
   {% endif %}
 </div>
+
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по номеру, названию, коду категории / 搜索单号、品名、分类...">
+    </div>
+    <div class="col-md-4">
+      <select name="status" class="form-select form-select-sm">
+        <option value="">Все статусы / 全部状态</option>
+        {% for val, label in status_choices %}
+        <option value="{{ val }}" {% if active_status == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
+      {% if q or active_status %}
+      <a href="{% url 'procurement:list' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
 <div class="tl-card p-3">
-  <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Номер</th><th>Товар</th><th>Объём</th><th>Incoterms</th><th>Дедлайн</th><th>Статус</th><th></th></tr></thead>
-    <tbody>
-      {% for r in rfqs %}
-      <tr>
-        <td>{{ r.number }}</td>
-        <td>{{ r.title }}</td>
-        <td>{{ r.qty }} {{ r.unit }}</td>
-        <td>{{ r.incoterms }}</td>
-        <td>{{ r.deadline|default:"—" }}</td>
-        <td><span class="badge bg-info text-dark">{{ r.status }}</span></td>
-        <td><a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">Предложения</a></td>
-      </tr>
-      {% empty %}
-      <tr><td colspan="7" class="text-center text-muted">Запросов нет.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Номер</th>
+          <th>Товар</th>
+          <th>Объём</th>
+          <th>Целевая цена</th>
+          <th>Incoterms</th>
+          <th>Дедлайн</th>
+          <th>Предложения</th>
+          <th>Статус</th>
+          <th class="text-end">Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rfqs %}
+        <tr>
+          <td class="fw-semibold">{{ r.number }}</td>
+          <td>
+            {{ r.title }}
+            <div class="small text-muted">{{ r.company.name_ru }} · {{ r.category_code }}</div>
+          </td>
+          <td>{{ r.qty }} {{ r.unit }}</td>
+          <td>{% if r.target_price %}{{ r.target_price }} {{ r.currency }}{% else %}—{% endif %}</td>
+          <td>{{ r.incoterms|default:"—" }}</td>
+          <td>{{ r.deadline|default:"—" }}</td>
+          <td><span class="badge bg-light text-dark border">{{ r.offers_count }}</span></td>
+          <td><span class="badge bg-info text-dark">{{ r.get_status_display }}</span></td>
+          <td class="text-end">
+            <a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">Сравнение / 报价对比</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Запросов нет. / 暂无询价单。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

@@ -6,7 +6,10 @@
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit" class="btn btn-primary">Опубликовать запрос / 发布询价</button>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Опубликовать запрос / 发布询价</button>
+      <a href="{% url 'procurement:list' %}" class="btn btn-outline-secondary">Отмена / 取消</a>
+    </div>
   </form>
 </div>
 {% endblock %}

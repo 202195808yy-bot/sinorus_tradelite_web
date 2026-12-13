@@ -1,43 +1,126 @@
 {% extends "base.html" %}
-{% block title %}Предложения по {{ rfq.number }}{% endblock %}
+{% block title %}Предложения по {{ rfq.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Сравнение предложений по {{ rfq.number }} — {{ rfq.title }}</h4>
-<div class="tl-card p-3 mb-4">
-  <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Поставщик</th><th>Цена</th><th>MOQ</th><th>Срок (дн.)</th><th>Incoterms</th><th>Статус</th><th></th></tr></thead>
-    <tbody>
-      {% for off in offers %}
-      <tr>
-        <td>{{ off.supplier_company.name_ru }}</td>
-        <td class="fw-bold">{{ off.price }} {{ off.currency }}</td>
-        <td>{{ off.moq }}</td>
-        <td>{{ off.lead_days }}</td>
-        <td>{{ off.incoterms }}</td>
-        <td><span class="badge bg-secondary">{{ off.status }}</span></td>
-        <td>
-          {% if user_role in "buyer admin" and rfq.status != "confirmed" %}
-          <form method="post" class="d-inline">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="accept_offer">
-            <input type="hidden" name="offer_id" value="{{ off.pk }}">
-            <button type="submit" class="btn btn-sm btn-success">Подтвердить и создать заказ</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% empty %}
-      <tr><td colspan="7" class="text-center text-muted">Предложений пока нет.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">Сравнение предложений по {{ rfq.number }} / 报价对比</h4>
+    <div class="text-muted small">{{ rfq.title }} · {{ rfq.company.name_ru }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    {% if linked_order %}
+    <a href="{% url 'orders:detail' linked_order.pk %}" class="btn btn-success btn-sm">Открыть заказ {{ linked_order.number }} / 查看订单</a>
+    {% endif %}
+    <a href="{% url 'procurement:list' %}" class="btn btn-outline-secondary btn-sm">← К реестру RFQ / 返回列表</a>
+  </div>
 </div>
-{% if user_role in "supplier admin" %}
-<div class="tl-card p-4" style="max-width: 560px;">
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Объём / 采购数量</div>
+      <div class="fw-bold fs-5">{{ rfq.qty }} {{ rfq.unit }}</div>
+      {% if rfq.qty_min or rfq.qty_max %}
+      <div class="small text-muted">Диапазон: {{ rfq.qty_min|default:"—" }} – {{ rfq.qty_max|default:"—" }}</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Целевая цена / 目标价</div>
+      <div class="fw-bold fs-5">{% if rfq.target_price %}{{ rfq.target_price }} {{ rfq.currency }}{% else %}—{% endif %}</div>
+      <div class="small text-muted">Incoterms: {{ rfq.incoterms|default:"—" }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Дедлайн / 截止日期</div>
+      <div class="fw-bold fs-5">{{ rfq.deadline|default:"—" }}</div>
+      <div class="small text-muted">Категория: {{ rfq.category_code }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Статус RFQ / 状态</div>
+      <div class="mt-1"><span class="badge bg-primary fs-6">{{ rfq.get_status_display }}</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="tl-card p-3 mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0">Коммерческие предложения поставщиков / 供应商报价表 ({{ offers|length }})</h6>
+    <div class="btn-group btn-group-sm">
+      <a href="?sort=price" class="btn {% if sort != 'lead_days' %}btn-primary{% else %}btn-outline-secondary{% endif %}">По цене / 按价格</a>
+      <a href="?sort=lead_days" class="btn {% if sort == 'lead_days' %}btn-primary{% else %}btn-outline-secondary{% endif %}">По сроку / 按交期</a>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Поставщик</th>
+          <th>Цена</th>
+          <th>MOQ</th>
+          <th>Срок (дн.)</th>
+          <th>Incoterms</th>
+          <th>Действительно до</th>
+          <th>Статус</th>
+          <th class="text-end">Действие</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for off in offers %}
+        <tr {% if off.status == "accepted" %}class="table-success"{% endif %}>
+          <td>
+            <strong>{{ off.supplier_company.name_ru }}</strong>
+            <div class="small text-muted">{{ off.supplier_company.name_cn }}</div>
+          </td>
+          <td class="fw-bold">
+            {{ off.price }} {{ off.currency }}
+            {% if best_price and off.price == best_price %}
+            <div><span class="badge bg-success-subtle text-success border border-success-subtle">Лучшая цена / 最低价</span></div>
+            {% endif %}
+          </td>
+          <td>{{ off.moq }}</td>
+          <td>
+            {{ off.lead_days }} дн.
+            {% if best_lead_days and off.lead_days == best_lead_days %}
+            <div><span class="badge bg-info-subtle text-primary border border-info-subtle">Быстрый срок / 最快交期</span></div>
+            {% endif %}
+          </td>
+          <td>{{ off.incoterms }}</td>
+          <td>{{ off.valid_until }}</td>
+          <td>
+            <span class="badge {% if off.status == 'accepted' %}bg-success{% elif off.status == 'rejected' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
+              {{ off.get_status_display }}
+            </span>
+          </td>
+          <td class="text-end">
+            {% if user_role in "buyer admin" and rfq.status != "confirmed" and not linked_order %}
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="accept_offer">
+              <input type="hidden" name="offer_id" value="{{ off.pk }}">
+              <button type="submit" class="btn btn-sm btn-success">Подтвердить и создать заказ / 选定并下单</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">Предложений пока нет. / 暂无供应商报价。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_submit_offer %}
+<div class="tl-card p-4" style="max-width: 600px;">
   <h6 class="fw-bold mb-3">Подать коммерческое предложение / 提交供应商报价</h6>
   <form method="post">
     {% csrf_token %}
     {{ offer_form.as_p }}
-    <button type="submit" class="btn btn-primary">Отправить предложение</button>
+    <button type="submit" class="btn btn-primary">Отправить предложение / 提交报价</button>
   </form>
 </div>
 {% endif %}
