@@ -1,13 +1,18 @@
+import csv
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 
+from comms.models import Notification
 from core.permissions import RoleRequiredMixin
+from core.views import COMMERCIAL_ROLES, _scoped_orders
 from .forms import IncidentForm
 from .models import Incident, Order, OrderStage
 
@@ -63,14 +68,41 @@ def _sync_order_status_from_stages(order: Order) -> None:
 
 
 class OrderListView(LoginRequiredMixin, View):
-    """P-11: Filterable registry of orders with fulfillment progress & open incidents count."""
+    """P-11: Company-scoped, filterable, paginated registry of orders with CSV export."""
     template_name = "orders/order_list.html"
+
+    def _export_csv(self, orders, can_commercial: bool):
+        resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+        resp["Content-Disposition"] = 'attachment; filename="orders_registry.csv"'
+        writer = csv.writer(resp)
+        headers = ["Order Number", "Buyer", "Supplier", "Status", "Stages Done", "Open Incidents"]
+        if can_commercial:
+            headers.insert(3, "Amount")
+            headers.insert(4, "Currency")
+        writer.writerow(headers)
+        for o in orders:
+            row = [
+                o.number,
+                o.buyer_company.name_ru,
+                o.supplier_company.name_ru,
+                o.status,
+                f"{o.done_stages}/{o.total_stages}",
+                o.open_incidents,
+            ]
+            if can_commercial:
+                row.insert(3, o.total_amount)
+                row.insert(4, o.currency)
+            writer.writerow(row)
+        return resp
 
     def get(self, request):
         status = request.GET.get("status", "").strip()
         q = request.GET.get("q", "").strip()
+        can_commercial = request.user.role_code in COMMERCIAL_ROLES
+
         qs = (
-            Order.objects.select_related("buyer_company", "supplier_company")
+            _scoped_orders(request.user)
+            .select_related("buyer_company", "supplier_company")
             .annotate(
                 total_stages=Count("stages", distinct=True),
                 done_stages=Count("stages", filter=Q(stages__status=OrderStage.Status.COMPLETED), distinct=True),
@@ -88,11 +120,21 @@ class OrderListView(LoginRequiredMixin, View):
                 | Q(supplier_company__name_ru__icontains=q)
                 | Q(supplier_company__name_cn__icontains=q)
             )
+
+        if request.GET.get("export") == "csv":
+            return self._export_csv(qs[:500], can_commercial)
+
+        paginator = Paginator(qs, 15)
+        page_obj = paginator.get_page(request.GET.get("page"))
+
         return render(
             request,
             self.template_name,
             {
-                "orders": qs[:50],
+                "orders": page_obj,
+                "page_obj": page_obj,
+                "total_orders": paginator.count,
+                "can_commercial": can_commercial,
                 "status_choices": Order.Status.choices,
                 "active_status": status,
                 "q": q,
@@ -127,6 +169,7 @@ class OrderDetailView(LoginRequiredMixin, View):
                 "done_stages": done_stages,
                 "progress_pct": progress_pct,
                 "open_incidents_count": open_incidents_count,
+                "can_commercial": request.user.role_code in COMMERCIAL_ROLES,
             },
         )
 
@@ -178,7 +221,7 @@ class OrderDetailView(LoginRequiredMixin, View):
 
 
 class IncidentView(RoleRequiredMixin, View):
-    """P-13: Register, review, and resolve order incidents."""
+    """P-13: Register, review, and resolve order incidents with automatic party notification."""
     allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
     template_name = "orders/incident_form.html"
 
@@ -211,6 +254,17 @@ class IncidentView(RoleRequiredMixin, View):
             inc.order = order
             inc.reporter = request.user
             inc.save()
+
+            recipients = {u for u in (order.buyer, order.supplier) if u and u.pk != request.user.pk}
+            for recipient in recipients:
+                Notification.objects.create(
+                    user=recipient,
+                    order=order,
+                    ntype="incident",
+                    title=f"Инцидент по заказу {order.number} / 订单异常预警",
+                    body=f"[{inc.incident_type}] {inc.description[:140]}",
+                )
+
             messages.warning(request, "Инцидент по заказу зарегистрирован. / 订单异常已登记。")
             return redirect("orders:incidents", pk=order.pk)
 
