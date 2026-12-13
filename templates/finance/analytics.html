@@ -1,25 +1,115 @@
 {% extends "base.html" %}
-{% block title %}Аналитика и отчёты{% endblock %}
+{% block title %}Аналитика и отчёты — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Аналитика и отчётность (M9) / 经营分析报表</h4>
-  <a href="?export=csv" class="btn btn-outline-primary">Экспорт CSV</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0">Аналитика и отчётность (M9) / 经营分析与图表报表</h4>
+  <a href="?export=csv" class="btn btn-outline-primary btn-sm">Экспорт CSV / 导出 CSV</a>
 </div>
+
 <div class="row g-3 mb-4">
-  <div class="col-md-4"><div class="tl-card p-3"><div class="small text-muted">Объём заказов</div><div class="tl-kpi-value">{{ summary.total_volume|default:0 }}</div></div></div>
-  <div class="col-md-4"><div class="tl-card p-3"><div class="small text-muted">Всего заказов</div><div class="tl-kpi-value">{{ summary.total_count|default:0 }}</div></div></div>
-  <div class="col-md-4"><div class="tl-card p-3"><div class="small text-muted">Инциденты</div><div class="tl-kpi-value text-danger">{{ incidents_count }}</div></div></div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Объём заказов / 订单总额</div>
+      <div class="tl-kpi-value">{{ summary.total_volume|default:0 }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Подтверждённые оплаты / 已确认回款</div>
+      <div class="tl-kpi-value text-success">{{ confirmed_paid }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Всего заказов / 订单总数</div>
+      <div class="tl-kpi-value">{{ summary.total_count|default:0 }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Инциденты / 异常总数</div>
+      <div class="tl-kpi-value text-danger">{{ incidents_count }}</div>
+    </div>
+  </div>
 </div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="tl-card p-4 h-100">
+      <h6 class="fw-bold mb-3">Объём заказов по статусам / 各状态订单金额分布</h6>
+      <canvas id="ordersStatusChart" height="140"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="tl-card p-4 h-100">
+      <h6 class="fw-bold mb-3">Структура платежей / 付款状态分布</h6>
+      <canvas id="paymentsStatusChart" height="140"></canvas>
+    </div>
+  </div>
+</div>
+
 <div class="tl-card p-3">
-  <table class="table mb-0">
-    <thead><tr><th>Статус</th><th>Кол-во</th><th>Сумма</th></tr></thead>
-    <tbody>
-      {% for row in by_status %}
-      <tr><td>{{ row.status }}</td><td>{{ row.cnt }}</td><td>{{ row.amt }}</td></tr>
-      {% empty %}
-      <tr><td colspan="3" class="text-muted text-center">Нет данных.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <h6 class="fw-bold mb-3">Сводная таблица по статусам заказов / 订单状态汇总表</h6>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>Статус</th><th>Кол-во заказов</th><th>Сумма</th></tr></thead>
+      <tbody>
+        {% for row in by_status %}
+        <tr>
+          <td><span class="badge bg-primary">{{ row.status }}</span></td>
+          <td>{{ row.cnt }}</td>
+          <td class="fw-semibold">{{ row.amt|default:0 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="3" class="text-muted text-center py-3">Нет данных. / 暂无数据。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
+
+{{ chart_data|json_script:"tl-analytics-chart-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const el = document.getElementById("tl-analytics-chart-data");
+  if (!el || typeof Chart === "undefined") return;
+  const data = JSON.parse(el.textContent);
+
+  const orderCtx = document.getElementById("ordersStatusChart");
+  if (orderCtx && data.order_labels.length) {
+    new Chart(orderCtx, {
+      type: "bar",
+      data: {
+        labels: data.order_labels,
+        datasets: [{
+          label: "Сумма заказов / 订单金额",
+          data: data.order_amounts,
+          backgroundColor: "#1565C0",
+          borderRadius: 6
+        }]
+      },
+      options: { responsive: true, plugins: { legend: { display: false } } }
+    });
+  }
+
+  const payCtx = document.getElementById("paymentsStatusChart");
+  if (payCtx && data.pay_labels.length) {
+    new Chart(payCtx, {
+      type: "doughnut",
+      data: {
+        labels: data.pay_labels,
+        datasets: [{
+          data: data.pay_amounts,
+          backgroundColor: ["#2E7D32", "#ED6C02", "#1565C0", "#C62828", "#64748B"]
+        }]
+      },
+      options: { responsive: true }
+    });
+  }
+});
+</script>
 {% endblock %}

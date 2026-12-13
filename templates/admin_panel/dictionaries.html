@@ -1,24 +1,106 @@
 {% extends "base.html" %}
-{% block title %}Справочники и аудит{% endblock %}
+{% block title %}Справочники и аудит — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Системные справочники и журнал аудита / 字典与审计日志</h4>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0">Системные справочники и журнал аудита / 字典与审计日志</h4>
+  <a href="{% url 'admin_panel:users' %}" class="btn btn-outline-primary btn-sm">Пользователи и RBAC / 用户权限</a>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="tl-card p-3 h-100">
+      <h6 class="fw-bold mb-2">Типы документов / 单证类型字典 ({{ doc_types|length }})</h6>
+      <ul class="list-group list-group-flush mb-3 small">
+        {% for dt in doc_types %}
+        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+          <span><code>{{ dt.code }}</code> — {{ dt.name_ru }} / {{ dt.name_cn }}</span>
+          {% if dt.is_required %}<span class="badge bg-info text-dark">Обязательный</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <form method="post" class="row g-2">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_doc_type">
+        <div class="col-md-3"><input name="code" class="form-control form-control-sm" placeholder="Код (PHYTO)" required></div>
+        <div class="col-md-4"><input name="name_ru" class="form-control form-control-sm" placeholder="Название RU" required></div>
+        <div class="col-md-4"><input name="name_cn" class="form-control form-control-sm" placeholder="中文名称" required></div>
+        <div class="col-md-1 d-flex align-items-center justify-content-center"><input type="checkbox" name="is_required" class="form-check-input" checked title="Обязательный"></div>
+        <div class="col-12"><button type="submit" class="btn btn-sm btn-primary">+ Добавить тип документа / 新增单证类型</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="tl-card p-3 h-100">
+      <h6 class="fw-bold mb-2">Категории товаров / 商品分类字典 ({{ categories|length }})</h6>
+      <ul class="list-group list-group-flush mb-3 small">
+        {% for c in categories %}
+        <li class="list-group-item px-0"><code>{{ c.code }}</code> — {{ c.name_ru }} / {{ c.name_cn }}</li>
+        {% endfor %}
+      </ul>
+      <form method="post" class="row g-2">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_category">
+        <div class="col-md-4"><input name="code" class="form-control form-control-sm" placeholder="Код (CAT-02)" required></div>
+        <div class="col-md-4"><input name="name_ru" class="form-control form-control-sm" placeholder="Название RU" required></div>
+        <div class="col-md-4"><input name="name_cn" class="form-control form-control-sm" placeholder="中文名称" required></div>
+        <div class="col-12"><button type="submit" class="btn btn-sm btn-primary">+ Добавить категорию / 新增分类</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <div class="row g-4">
-  <div class="col-md-4">
+  <div class="col-lg-7">
     <div class="tl-card p-3">
-      <h6 class="fw-bold">Типы документов</h6>
-      {% for dt in doc_types %}<div>{{ dt.code }} — {{ dt.name_ru }}</div>{% endfor %}
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0">Журнал аудита (AuditLog) / 安全审计日志</h6>
+        <form method="get" class="d-flex gap-2">
+          <input name="action" value="{{ action_filter }}" class="form-control form-control-sm" placeholder="Фильтр action..." style="max-width: 160px;">
+          <button type="submit" class="btn btn-sm btn-outline-primary">Фильтр</button>
+        </form>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+          <thead><tr><th>Время</th><th>Инициатор</th><th>Действие</th><th>Объект</th><th>Детали</th></tr></thead>
+          <tbody>
+            {% for a in audit_logs %}
+            <tr>
+              <td class="text-nowrap">{{ a.created_at|date:"Y-m-d H:i" }}</td>
+              <td>{{ a.actor.username|default:"system" }}</td>
+              <td><code>{{ a.action }}</code></td>
+              <td>{{ a.target_model }}#{{ a.target_id|default:"—" }}</td>
+              <td class="text-muted">{{ a.details }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-muted text-center py-3">Записей аудита нет.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
-  <div class="col-md-4">
+
+  <div class="col-lg-5">
     <div class="tl-card p-3">
-      <h6 class="fw-bold">Журнал аудита (AuditLog)</h6>
-      {% for a in audit_logs %}<div class="small border-bottom py-1">{{ a.action }} ({{ a.target_model }}) · {{ a.created_at }}</div>{% empty %}<div class="text-muted small">Записей нет.</div>{% endfor %}
-    </div>
-  </div>
-  <div class="col-md-4">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold">Офлайн-синхронизация (SyncLog)</h6>
-      {% for s in sync_logs %}<div class="small border-bottom py-1">{{ s.entity }} {{ s.operation }} [{{ s.status }}]</div>{% empty %}<div class="text-muted small">Записей нет.</div>{% endfor %}
+      <h6 class="fw-bold mb-2">Офлайн-синхронизация (SyncLog) / 移动端同步日志</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+          <thead><tr><th>Время</th><th>Пользователь</th><th>Сущность</th><th>Статус</th></tr></thead>
+          <tbody>
+            {% for s in sync_logs %}
+            <tr>
+              <td class="text-nowrap">{{ s.server_ts|date:"Y-m-d H:i" }}</td>
+              <td>{{ s.user.username }}</td>
+              <td>{{ s.entity }} ({{ s.operation }})</td>
+              <td><span class="badge bg-success">{{ s.status }}</span></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-muted text-center py-3">Записей синхронизации нет.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>

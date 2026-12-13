@@ -1,23 +1,46 @@
 {% extends "base.html" %}
-{% block title %}Чат {{ order.number }}{% endblock %}
+{% block title %}Чат {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Двуязычный чат сделки {{ order.number }} (RU↔ZH)</h4>
-<div class="tl-card p-3 mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">Двуязычный чат сделки {{ order.number }} (RU↔ZH) / 订单双语协同沟通</h4>
+    <div class="small text-muted">
+      Участники / 参与方:
+      {% for p in participants %}
+      <span class="badge bg-light text-dark border me-1">{{ p.full_name|default:p.username }}</span>
+      {% endfor %}
+    </div>
+  </div>
+  <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
+</div>
+
+<div class="tl-card p-4 mb-3">
   {% for m in chat_messages %}
-  <div class="border-bottom py-2">
-    <div class="small text-muted">{{ m.sender.full_name|default:m.sender.username }} · {{ m.created_at }}</div>
-    <div>{{ m.body_original }}</div>
-    {% if m.body_translated %}<div class="small text-primary">{{ m.body_translated }}</div>{% endif %}
+  <div class="border-bottom py-3 {% if m.sender_id == user.pk %}bg-light bg-opacity-50 px-3 rounded mb-2{% endif %}">
+    <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
+      <span><strong>{{ m.sender.full_name|default:m.sender.username }}</strong> · <code>{{ m.src_lang }} → {{ m.dst_lang }}</code></span>
+      <span>{{ m.created_at|date:"Y-m-d H:i" }}</span>
+    </div>
+    <div class="mb-1">{{ m.body_original }}</div>
+    {% if m.body_translated %}
+    <div class="small text-primary">{{ m.body_translated }}</div>
+    {% endif %}
   </div>
   {% empty %}
-  <div class="text-muted small">Сообщений пока нет.</div>
+  <div class="text-muted small py-3">Сообщений пока нет. / 暂无聊天记录。</div>
   {% endfor %}
 </div>
-<div class="tl-card p-3">
+
+<div class="tl-card p-4">
+  <h6 class="fw-bold mb-3">Новое сообщение / 发送双语消息</h6>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit" class="btn btn-primary">Отправить с переводом</button>
+    <div class="row g-2 mb-2">
+      <div class="col-md-6">{{ form.src_lang.label_tag }}{{ form.src_lang }}</div>
+      <div class="col-md-6">{{ form.dst_lang.label_tag }}{{ form.dst_lang }}</div>
+    </div>
+    <div class="mb-3">{{ form.body_original.label_tag }}{{ form.body_original }}</div>
+    <button type="submit" class="btn btn-primary">Отправить с переводом / 发送并翻译</button>
   </form>
 </div>
 {% endblock %}

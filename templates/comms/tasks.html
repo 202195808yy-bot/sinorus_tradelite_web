@@ -1,23 +1,52 @@
 {% extends "base.html" %}
-{% block title %}Задачи и уведомления{% endblock %}
+{% block title %}Задачи и уведомления — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Центр задач и уведомлений / 待办与通知中心</h4>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0">Центр задач и уведомлений / 待办与通知中心</h4>
+  <div class="d-flex gap-2">
+    <div class="btn-group btn-group-sm">
+      <a href="?filter=all" class="btn {% if active_filter != 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Все / 全部</a>
+      <a href="?filter=unread" class="btn {% if active_filter == 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Непрочитанные ({{ unread_count }})</a>
+    </div>
+    {% if unread_count %}
+    <form method="post" class="d-inline">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="mark_all_read">
+      <button type="submit" class="btn btn-sm btn-outline-success">Прочитать все / 全部已读</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
 <div class="tl-card p-3">
   <ul class="list-group list-group-flush">
     {% for n in notifications %}
-    <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
       <div>
-        <div class="fw-semibold">{{ n.title }}</div>
-        <div class="small text-muted">{{ n.body }}</div>
+        <div class="d-flex align-items-center gap-2">
+          {% if not n.is_read %}<span class="badge bg-warning text-dark">Новое</span>{% endif %}
+          <span class="fw-semibold">{{ n.title }}</span>
+        </div>
+        <div class="small text-muted mt-1">{{ n.body }}</div>
+        <div class="small text-muted mt-1">
+          {{ n.created_at|date:"Y-m-d H:i" }}
+          {% if n.order %}
+          · <a href="{% if n.ntype == 'new_message' %}{% url 'orders:chat' n.order.pk %}{% else %}{% url 'orders:detail' n.order.pk %}{% endif %}">Открыть {{ n.order.number }}</a>
+          {% endif %}
+        </div>
       </div>
       {% if not n.is_read %}
-      <form method="post">{% csrf_token %}<input type="hidden" name="mark_read_id" value="{{ n.pk }}"><button class="btn btn-sm btn-outline-success">Прочитано</button></form>
+      <form method="post" class="flex-shrink-0">
+        {% csrf_token %}
+        <input type="hidden" name="mark_read_id" value="{{ n.pk }}">
+        <button type="submit" class="btn btn-sm btn-outline-success">Прочитано / 已读</button>
+      </form>
       {% else %}
-      <span class="badge bg-light text-muted">Прочитано</span>
+      <span class="badge bg-light text-muted border">Прочитано</span>
       {% endif %}
     </li>
     {% empty %}
-    <li class="list-group-item px-0 text-muted">Задач нет.</li>
+    <li class="list-group-item px-0 text-muted text-center py-4">Задач и уведомлений нет. / 暂无待办与通知。</li>
     {% endfor %}
   </ul>
 </div>

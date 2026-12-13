@@ -6,8 +6,15 @@ class MessageForm(forms.ModelForm):
     class Meta:
         model = Message
         fields = ["body_original", "src_lang", "dst_lang"]
+        labels = {
+            "body_original": "Сообщение / 消息内容",
+            "src_lang": "Язык оригинала / 源语言",
+            "dst_lang": "Язык перевода / 目标语言",
+        }
         widgets = {
-            "body_original": forms.Textarea(attrs={"class": "form-control", "rows": 2, "placeholder": "Введите сообщение / 请输入消息..."}),
-            "src_lang": forms.Select(choices=[("ru-RU", "RU"), ("zh-CN", "ZH")], attrs={"class": "form-select form-select-sm"}),
-            "dst_lang": forms.Select(choices=[("zh-CN", "ZH"), ("ru-RU", "RU")], attrs={"class": "form-select form-select-sm"}),
+            "body_original": forms.Textarea(
+                attrs={"class": "form-control", "rows": 3, "placeholder": "Введите сообщение / 请输入消息..."}
+            ),
+            "src_lang": forms.Select(choices=[("ru-RU", "Русский (RU)"), ("zh-CN", "中文 (ZH)")], attrs={"class": "form-select form-select-sm"}),
+            "dst_lang": forms.Select(choices=[("zh-CN", "中文 (ZH)"), ("ru-RU", "Русский (RU)")], attrs={"class": "form-select form-select-sm"}),
         }

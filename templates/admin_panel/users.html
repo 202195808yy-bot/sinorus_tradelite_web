@@ -1,30 +1,92 @@
 {% extends "base.html" %}
-{% block title %}Пользователи и RBAC{% endblock %}
+{% block title %}Пользователи и RBAC — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Управление пользователями и ролями (RBAC) / 用户与权限管理</h4>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0">Управление пользователями и ролями (RBAC) / 用户与权限管理</h4>
+  <a href="{% url 'admin_panel:dictionaries' %}" class="btn btn-outline-primary btn-sm">Справочники и аудит / 字典与审计</a>
+</div>
+
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по логину, ФИО, компании / 搜索用户名、姓名、公司...">
+    </div>
+    <div class="col-md-4">
+      <select name="role" class="form-select form-select-sm">
+        <option value="">Все роли / 全部角色</option>
+        {% for r in roles %}
+        <option value="{{ r.code }}" {% if active_role == r.code %}selected{% endif %}>{{ r.code }} — {{ r.name_ru }} / {{ r.name_cn }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
+      {% if q or active_role %}
+      <a href="{% url 'admin_panel:users' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
 <div class="tl-card p-3">
-  <table class="table align-middle mb-0">
-    <thead><tr><th>Логин</th><th>ФИО</th><th>Компания</th><th>Роль</th><th>Сменить роль</th></tr></thead>
-    <tbody>
-      {% for u in users %}
-      <tr>
-        <td>{{ u.username }}</td>
-        <td>{{ u.full_name }}</td>
-        <td>{{ u.company.name_ru|default:"—" }}</td>
-        <td><span class="badge bg-primary">{{ u.role_code }}</span></td>
-        <td>
-          <form method="post" class="d-flex gap-2">
-            {% csrf_token %}
-            <input type="hidden" name="user_id" value="{{ u.pk }}">
-            <select name="role_id" class="form-select form-select-sm" style="max-width: 180px;">
-              {% for r in roles %}<option value="{{ r.pk }}" {% if u.role_id == r.pk %}selected{% endif %}>{{ r.code }}</option>{% endfor %}
-            </select>
-            <button type="submit" class="btn btn-sm btn-outline-primary">Сохранить</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Логин</th>
+          <th>ФИО</th>
+          <th>Компания</th>
+          <th>Роль</th>
+          <th>Статус</th>
+          <th>Сменить роль</th>
+          <th class="text-end">Доступ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr {% if not u.is_active %}class="table-light text-muted"{% endif %}>
+          <td class="fw-semibold">{{ u.username }}</td>
+          <td>{{ u.full_name|default:"—" }}</td>
+          <td class="small">{{ u.company.name_ru|default:"—" }}</td>
+          <td><span class="badge bg-primary">{{ u.role_code|default:"—" }}</span></td>
+          <td>
+            {% if u.is_active %}
+            <span class="badge bg-success">Активен / 正常</span>
+            {% else %}
+            <span class="badge bg-danger">Заблокирован / 已停用</span>
+            {% endif %}
+          </td>
+          <td>
+            <form method="post" class="d-flex gap-2">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="change_role">
+              <input type="hidden" name="user_id" value="{{ u.pk }}">
+              <select name="role_id" class="form-select form-select-sm" style="max-width: 170px;">
+                {% for r in roles %}
+                <option value="{{ r.pk }}" {% if u.role_id == r.pk %}selected{% endif %}>{{ r.code }} ({{ r.name_cn }})</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-sm btn-outline-primary">Сохранить</button>
+            </form>
+          </td>
+          <td class="text-end">
+            {% if u.pk != user.pk %}
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_active">
+              <input type="hidden" name="user_id" value="{{ u.pk }}">
+              <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                {% if u.is_active %}Заблокировать{% else %}Активировать{% endif %}
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">Пользователи не найдены.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

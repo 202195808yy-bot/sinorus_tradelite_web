@@ -1,10 +1,82 @@
 {% extends "base.html" %}
-{% block title %}Сверка {{ order.number }}{% endblock %}
+{% block title %}Сверка {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Сверка расчётов по заказу {{ order.number }} / 订单对账</h4>
-<div class="tl-card p-4">
-  <p><strong>Сумма заказа:</strong> {{ order.total_amount }} {{ order.currency }}</p>
-  <p><strong>Подтверждено оплат:</strong> {{ paid_total }} {{ order.currency }}</p>
-  <p><strong>Итоговое сальдо:</strong> <span class="fw-bold">{{ balance }} {{ order.currency }}</span></p>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">Сверка расчётов по заказу {{ order.number }} / 订单财务对账</h4>
+    <div class="small text-muted">{{ order.buyer_company.name_ru }} ↔ {{ order.supplier_company.name_ru }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'finance:payments' %}" class="btn btn-outline-primary btn-sm">Все платежи / 账单列表</a>
+    <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Сумма заказа / 合同总额</div>
+      <div class="fw-bold fs-5">{{ order.total_amount }} {{ order.currency }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Подтверждено / 已确认实付</div>
+      <div class="fw-bold fs-5 text-success">{{ paid_total }} {{ order.currency }}</div>
+      <div class="progress mt-1" style="height: 6px;">
+        <div class="progress-bar bg-success" style="width: {{ paid_pct }}%;"></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">В ожидании / 待确认金额</div>
+      <div class="fw-bold fs-5 text-warning">{{ pending_total }} {{ order.currency }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Остаток (сальдо) / 待结余额</div>
+      <div class="fw-bold fs-5 {% if balance > 0 %}text-danger{% else %}text-success{% endif %}">{{ balance }} {{ order.currency }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="tl-card p-3">
+  <h6 class="fw-bold mb-3">Детализация платежей по заказу / 本单收付款明细</h6>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Счёт</th>
+          <th>Сумма</th>
+          <th>Способ</th>
+          <th>Референс</th>
+          <th>Дата оплаты</th>
+          <th>Подтвердил</th>
+          <th>Статус</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td class="fw-semibold">{{ p.number }}</td>
+          <td>{{ p.amount }} {{ p.currency }}</td>
+          <td class="small">{{ p.method }}</td>
+          <td class="small font-monospace">{{ p.bank_ref|default:"—" }}</td>
+          <td class="small">{{ p.paid_at|date:"Y-m-d H:i"|default:"—" }}</td>
+          <td class="small">{{ p.confirmed_by.full_name|default:"—" }}</td>
+          <td>
+            <span class="badge {% if p.status == 'confirmed' %}bg-success{% elif p.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ p.get_status_display }}
+            </span>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">Платежей по этому заказу пока нет. / 暂无付款记录。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

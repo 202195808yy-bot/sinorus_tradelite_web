@@ -1,31 +1,85 @@
 {% extends "base.html" %}
-{% block title %}Счета и платежи{% endblock %}
+{% block title %}Счета и платежи — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Реестр счетов и платежей / 账单与收付款</h4>
-<div class="tl-card p-3 mb-4">
-  <table class="table align-middle mb-0">
-    <thead><tr><th>Номер</th><th>Заказ</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
-    <tbody>
-      {% for p in payments %}
-      <tr>
-        <td>{{ p.number }}</td>
-        <td>{{ p.order.number }}</td>
-        <td>{{ p.amount }} {{ p.currency }}</td>
-        <td><span class="badge bg-secondary">{{ p.status }}</span></td>
-        <td>
-          {% if p.status != "confirmed" and user_role in "buyer finance admin" %}
-          <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="confirm_id" value="{{ p.pk }}"><button class="btn btn-sm btn-success">Подтвердить оплату</button></form>
-          {% endif %}
-        </td>
-      </tr>
-      {% empty %}
-      <tr><td colspan="5" class="text-center text-muted">Платежей нет.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0">Реестр счетов и платежей / 账单与收付款</h4>
+  <a href="{% url 'finance:analytics' %}" class="btn btn-outline-primary btn-sm">К аналитике / 经营图表</a>
 </div>
-<div class="tl-card p-3" style="max-width: 560px;">
-  <h6 class="fw-bold">Выставить счёт</h6>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Создать счёт</button></form>
+
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по номеру счёта, заказу, референсу / 搜索账单号、订单号、流水号...">
+    </div>
+    <div class="col-md-4">
+      <select name="status" class="form-select form-select-sm">
+        <option value="">Все статусы / 全部状态</option>
+        {% for val, label in status_choices %}
+        <option value="{{ val }}" {% if active_status == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
+      {% if q or active_status %}
+      <a href="{% url 'finance:payments' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
+<div class="tl-card p-3 mb-4">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Номер счёта</th>
+          <th>Заказ</th>
+          <th>Сумма</th>
+          <th>Способ</th>
+          <th>Статус</th>
+          <th class="text-end">Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td class="fw-semibold">{{ p.number }}</td>
+          <td>
+            <a href="{% url 'orders:detail' p.order.pk %}">{{ p.order.number }}</a>
+            · <a href="{% url 'finance:reconciliation' p.order.pk %}" class="small">Сверка</a>
+          </td>
+          <td class="fw-semibold">{{ p.amount }} {{ p.currency }}</td>
+          <td class="small text-muted">{{ p.method }}</td>
+          <td>
+            <span class="badge {% if p.status == 'confirmed' %}bg-success{% elif p.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ p.get_status_display }}
+            </span>
+          </td>
+          <td class="text-end">
+            {% if p.status != "confirmed" and user_role in "buyer finance admin" %}
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="confirm_id" value="{{ p.pk }}">
+              <button type="submit" class="btn btn-sm btn-success">Подтвердить оплату / 确认付款</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">Платежей нет. / 暂无账单记录。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="tl-card p-4" style="max-width: 600px;">
+  <h6 class="fw-bold mb-3">Выставить счёт / 创建新账单</h6>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Создать счёт / 提交账单</button>
+  </form>
 </div>
 {% endblock %}
