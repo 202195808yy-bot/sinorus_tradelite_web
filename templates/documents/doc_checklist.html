@@ -1,51 +1,113 @@
 {% extends "base.html" %}
-{% block title %}Документы {{ order.number }}{% endblock %}
+{% block title %}Документы {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Комплект документов по {{ order.number }} / 订单单证齐备性</h4>
-  <a href="{% url 'orders:documents_upload' order.pk %}" class="btn btn-primary">+ Загрузить документ</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">Комплект документов по {{ order.number }} / 订单单证齐备性</h4>
+    <div class="small text-muted">Обязательные документы: {{ present_count }} / {{ required_count }} ({{ completeness_pct }}%)</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
+    {% if user_role in "buyer supplier logistics customs admin" %}
+    <a href="{% url 'orders:documents_upload' order.pk %}" class="btn btn-primary btn-sm">+ Загрузить документ / 上传单证</a>
+    {% endif %}
+  </div>
 </div>
+
 <div class="row g-4">
-  <div class="col-md-4">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold">Чек-лист обязательных документов</h6>
+  <div class="col-lg-4">
+    <div class="tl-card p-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0">Чек-лист обязательных документов</h6>
+        <span class="badge {% if completeness_pct == 100 %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ completeness_pct }}%</span>
+      </div>
+      <div class="progress mb-3" style="height: 6px;">
+        <div class="progress-bar {% if completeness_pct == 100 %}bg-success{% else %}bg-primary{% endif %}" style="width: {{ completeness_pct }}%;"></div>
+      </div>
       <ul class="list-group list-group-flush">
         {% for item in checklist %}
-        <li class="list-group-item px-0 d-flex justify-content-between">
-          <span>{{ item.type.name_ru }}</span>
-          <span class="badge {% if item.present %}bg-success{% else %}bg-danger{% endif %}">{% if item.present %}Есть{% else %}Нет{% endif %}</span>
+        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+          <div>
+            <div class="fw-semibold small">{{ item.type.name_ru }}</div>
+            <div class="text-muted small">{{ item.type.name_cn }} (<code>{{ item.type.code }}</code>)</div>
+          </div>
+          {% if item.verified %}
+          <span class="badge bg-success">Проверено / 已核验</span>
+          {% elif item.present %}
+          <span class="badge bg-info text-dark">Загружен / 已上传</span>
+          {% else %}
+          <span class="badge bg-danger">Нет / 缺失</span>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>
     </div>
   </div>
-  <div class="col-md-8">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold">Загруженные файлы</h6>
-      <table class="table align-middle mb-0">
-        <thead><tr><th>Тип</th><th>SHA-256 (префикс)</th><th>Срок до</th><th>Статус</th><th></th></tr></thead>
-        <tbody>
-          {% for d in docs %}
-          <tr>
-            <td>{{ d.doc_type.name_ru }}</td>
-            <td class="small font-monospace">{{ d.file_hash|slice:":12" }}...</td>
-            <td>{{ d.expires_at|default:"—" }}</td>
-            <td><span class="badge bg-secondary">{{ d.status }}</span></td>
-            <td>
-              {% if user_role in "customs admin" and d.status != "verified" %}
-              <form method="post" action="{% url 'orders:documents_upload' order.pk %}">
-                {% csrf_token %}
-                <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">
-                <button type="submit" class="btn btn-sm btn-success">Проверено</button>
-              </form>
-              {% endif %}
-            </td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="5" class="text-center text-muted">Документы не загружены.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+
+  <div class="col-lg-8">
+    <div class="tl-card p-4">
+      <h6 class="fw-bold mb-3">Загруженные файлы / 已上传单证 ({{ docs|length }})</h6>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Тип</th>
+              <th>SHA-256 / Размер</th>
+              <th>Срок действия</th>
+              <th>Статус</th>
+              <th class="text-end">Действия</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in docs %}
+            <tr>
+              <td>
+                <strong>{{ d.doc_type.name_ru }}</strong>
+                <div class="small text-muted">{{ d.doc_type.name_cn }}{% if d.shipment %} · {{ d.shipment.number }}{% endif %}</div>
+              </td>
+              <td class="small">
+                <code>{{ d.file_hash|slice:":12" }}...</code>
+                <div class="text-muted">{{ d.size_kb }} KB</div>
+              </td>
+              <td class="small">
+                {{ d.expires_at|default:"—" }}
+                {% if d.is_expired %}
+                <div><span class="badge bg-danger">Просрочен / 已过期</span></div>
+                {% elif d.is_expiring_soon %}
+                <div><span class="badge bg-warning text-dark">≤30 дн. / 临期</span></div>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge {% if d.status == 'verified' %}bg-success{% elif d.status == 'rejected' %}bg-danger{% else %}bg-secondary{% endif %}">
+                  {{ d.status }}
+                </span>
+              </td>
+              <td class="text-end text-nowrap">
+                {% if d.file %}
+                <a href="{{ d.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">Файл</a>
+                {% endif %}
+                {% if user_role in "customs admin" and d.status != "verified" %}
+                <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">
+                  <button type="submit" class="btn btn-sm btn-success">Проверено / 通过</button>
+                </form>
+                {% endif %}
+                {% if user_role in "customs admin" and d.status != "rejected" %}
+                <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="reject_doc_id" value="{{ d.pk }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить / 驳回</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-4">Документы не загружены. / 暂无已上传单证。</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>

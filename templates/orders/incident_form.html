@@ -1,24 +1,56 @@
 {% extends "base.html" %}
-{% block title %}Инциденты {{ order.number }}{% endblock %}
+{% block title %}Инциденты {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Инциденты по заказу {{ order.number }} / 订单异常管理</h4>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0">Инциденты по заказу {{ order.number }} / 订单异常管理</h4>
+  <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
+</div>
+
 <div class="row g-4">
-  <div class="col-md-5">
-    <div class="tl-card p-3">
+  <div class="col-lg-5">
+    <div class="tl-card p-4">
+      <h6 class="fw-bold mb-3">Регистрация инцидента / 登记异常</h6>
       <form method="post">
         {% csrf_token %}
+        <input type="hidden" name="action" value="create">
         {{ form.as_p }}
-        <button type="submit" class="btn btn-warning">Зарегистрировать инцидент</button>
+        <button type="submit" class="btn btn-warning w-100">Зарегистрировать инцидент / 提交异常</button>
       </form>
     </div>
   </div>
-  <div class="col-md-7">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold">Зарегистрированные инциденты</h6>
+
+  <div class="col-lg-7">
+    <div class="tl-card p-4">
+      <h6 class="fw-bold mb-3">Журнал инцидентов / 异常记录 ({{ incidents|length }})</h6>
       {% for inc in incidents %}
-      <div class="border-bottom py-2"><strong>{{ inc.incident_type }}</strong> ({{ inc.status }})<div class="small">{{ inc.description }}</div></div>
+      <div class="border-bottom py-3 d-flex justify-content-between align-items-start gap-3">
+        <div>
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <strong>#{{ inc.pk }} · {{ inc.incident_type }}</strong>
+            <span class="badge {% if inc.status == 'resolved' %}bg-success{% else %}bg-warning text-dark{% endif %}">
+              {% if inc.status == 'resolved' %}Закрыт / 已处理{% else %}Открыт / 待处理{% endif %}
+            </span>
+          </div>
+          <div class="small mb-1">{{ inc.description }}</div>
+          {% if inc.photo_url %}
+          <div class="small"><a href="{{ inc.photo_url }}" target="_blank" rel="noopener">Фото / 现场照片</a></div>
+          {% endif %}
+          <div class="small text-muted">
+            Автор: {{ inc.reporter.full_name|default:inc.reporter.username }} · {{ inc.created_at|date:"Y-m-d H:i" }}
+            {% if inc.resolved_at %} · Закрыт: {{ inc.resolved_at|date:"Y-m-d H:i" }}{% endif %}
+          </div>
+        </div>
+        {% if inc.status != 'resolved' %}
+        <form method="post" class="flex-shrink-0">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="resolve">
+          <input type="hidden" name="incident_id" value="{{ inc.pk }}">
+          <button type="submit" class="btn btn-sm btn-outline-success">Закрыть / 标记已解决</button>
+        </form>
+        {% endif %}
+      </div>
       {% empty %}
-      <div class="text-muted small">Инцидентов нет.</div>
+      <div class="text-muted small py-3">Инцидентов по данному заказу нет. / 当前订单暂无异常记录。</div>
       {% endfor %}
     </div>
   </div>

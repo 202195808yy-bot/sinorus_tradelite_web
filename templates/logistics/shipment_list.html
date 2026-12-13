@@ -1,24 +1,68 @@
 {% extends "base.html" %}
 {% block title %}Логистика — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Реестр партий отгрузки / 发运批次列表</h4>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0">Реестр партий отгрузки / 发运批次列表</h4>
+  {% if user_role in "supplier logistics admin" %}
+  <a href="{% url 'logistics:create' %}" class="btn btn-primary">+ Новая отгрузка / 新增运单</a>
+  {% endif %}
+</div>
+
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по партии, заказу, трек-номеру, ТС / 搜索运单号、订单号、车牌...">
+    </div>
+    <div class="col-md-4">
+      <select name="status" class="form-select form-select-sm">
+        <option value="">Все статусы / 全部状态</option>
+        <option value="prepared" {% if active_status == "prepared" %}selected{% endif %}>prepared / 待发运</option>
+        <option value="dispatched" {% if active_status == "dispatched" %}selected{% endif %}>dispatched / 已出库</option>
+        <option value="in_transit" {% if active_status == "in_transit" %}selected{% endif %}>in_transit / 在途</option>
+        <option value="at_border" {% if active_status == "at_border" %}selected{% endif %}>at_border / 到达口岸</option>
+        <option value="border_cleared" {% if active_status == "border_cleared" %}selected{% endif %}>border_cleared / 已放行</option>
+        <option value="delivered" {% if active_status == "delivered" %}selected{% endif %}>delivered / 已签收</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
+      {% if q or active_status %}
+      <a href="{% url 'logistics:list' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
 <div class="tl-card p-3">
-  <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Партия</th><th>Заказ</th><th>Перевозчик</th><th>ТС / Трек</th><th>Статус</th><th></th></tr></thead>
-    <tbody>
-      {% for s in shipments %}
-      <tr>
-        <td>{{ s.number }}</td>
-        <td>{{ s.order.number }}</td>
-        <td>{{ s.carrier.name_ru }}</td>
-        <td>{{ s.vehicle_no }} / {{ s.tracking_no }}</td>
-        <td><span class="badge bg-primary">{{ s.status }}</span></td>
-        <td><a href="{% url 'logistics:detail' s.pk %}" class="btn btn-sm btn-outline-primary">Трекинг</a></td>
-      </tr>
-      {% empty %}
-      <tr><td colspan="6" class="text-center text-muted">Отгрузок нет.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Партия</th>
+          <th>Заказ</th>
+          <th>Перевозчик</th>
+          <th>ТС / Трек</th>
+          <th>Статус</th>
+          <th class="text-end">Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in shipments %}
+        <tr>
+          <td class="fw-semibold">{{ s.number }}</td>
+          <td><a href="{% url 'orders:detail' s.order.pk %}">{{ s.order.number }}</a></td>
+          <td>{{ s.carrier.name_ru }}</td>
+          <td>{{ s.vehicle_no|default:"—" }} / <code>{{ s.tracking_no|default:"—" }}</code></td>
+          <td><span class="badge {% if s.status == 'delivered' %}bg-success{% else %}bg-primary{% endif %}">{{ s.status }}</span></td>
+          <td class="text-end">
+            <a href="{% url 'logistics:detail' s.pk %}" class="btn btn-sm btn-outline-primary">Трекинг / 轨迹</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">Отгрузок нет. / 暂无物流批次。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

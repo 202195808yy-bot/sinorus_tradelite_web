@@ -1,12 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Загрузка документа — {{ order.number }}{% endblock %}
+{% block title %}Загрузка документа — {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="tl-card p-4 mx-auto" style="max-width: 600px;">
+<div class="tl-card p-4 mx-auto" style="max-width: 620px;">
   <h4 class="fw-bold mb-3">Загрузка документа по заказу {{ order.number }} / 单证上传</h4>
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit" class="btn btn-primary">Загрузить (SHA-256)</button>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Загрузить (SHA-256) / 上传并校验哈希</button>
+      <a href="{% url 'orders:documents' order.pk %}" class="btn btn-outline-secondary">Отмена / 取消</a>
+    </div>
   </form>
 </div>
 {% endblock %}

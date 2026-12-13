@@ -1,28 +1,51 @@
 {% extends "base.html" %}
-{% block title %}Отгрузка {{ shipment.number }}{% endblock %}
+{% block title %}Отгрузка {{ shipment.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Карточка отгрузки {{ shipment.number }} (Заказ {{ shipment.order.number }})</h4>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">Карточка отгрузки {{ shipment.number }} <span class="badge bg-primary ms-2">{{ shipment.status }}</span></h4>
+    <div class="small text-muted">
+      Заказ: <a href="{% url 'orders:detail' shipment.order.pk %}">{{ shipment.order.number }}</a> ·
+      Перевозчик: {{ shipment.carrier.name_ru }} · ТС: {{ shipment.vehicle_no|default:"—" }} · Трек: <code>{{ shipment.tracking_no|default:"—" }}</code>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'orders:documents' shipment.order.pk %}" class="btn btn-outline-primary btn-sm">Документы заказа / 订单单证</a>
+    <a href="{% url 'logistics:list' %}" class="btn btn-outline-secondary btn-sm">← К списку / 返回列表</a>
+  </div>
+</div>
+
 <div class="row g-4">
-  <div class="col-md-7">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold mb-3">История трекинга / 跨境物流轨迹</h6>
+  <div class="col-lg-7">
+    <div class="tl-card p-4">
+      <h6 class="fw-bold mb-3">История трекинга / 跨境物流轨迹 ({{ events|length }})</h6>
       <ul class="list-group list-group-flush">
         {% for ev in events %}
-        <li class="list-group-item px-0"><strong>{{ ev.status_code }}</strong> — {{ ev.location }} <span class="text-muted small">({{ ev.event_at }})</span></li>
+        <li class="list-group-item px-0">
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="badge bg-info text-dark">{{ ev.status_code }}</span>
+            <span class="text-muted small">{{ ev.event_at|date:"Y-m-d H:i" }}</span>
+          </div>
+          <div class="fw-semibold mt-1">{{ ev.location }}</div>
+          {% if ev.created_by %}
+          <div class="small text-muted">Обновил: {{ ev.created_by.full_name|default:ev.created_by.username }} ({{ ev.source }})</div>
+          {% endif %}
+        </li>
         {% empty %}
-        <li class="list-group-item px-0 text-muted">Событий нет.</li>
+        <li class="list-group-item px-0 text-muted">Событий маршрута пока нет. / 暂无物流轨迹记录。</li>
         {% endfor %}
       </ul>
     </div>
   </div>
-  {% if user_role in "supplier logistics admin" %}
-  <div class="col-md-5">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold mb-3">Добавить событие маршрута</h6>
+
+  {% if user_role in "supplier logistics customs admin" %}
+  <div class="col-lg-5">
+    <div class="tl-card p-4">
+      <h6 class="fw-bold mb-3">Добавить событие маршрута / 新增轨迹节点</h6>
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit" class="btn btn-primary">Обновить трекинг</button>
+        <button type="submit" class="btn btn-primary w-100">Обновить трекинг / 更新轨迹</button>
       </form>
     </div>
   </div>

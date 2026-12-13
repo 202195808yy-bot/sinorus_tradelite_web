@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Новая отгрузка — SinoRus TradeLite{% endblock %}
+{% block content %}
+<div class="tl-card p-4 mx-auto" style="max-width: 600px;">
+  <h4 class="fw-bold mb-3">Создание партии отгрузки / 创建跨境物流运单</h4>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Создать отгрузку / 创建运单</button>
+      <a href="{% url 'logistics:list' %}" class="btn btn-outline-secondary">Отмена / 取消</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,39 +1,116 @@
 {% extends "base.html" %}
-{% block title %}Заказ {{ order.number }}{% endblock %}
+{% block title %}Заказ {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Заказ {{ order.number }} ({{ order.total_amount }} {{ order.currency }})</h4>
-  <div class="btn-group">
-    <a href="{% url 'orders:documents' order.pk %}" class="btn btn-outline-primary btn-sm">Документы (P-16)</a>
-    <a href="{% url 'orders:chat' order.pk %}" class="btn btn-outline-primary btn-sm">Чат RU↔ZH (P-18)</a>
-    <a href="{% url 'orders:incidents' order.pk %}" class="btn btn-outline-warning btn-sm">Инциденты (P-13)</a>
-    <a href="{% url 'finance:reconciliation' order.pk %}" class="btn btn-outline-success btn-sm">Сверка (P-22)</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">Заказ {{ order.number }} <span class="badge bg-primary ms-2">{{ order.get_status_display }}</span></h4>
+    <div class="small text-muted">
+      RFQ: <a href="{% url 'procurement:offers' order.request.pk %}">{{ order.request.number }}</a> ·
+      {{ order.buyer_company.name_ru }} ↔ {{ order.supplier_company.name_ru }}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'orders:documents' order.pk %}" class="btn btn-outline-primary btn-sm">Документы ({{ order.documents.count }})</a>
+    <a href="{% url 'orders:chat' order.pk %}" class="btn btn-outline-primary btn-sm">Чат RU↔ZH</a>
+    <a href="{% url 'orders:incidents' order.pk %}" class="btn btn-outline-warning btn-sm">
+      Инциденты {% if open_incidents_count %}<span class="badge bg-danger ms-1">{{ open_incidents_count }}</span>{% endif %}
+    </a>
+    <a href="{% url 'finance:reconciliation' order.pk %}" class="btn btn-outline-success btn-sm">Сверка</a>
+    {% if order.status == "delivered" and user_role in "buyer admin" %}
+    <form method="post" class="d-inline">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="complete_order">
+      <button type="submit" class="btn btn-success btn-sm">Подтвердить завершение / 确认结清</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Сумма контракта / 合同金额</div>
+      <div class="fw-bold fs-5">{{ order.total_amount }} {{ order.currency }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Прогресс этапов / 履约进度</div>
+      <div class="fw-bold fs-5">{{ done_stages }} / {{ total_stages }} ({{ progress_pct }}%)</div>
+      <div class="progress mt-1" style="height: 6px;">
+        <div class="progress-bar bg-success" role="progressbar" style="width: {{ progress_pct }}%;"></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Отгрузки / 物流运单</div>
+      <div class="fw-bold fs-5">{{ order.shipments.count }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="tl-card p-3">
+      <div class="small text-muted">Открытые инциденты / 未闭环异常</div>
+      <div class="fw-bold fs-5 {% if open_incidents_count %}text-danger{% else %}text-success{% endif %}">{{ open_incidents_count }}</div>
+    </div>
   </div>
 </div>
 
 <div class="tl-card p-3 mb-4">
   <h6 class="fw-bold mb-3">Шесть этапов исполнения заказа / 订单六阶段履约</h6>
-  <table class="table align-middle mb-0">
-    <thead><tr><th>Этап</th><th>План</th><th>Факт</th><th>Статус</th><th></th></tr></thead>
-    <tbody>
-      {% for st in order.stages.all %}
-      <tr>
-        <td>{{ st.stage_code }}</td>
-        <td>{{ st.planned_date }}</td>
-        <td>{{ st.actual_date|default:"—" }}</td>
-        <td><span class="badge {% if st.status == 'completed' %}bg-success{% else %}bg-secondary{% endif %}">{{ st.status }}</span></td>
-        <td>
-          {% if st.status != 'completed' and user_role in "supplier logistics admin" %}
-          <form method="post" class="d-inline">
-            {% csrf_token %}
-            <input type="hidden" name="stage_id" value="{{ st.pk }}">
-            <button type="submit" class="btn btn-sm btn-success">Отметить выполненным</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Этап</th>
+          <th>План</th>
+          <th>Факт</th>
+          <th>Исполнитель</th>
+          <th>Статус</th>
+          <th class="text-end">Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for st in stages %}
+        <tr {% if st.status == 'completed' %}class="table-success"{% elif st.status == 'delayed' or st.status == 'incident' %}class="table-warning"{% endif %}>
+          <td>
+            <strong>{{ st.display_label }}</strong>
+            <div class="small text-muted"><code>{{ st.stage_code }}</code></div>
+          </td>
+          <td>{{ st.planned_date }}</td>
+          <td>{{ st.actual_date|default:"—" }}</td>
+          <td class="small">{{ st.actor.full_name|default:"—" }}</td>
+          <td>
+            <span class="badge {% if st.status == 'completed' %}bg-success{% elif st.status == 'in_progress' %}bg-primary{% elif st.status == 'delayed' or st.status == 'incident' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ st.get_status_display }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            {% if st.status != 'completed' and user_role in "supplier logistics customs admin" %}
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_stage">
+              <input type="hidden" name="stage_id" value="{{ st.pk }}">
+              <input type="hidden" name="stage_status" value="completed">
+              <button type="submit" class="btn btn-sm btn-success">Выполнено / 完成</button>
+            </form>
+            {% if st.status != 'delayed' %}
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_stage">
+              <input type="hidden" name="stage_id" value="{{ st.pk }}">
+              <input type="hidden" name="stage_status" value="delayed">
+              <button type="submit" class="btn btn-sm btn-outline-warning">Задержка / 延误</button>
+            </form>
+            {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-3">Этапы не заданы.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

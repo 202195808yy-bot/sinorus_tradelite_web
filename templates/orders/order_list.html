@@ -1,24 +1,79 @@
 {% extends "base.html" %}
 {% block title %}Заказы — SinoRus TradeLite{% endblock %}
 {% block content %}
-<h4 class="fw-bold mb-3">Реестр заказов / 订单列表</h4>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0">Реестр заказов / 订单列表</h4>
+  {% if user_role in "buyer admin" %}
+  <a href="{% url 'procurement:list' %}" class="btn btn-outline-primary btn-sm">К запросам RFQ / 从询价单下单</a>
+  {% endif %}
+</div>
+
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по номеру заказа, покупателю, поставщику / 搜索订单号、买卖双方...">
+    </div>
+    <div class="col-md-4">
+      <select name="status" class="form-select form-select-sm">
+        <option value="">Все статусы / 全部状态</option>
+        {% for val, label in status_choices %}
+        <option value="{{ val }}" {% if active_status == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
+      {% if q or active_status %}
+      <a href="{% url 'orders:list' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
 <div class="tl-card p-3">
-  <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Номер</th><th>Покупатель</th><th>Поставщик</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
-    <tbody>
-      {% for o in orders %}
-      <tr>
-        <td>{{ o.number }}</td>
-        <td>{{ o.buyer_company.name_ru }}</td>
-        <td>{{ o.supplier_company.name_ru }}</td>
-        <td>{{ o.total_amount }} {{ o.currency }}</td>
-        <td><span class="badge bg-primary">{{ o.status }}</span></td>
-        <td><a href="{% url 'orders:detail' o.pk %}" class="btn btn-sm btn-outline-primary">Открыть</a></td>
-      </tr>
-      {% empty %}
-      <tr><td colspan="6" class="text-center text-muted">Заказов нет.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Номер</th>
+          <th>Покупатель</th>
+          <th>Поставщик</th>
+          <th>Сумма</th>
+          <th>Этапы</th>
+          <th>Инциденты</th>
+          <th>Статус</th>
+          <th class="text-end">Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in orders %}
+        <tr>
+          <td class="fw-semibold">{{ o.number }}</td>
+          <td>{{ o.buyer_company.name_ru }}</td>
+          <td>{{ o.supplier_company.name_ru }}</td>
+          <td class="fw-semibold">{{ o.total_amount }} {{ o.currency }}</td>
+          <td><span class="badge bg-light text-dark border">{{ o.done_stages }}/{{ o.total_stages }}</span></td>
+          <td>
+            {% if o.open_incidents %}
+            <span class="badge bg-warning text-dark">{{ o.open_incidents }} откр.</span>
+            {% else %}
+            <span class="text-muted small">0</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge {% if o.status == 'completed' %}bg-success{% elif o.status == 'cancelled' or o.status == 'disputed' %}bg-danger{% else %}bg-primary{% endif %}">
+              {{ o.get_status_display }}
+            </span>
+          </td>
+          <td class="text-end">
+            <a href="{% url 'orders:detail' o.pk %}" class="btn btn-sm btn-outline-primary">Открыть / 详情</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">Заказов нет. / 暂无订单。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}
