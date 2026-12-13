@@ -3,7 +3,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from accounts.api import DeviceViewSet, MeAPIView
+from accounts.api import DeviceViewSet, MeAPIView, MobileAuthLoginAPIView
 from admin_panel.api import OfflineSyncAPIView
 from catalog.api import ProductViewSet
 from comms.api import MessageViewSet, NotificationViewSet
@@ -26,9 +26,11 @@ router.register("notifications", NotificationViewSet, basename="api-notification
 router.register("payments", PaymentViewSet, basename="api-payments")
 
 urlpatterns = [
+    path("auth/login/", MobileAuthLoginAPIView.as_view(), name="api-auth-login"),
     path("token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("me/", MeAPIView.as_view(), name="api-me"),
     path("sync/", OfflineSyncAPIView.as_view(), name="api-sync"),
+    path("sync/batch/", OfflineSyncAPIView.as_view(), name="api-sync-batch"),
     path("", include(router.urls)),
 ]

@@ -1,25 +1,115 @@
 {% extends "base.html" %}
 {% block title %}Профиль — SinoRus TradeLite{% endblock %}
 {% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <h4 class="fw-bold mb-0">Профиль и организация / 个人资料与企业信息</h4>
+  {% if user.role %}
+  <span class="badge bg-primary fs-6">{{ user.role.name_ru }} / {{ user.role.name_cn }}</span>
+  {% endif %}
+</div>
+
 <div class="row g-4">
-  <div class="col-md-6">
+  <div class="col-lg-6 d-flex flex-column gap-4">
     <div class="tl-card p-4">
-      <h5 class="fw-bold mb-3">Профиль пользователя / 个人档案</h5>
+      <h5 class="fw-bold mb-3">Личные данные / 个人档案</h5>
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit" class="btn btn-primary">Сохранить / 保存</button>
       </form>
     </div>
-  </div>
-  <div class="col-md-6">
+
     <div class="tl-card p-4">
-      <h5 class="fw-bold mb-3">Согласия 152-ФЗ / 个人数据授权记录</h5>
+      <h5 class="fw-bold mb-3">Смена пароля / 修改密码</h5>
+      <form method="post" action="{% url 'accounts:change_password' %}">
+        {% csrf_token %}
+        {{ password_form.as_p }}
+        <button type="submit" class="btn btn-outline-primary">Обновить пароль / 更新密码</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6 d-flex flex-column gap-4">
+    <div class="tl-card p-4">
+      <h5 class="fw-bold mb-3">Организация и роль / 所属企业与角色</h5>
+      <dl class="row mb-0 small">
+        <dt class="col-sm-4 text-muted">Логин / 用户名</dt>
+        <dd class="col-sm-8">{{ user.username }}</dd>
+        <dt class="col-sm-4 text-muted">Роль / 角色</dt>
+        <dd class="col-sm-8">
+          {% if user.role %}
+            {{ user.role.name_ru }} / {{ user.role.name_cn }} (<code>{{ user.role_code }}</code>)
+          {% elif user.is_superuser %}
+            Администратор платформы (<code>admin</code>)
+          {% else %}
+            <span class="text-muted">Не назначена / 未分配</span>
+          {% endif %}
+        </dd>
+        <dt class="col-sm-4 text-muted">Компания (RU)</dt>
+        <dd class="col-sm-8">{{ user.company.name_ru|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted">Компания (CN)</dt>
+        <dd class="col-sm-8">{{ user.company.name_cn|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted">Страна / 国家</dt>
+        <dd class="col-sm-8">{{ user.company.get_country_display|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted">ИНН / 税号</dt>
+        <dd class="col-sm-8">{{ user.company.inn|default:"—" }}</dd>
+        <dt class="col-sm-4 text-muted">Статус / 认证状态</dt>
+        <dd class="col-sm-8">
+          {% if user.company and user.company.verified_at %}
+            <span class="badge bg-success">Подтверждена / 已认证</span>
+          {% elif user.company %}
+            <span class="badge bg-warning text-dark">На проверке / 审核中</span>
+          {% else %}
+            —
+          {% endif %}
+        </dd>
+      </dl>
+    </div>
+
+    <div class="tl-card p-4">
+      <h5 class="fw-bold mb-3">Согласия 152-ФЗ / 个人数据授权管理</h5>
       <ul class="list-group list-group-flush">
         {% for c in consents %}
-        <li class="list-group-item px-0">{{ c.purpose }} (v{{ c.doc_version }}) — {{ c.granted_at }}</li>
+        <li class="list-group-item px-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <strong>{{ c.purpose }}</strong> <span class="text-muted small">(v{{ c.doc_version }})</span>
+            <div class="small text-muted">
+              {% if c.revoked_at %}
+                <span class="badge bg-secondary">Отозвано / 已撤回 ({{ c.revoked_at|date:"Y-m-d" }})</span>
+              {% else %}
+                <span class="badge bg-success">Активно / 生效中 ({{ c.granted_at|date:"Y-m-d H:i" }})</span>
+              {% endif %}
+            </div>
+          </div>
+          <form method="post" action="{% url 'accounts:toggle_consent' c.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm {% if c.revoked_at %}btn-outline-success{% else %}btn-outline-danger{% endif %}">
+              {% if c.revoked_at %}Восстановить / 恢复{% else %}Отозвать / 撤回{% endif %}
+            </button>
+          </form>
+        </li>
         {% empty %}
-        <li class="list-group-item px-0 text-muted">Записей нет.</li>
+        <li class="list-group-item px-0 text-muted small">Записей нет. / 暂无授权记录。</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="tl-card p-4">
+      <h5 class="fw-bold mb-3">Мобильные устройства / 已绑定移动设备 (RN / Android)</h5>
+      <ul class="list-group list-group-flush">
+        {% for d in devices %}
+        <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+          <div class="small">
+            <div class="fw-semibold text-uppercase">{{ d.platform }} · v{{ d.app_version }}</div>
+            <div class="text-muted">OS: {{ d.os_version|default:"—" }} · Активность: {{ d.last_seen_at|date:"Y-m-d H:i" }}</div>
+          </div>
+          <form method="post" action="{% url 'accounts:unbind_device' d.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-outline-danger">Отвязать / 解绑</button>
+          </form>
+        </li>
+        {% empty %}
+        <li class="list-group-item px-0 text-muted small">Нет привязанных устройств. / 暂无已绑定移动设备。</li>
         {% endfor %}
       </ul>
     </div>

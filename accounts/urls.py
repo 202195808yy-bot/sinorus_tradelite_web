@@ -8,4 +8,7 @@ urlpatterns = [
     path("logout/", views.UserLogoutView.as_view(), name="logout"),
     path("register/", views.CompanyRegisterView.as_view(), name="register"),
     path("profile/", views.ProfileView.as_view(), name="profile"),
+    path("password/", views.ChangePasswordView.as_view(), name="change_password"),
+    path("consents/<int:pk>/toggle/", views.ToggleConsentView.as_view(), name="toggle_consent"),
+    path("devices/<int:pk>/delete/", views.UnbindDeviceView.as_view(), name="unbind_device"),
 ]

@@ -1,15 +1,56 @@
 {% extends "base.html" %}
 {% block title %}Вход — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="tl-card p-4 mx-auto mt-4" style="max-width: 440px;">
-  <h4 class="fw-bold text-center mb-3">Вход в SinoRus TradeLite</h4>
+<div class="tl-card p-4 mx-auto mt-4" style="max-width: 460px;">
+  <div class="text-center mb-3">
+    <div class="tl-brand-badge bg-primary text-white mx-auto mb-2" style="width:42px;height:42px;font-size:1rem;">SR</div>
+    <h4 class="fw-bold mb-1">Вход в SinoRus TradeLite</h4>
+    <div class="small text-muted">Платформа трансграничной торговли РФ ↔ КНР / 中俄跨境贸易协同平台</div>
+  </div>
+
+  {% if form.non_field_errors %}
+  <div class="alert alert-danger small py-2">
+    {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+  </div>
+  {% endif %}
+
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit" class="btn btn-primary w-100">Войти / 登录</button>
+    <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Войти / 登录</button>
   </form>
+
+  {% if debug %}
+  <div class="border-top mt-3 pt-3">
+    <div class="small text-muted mb-2">Демо-аккаунты (пароль <code>TradeLite2026!</code>) / 演示账号一键填充：</div>
+    <div class="d-flex flex-wrap gap-1">
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="buyer_ivan">R1 Покупатель</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="supplier_li">R2 Поставщик</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="logistics_sergey">R3 Логистика</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="customs_elena">R4 Таможня</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="finance_olga">R5 Финансы</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="admin_yao">R6 Админ</button>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="text-center mt-3 small">
     Нет аккаунта? <a href="{% url 'accounts:register' %}">Регистрация компании / 企业注册</a>
   </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  document.querySelectorAll(".demo-fill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const u = document.getElementById("id_username");
+      const p = document.getElementById("id_password");
+      if (u && p) {
+        u.value = btn.dataset.user;
+        p.value = "TradeLite2026!";
+        u.focus();
+      }
+    });
+  });
+</script>
 {% endblock %}
