@@ -1,21 +1,24 @@
-"""Seed demo data for SinoRus TradeLite (6 roles, RU/CN companies, catalog, RFQ, offers, order)."""
+"""Seed demo data for SinoRus TradeLite (6 roles, RU/CN companies, catalog, RFQ, offers, order, and all 23 tables)."""
+import hashlib
+import uuid
 from datetime import timedelta
 from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from accounts.models import Company, Consent, Role, User
+from accounts.models import Company, Consent, Device, Role, User
+from admin_panel.models import AuditLog, SyncLog
 from catalog.models import Category, Product
 from comms.models import Message, MessageThread, Notification, ThreadParticipant
-from documents.models import DocumentType
+from documents.models import Document, DocumentType
 from finance.models import Payment
 from logistics.models import Shipment, TrackingEvent
-from orders.models import Order, OrderStage
+from orders.models import Incident, Order, OrderStage
 from procurement.models import Offer, Request
 
 
 class Command(BaseCommand):
-    help = "Populate demo records for all 6 roles and an end-to-end Russia-China trade deal."
+    help = "Populate idempotent demo records across all 23 models and all 6 roles."
 
     def handle(self, *args, **options):
         roles_spec = [
@@ -89,6 +92,26 @@ class Command(BaseCommand):
                 Consent.objects.create(user=u, purpose="pdn_processing_152fz", doc_version="2026.1")
             users[rcode] = u
 
+        # Mobile client devices (React Native integration)
+        buyer_device, _ = Device.objects.get_or_create(
+            push_token="demo-fcm-token-buyer-ivan-001",
+            defaults={
+                "user": users["buyer"],
+                "platform": "android",
+                "os_version": "Android 14",
+                "app_version": "1.0.0",
+            },
+        )
+        Device.objects.get_or_create(
+            push_token="demo-fcm-token-logistics-sergey-002",
+            defaults={
+                "user": users["logistics"],
+                "platform": "android",
+                "os_version": "Android 13",
+                "app_version": "1.0.0",
+            },
+        )
+
         cat, _ = Category.objects.get_or_create(
             code="CAT-01",
             defaults={"name_ru": "Текстильное сырьё", "name_cn": "纺织原料"},
@@ -105,14 +128,17 @@ class Command(BaseCommand):
             },
         )
 
-        doc_types = [
+        doc_types_spec = [
             ("INVOICE", "Коммерческий инвойс", "商业发票", True),
             ("PACKING", "Упаковочный лист", "装箱单", True),
             ("CONTRACT", "Внешнеторговый контракт", "外贸合同", True),
             ("CERT_ORIG", "Сертификат происхождения", "原产地证书", True),
         ]
-        for code, nr, nc, req in doc_types:
-            DocumentType.objects.get_or_create(code=code, defaults={"name_ru": nr, "name_cn": nc, "is_required": req})
+        doc_types = {}
+        for code, nr, nc, req in doc_types_spec:
+            doc_types[code], _ = DocumentType.objects.get_or_create(
+                code=code, defaults={"name_ru": nr, "name_cn": nc, "is_required": req}
+            )
 
         today = timezone.localdate()
         rfq, _ = Request.objects.get_or_create(
@@ -147,7 +173,7 @@ class Command(BaseCommand):
                 "status": "accepted",
             },
         )
-        order, created = Order.objects.get_or_create(
+        order, _ = Order.objects.get_or_create(
             number="TR-2026-0402",
             defaults={
                 "request": rfq,
@@ -162,44 +188,99 @@ class Command(BaseCommand):
                 "signed_at": timezone.now(),
             },
         )
-        if created:
-            for idx, scode in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED"]):
-                OrderStage.objects.create(
-                    order=order,
-                    stage_code=scode,
-                    planned_date=today + timedelta(days=(idx + 1) * 3),
-                    status="completed" if idx < 2 else "pending",
-                    actor=users["supplier"] if idx < 2 else None,
-                )
-            shipment = Shipment.objects.create(
+
+        for idx, scode in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED"]):
+            OrderStage.objects.get_or_create(
                 order=order,
-                number="PL-2026-0917",
-                carrier=ru_carrier,
-                vehicle_no="A482MP 33",
-                tracking_no="CN-RU-20260917",
-                created_by=users["logistics"],
-                status="in_transit",
-            )
-            TrackingEvent.objects.create(
-                shipment=shipment,
-                location="МАПП Забайкальск / 满洲里口岸",
-                status_code="BORDER_CLEARED",
-                source="web",
-                created_by=users["logistics"],
-            )
-            Payment.objects.get_or_create(
-                number="INV-0391",
+                stage_code=scode,
                 defaults={
-                    "order": order,
-                    "amount": Decimal("82300.00"),
-                    "currency": "CNY",
-                    "method": "bank_transfer",
-                    "status": "pending",
+                    "planned_date": today + timedelta(days=(idx + 1) * 3),
+                    "status": "completed" if idx < 2 else "pending",
+                    "actor": users["supplier"] if idx < 2 else None,
                 },
             )
-            thread = MessageThread.objects.create(order=order, subject=f"Сделка {order.number}")
-            for rcode in ("buyer", "supplier", "logistics", "customs"):
-                ThreadParticipant.objects.create(thread=thread, user=users[rcode])
+
+        shipment, _ = Shipment.objects.get_or_create(
+            number="PL-2026-0917",
+            defaults={
+                "order": order,
+                "carrier": ru_carrier,
+                "vehicle_no": "A482MP 33",
+                "tracking_no": "CN-RU-20260917",
+                "created_by": users["logistics"],
+                "status": "in_transit",
+            },
+        )
+        TrackingEvent.objects.get_or_create(
+            shipment=shipment,
+            status_code="BORDER_CLEARED",
+            defaults={
+                "location": "МАПП Забайкальск / 满洲里口岸",
+                "source": "web",
+                "created_by": users["logistics"],
+            },
+        )
+
+        # Trade documents (including an expiring certificate within 30 days)
+        invoice_hash = hashlib.sha256(b"demo-commercial-invoice-TR-2026-0402").hexdigest()
+        Document.objects.get_or_create(
+            order=order,
+            doc_type=doc_types["INVOICE"],
+            file_hash=invoice_hash,
+            defaults={
+                "shipment": shipment,
+                "file_url": "/media/trade_docs/demo_invoice_TR-2026-0402.pdf",
+                "size_kb": 184,
+                "status": "verified",
+                "uploaded_by": users["supplier"],
+                "verified_by": users["customs"],
+                "verified_at": timezone.now(),
+            },
+        )
+        cert_hash = hashlib.sha256(b"demo-cert-origin-TR-2026-0402").hexdigest()
+        Document.objects.get_or_create(
+            order=order,
+            doc_type=doc_types["CERT_ORIG"],
+            file_hash=cert_hash,
+            defaults={
+                "shipment": shipment,
+                "file_url": "/media/trade_docs/demo_cert_orig_TR-2026-0402.pdf",
+                "size_kb": 240,
+                "status": "uploaded",
+                "expires_at": today + timedelta(days=15),
+                "uploaded_by": users["supplier"],
+            },
+        )
+
+        # Order incident
+        Incident.objects.get_or_create(
+            order=order,
+            incident_type="packaging_check",
+            defaults={
+                "reporter": users["logistics"],
+                "description": "Требуется дополнительная влагозащитная обмотка паллеты №3 перед переходом МАПП Забайкальск.",
+                "status": "open",
+            },
+        )
+
+        Payment.objects.get_or_create(
+            number="INV-0391",
+            defaults={
+                "order": order,
+                "amount": Decimal("82300.00"),
+                "currency": "CNY",
+                "method": "bank_transfer",
+                "status": "pending",
+            },
+        )
+
+        thread, _ = MessageThread.objects.get_or_create(
+            order=order,
+            defaults={"subject": f"Сделка {order.number}"},
+        )
+        for rcode in ("buyer", "supplier", "logistics", "customs"):
+            ThreadParticipant.objects.get_or_create(thread=thread, user=users[rcode])
+        if not thread.messages.exists():
             Message.objects.create(
                 thread=thread,
                 sender=users["supplier"],
@@ -208,12 +289,40 @@ class Command(BaseCommand):
                 src_lang="zh-CN",
                 dst_lang="ru-RU",
             )
-            Notification.objects.create(
-                user=users["buyer"],
-                order=order,
-                ntype="payment_due",
-                title="Подтвердить оплату по счёту INV-0391",
-                body="Ожидается подтверждение оплаты на сумму 82 300 CNY.",
-            )
+        Notification.objects.get_or_create(
+            user=users["buyer"],
+            order=order,
+            ntype="payment_due",
+            defaults={
+                "title": "Подтвердить оплату по счёту INV-0391",
+                "body": "Ожидается подтверждение оплаты на сумму 82 300 CNY.",
+            },
+        )
 
-        self.stdout.write(self.style.SUCCESS("Demo data seeded successfully (password: TradeLite2026!)."))
+        # Audit log & mobile SyncLog demo entries
+        AuditLog.objects.get_or_create(
+            action="order_created",
+            target_model="Order",
+            target_id=order.pk,
+            defaults={
+                "actor": users["buyer"],
+                "details": {"order_number": order.number, "amount": "82300.00", "currency": "CNY"},
+                "ip_address": "127.0.0.1",
+            },
+        )
+        SyncLog.objects.get_or_create(
+            operation_uid=uuid.UUID("11111111-2222-3333-4444-555555555555"),
+            defaults={
+                "device": buyer_device,
+                "user": users["buyer"],
+                "entity": "Order",
+                "entity_id": order.pk,
+                "operation": "upsert",
+                "base_version": 1,
+                "payload": {"number": order.number, "status": order.status},
+                "client_ts": timezone.now(),
+                "status": "applied",
+            },
+        )
+
+        self.stdout.write(self.style.SUCCESS("Demo data seeded successfully across all 23 models (password: TradeLite2026!)."))

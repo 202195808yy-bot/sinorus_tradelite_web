@@ -1,8 +1,10 @@
 :root {
   --tl-primary: #1565C0;
   --tl-primary-dark: #0D47A1;
+  --tl-primary-soft: #E3F2FD;
   --tl-bg: #F5F7FA;
   --tl-surface: #FFFFFF;
+  --tl-border: #E2E8F0;
   --tl-text: #1A1C1E;
   --tl-muted: #5E6775;
   --tl-success: #2E7D32;
@@ -11,46 +13,165 @@
   --tl-radius: 12px;
 }
 
-body {
+body.tl-body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   background-color: var(--tl-bg);
   color: var(--tl-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+.tl-shell {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .tl-navbar {
-  background-color: var(--tl-primary);
+  background: linear-gradient(90deg, var(--tl-primary-dark) 0%, var(--tl-primary) 100%);
+  box-shadow: 0 2px 6px rgba(13, 71, 161, 0.16);
+}
+
+.tl-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background-color: rgba(255, 255, 255, 0.18);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.tl-search-form {
+  width: min(460px, 42vw);
 }
 
 .tl-sidebar {
-  min-height: calc(100vh - 56px);
   background-color: var(--tl-surface);
-  border-right: 1px solid #E2E8F0;
+  border-right: 1px solid var(--tl-border);
+}
+
+.tl-sidebar-section {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--tl-muted);
+  padding: 0.25rem 0.75rem 0.4rem;
 }
 
 .tl-sidebar .nav-link {
   color: var(--tl-text);
   border-radius: 8px;
-  padding: 0.55rem 0.85rem;
+  padding: 0.52rem 0.85rem;
+  font-size: 0.92rem;
   font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .tl-sidebar .nav-link:hover,
 .tl-sidebar .nav-link.active {
-  background-color: #E3F2FD;
+  background-color: var(--tl-primary-soft);
   color: var(--tl-primary);
+  font-weight: 600;
+}
+
+.tl-main {
+  min-width: 0;
 }
 
 .tl-card {
   background: var(--tl-surface);
-  border: 1px solid #E2E8F0;
+  border: 1px solid var(--tl-border);
   border-radius: var(--tl-radius);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.tl-card-hover {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.tl-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(21, 101, 192, 0.35);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+.tl-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background-color: var(--tl-bg);
+  border: 1px solid var(--tl-border);
+  font-size: 0.82rem;
+}
+
+.tl-card .table thead th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--tl-muted);
+  border-bottom-color: var(--tl-border);
+}
+
+.tl-card form p {
+  margin-bottom: 0.9rem;
+}
+
+.tl-card form label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+  color: var(--tl-text);
+}
+
+.tl-card form input[type="text"],
+.tl-card form input[type="password"],
+.tl-card form input[type="email"],
+.tl-card form input[type="number"],
+.tl-card form input[type="date"],
+.tl-card form select,
+.tl-card form textarea {
+  width: 100%;
+  padding: 0.48rem 0.75rem;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+}
+
+.tl-card form input:focus,
+.tl-card form select:focus,
+.tl-card form textarea:focus {
+  outline: none;
+  border-color: var(--tl-primary);
+  box-shadow: 0 0 0 0.2rem rgba(21, 101, 192, 0.15);
 }
 
 .tl-kpi-value {
   font-size: 1.75rem;
   font-weight: 700;
   color: var(--tl-primary);
+}
+
+.tl-error-card {
+  max-width: 560px;
+}
+
+.tl-error-code {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.tl-footer {
+  flex-shrink: 0;
 }
 
 .btn-primary {

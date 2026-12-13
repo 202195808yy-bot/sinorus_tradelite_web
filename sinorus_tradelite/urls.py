@@ -3,9 +3,15 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import RedirectView
+
+admin.site.site_header = "SinoRus TradeLite — Администрирование / 后台管理"
+admin.site.site_title = "SinoRus TradeLite Admin"
+admin.site.index_title = "Управление данными платформы / 平台数据模型总览"
 
 urlpatterns = [
-    path("django-admin/", admin.site.urls),
+    path("admin/", admin.site.urls),
+    path("django-admin/", RedirectView.as_view(url="/admin/", permanent=False)),
     path("", include("core.urls")),
     path("accounts/", include("accounts.urls")),
     path("catalog/", include("catalog.urls")),

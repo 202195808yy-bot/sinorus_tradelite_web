@@ -1,66 +1,143 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ current_lang|default:'ru' }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}SinoRus TradeLite{% endblock %}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="{% static 'css/tradelite.css' %}" rel="stylesheet">
+  {% block extra_css %}{% endblock %}
 </head>
-<body>
-  <nav class="navbar navbar-expand-lg navbar-dark tl-navbar px-3">
-    <button class="btn btn-outline-light btn-sm me-2 d-lg-none" id="sidebarToggle" type="button">☰</button>
-    <a class="navbar-brand fw-bold" href="{% url 'core:dashboard' %}">SinoRus TradeLite</a>
-    {% if user.is_authenticated %}
-    <form class="d-flex mx-auto w-50" action="{% url 'core:search' %}" method="get">
-      <input class="form-control form-control-sm me-2" type="search" name="q" placeholder="Поиск по заказам, RFQ, ТН ВЭД / 搜索订单、询价、商品...">
-      <button class="btn btn-light btn-sm" type="submit">Найти</button>
-    </form>
-    <div class="d-flex align-items-center gap-2 text-white">
-      <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-light">
-        Задачи {% if unread_notifications %}<span class="badge bg-danger">{{ unread_notifications }}</span>{% endif %}
+<body class="tl-body">
+  <nav class="navbar navbar-expand-lg navbar-dark tl-navbar px-3 sticky-top">
+    <div class="d-flex align-items-center gap-2">
+      {% if user.is_authenticated %}
+      <button class="btn btn-outline-light btn-sm d-lg-none" id="sidebarToggle" type="button" aria-controls="tlSidebar" aria-expanded="false" aria-label="Toggle navigation">☰</button>
+      {% endif %}
+      <a class="navbar-brand fw-bold d-flex align-items-center gap-2 mb-0" href="{% url 'core:dashboard' %}">
+        <span class="tl-brand-badge">SR</span>
+        <span>SinoRus TradeLite</span>
       </a>
-      <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-outline-light">{{ user.full_name|default:user.username }} ({{ user_role }})</a>
+    </div>
+
+    {% if user.is_authenticated %}
+    <form class="d-none d-md-flex mx-auto tl-search-form" action="{% url 'core:search' %}" method="get" role="search">
+      <input id="globalSearchInput" class="form-control form-control-sm me-2" type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Поиск (/) по заказам, RFQ, ТН ВЭД, документам / 按 / 搜索...">
+      <button class="btn btn-light btn-sm px-3" type="submit">Найти</button>
+    </form>
+    <div class="d-flex align-items-center gap-2 text-white ms-auto ms-md-0">
+      <form action="{% url 'core:switch_language' %}" method="post" class="d-inline-flex btn-group btn-group-sm" role="group" aria-label="Language switch">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" name="lang" value="ru" class="btn btn-sm {% if current_lang == 'ru' %}btn-light text-primary fw-semibold{% else %}btn-outline-light{% endif %}">RU</button>
+        <button type="submit" name="lang" value="zh-hans" class="btn btn-sm {% if current_lang == 'zh-hans' %}btn-light text-primary fw-semibold{% else %}btn-outline-light{% endif %}">中</button>
+      </form>
+      <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-light d-none d-sm-inline-flex align-items-center">
+        Задачи {% if unread_notifications %}<span class="badge bg-danger ms-1">{{ unread_notifications }}</span>{% endif %}
+      </a>
+      <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-outline-light">
+        {{ user.full_name|default:user.username }}
+        {% if user_role %}<span class="badge bg-light text-primary ms-1 text-uppercase">{{ user_role }}</span>{% endif %}
+      </a>
       <form action="{% url 'accounts:logout' %}" method="post" class="d-inline">
         {% csrf_token %}
         <button type="submit" class="btn btn-sm btn-light">Выйти</button>
       </form>
     </div>
+    {% else %}
+    <div class="d-flex align-items-center gap-2 ms-auto">
+      <form action="{% url 'core:switch_language' %}" method="post" class="d-inline-flex btn-group btn-group-sm" role="group" aria-label="Language switch">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" name="lang" value="ru" class="btn btn-sm {% if current_lang == 'ru' %}btn-light text-primary fw-semibold{% else %}btn-outline-light{% endif %}">RU</button>
+        <button type="submit" name="lang" value="zh-hans" class="btn btn-sm {% if current_lang == 'zh-hans' %}btn-light text-primary fw-semibold{% else %}btn-outline-light{% endif %}">中</button>
+      </form>
+      <a href="{% url 'accounts:login' %}" class="btn btn-sm btn-outline-light">Вход / 登录</a>
+      <a href="{% url 'accounts:register' %}" class="btn btn-sm btn-light">Регистрация / 注册</a>
+    </div>
     {% endif %}
   </nav>
 
-  <div class="container-fluid">
-    <div class="row">
+  <div class="container-fluid tl-shell">
+    <div class="row flex-grow-1">
       {% if user.is_authenticated %}
-      <aside id="tlSidebar" class="col-lg-2 col-md-3 p-3 tl-sidebar">
-        <ul class="nav flex-column gap-1">
-          <li class="nav-item"><a class="nav-link" href="{% url 'core:dashboard' %}">M0 Дашборд / 工作台</a></li>
+      {% with app=request.resolver_match.app_name url_name=request.resolver_match.url_name %}
+      <aside id="tlSidebar" class="col-lg-2 col-md-3 p-3 tl-sidebar d-none d-lg-block">
+        <!-- Mobile search form inside collapsible sidebar -->
+        <form class="d-md-none mb-3" action="{% url 'core:search' %}" method="get" role="search">
+          <div class="input-group input-group-sm">
+            <input class="form-control" type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Поиск / 全局搜索...">
+            <button class="btn btn-primary" type="submit">🔍</button>
+          </div>
+        </form>
+
+        <div class="tl-sidebar-section">Основное / 核心业务</div>
+        <ul class="nav flex-column gap-1 mb-3">
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'core' and url_name == 'dashboard' %}active{% endif %}" href="{% url 'core:dashboard' %}">M0 Дашборд / 工作台</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'core' and url_name == 'search' %}active{% endif %}" href="{% url 'core:search' %}">M0 Поиск / 全局检索</a>
+          </li>
           {% if user_role in "buyer supplier finance admin" %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'catalog:list' %}">M2 Каталог / 商品目录</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'procurement:list' %}">M3 Запросы RFQ / 询报价</a></li>
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'catalog' %}active{% endif %}" href="{% url 'catalog:list' %}">M2 Каталог / 商品目录</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'procurement' %}active{% endif %}" href="{% url 'procurement:list' %}">M3 Запросы RFQ / 询报价</a>
+          </li>
           {% endif %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'orders:list' %}">M4 Заказы / 订单管理</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'logistics:list' %}">M5 Логистика / 物流口岸</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'comms:tasks' %}">M8 Задачи / 待办通知</a></li>
-          {% if user_role in "buyer supplier finance admin" %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'finance:analytics' %}">M9 Аналитика / 统计报表</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'finance:payments' %}">M10 Расчёты / 结算对账</a></li>
-          {% endif %}
-          {% if user_role == "admin" %}
-          <li class="nav-item"><a class="nav-link" href="{% url 'admin_panel:users' %}">M11 Пользователи / 权限</a></li>
-          <li class="nav-item"><a class="nav-link" href="{% url 'admin_panel:dictionaries' %}">M11 Справочники / 审计</a></li>
-          {% endif %}
+          <li class="nav-item">
+            <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'orders' %}active{% endif %}" href="{% url 'orders:list' %}">
+              <span>M4 Заказы / 订单管理</span>
+              {% if active_orders_nav_count %}<span class="badge bg-primary-subtle text-primary rounded-pill">{{ active_orders_nav_count }}</span>{% endif %}
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'logistics' %}active{% endif %}" href="{% url 'logistics:list' %}">M5 Логистика / 物流口岸</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'comms' %}active{% endif %}" href="{% url 'comms:tasks' %}">
+              <span>M8 Задачи / 待办通知</span>
+              {% if unread_notifications %}<span class="badge bg-danger rounded-pill">{{ unread_notifications }}</span>{% endif %}
+            </a>
+          </li>
         </ul>
+
+        {% if user_role in "buyer supplier finance admin" %}
+        <div class="tl-sidebar-section">Финансы / 财务分析</div>
+        <ul class="nav flex-column gap-1 mb-3">
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'finance' and url_name == 'analytics' %}active{% endif %}" href="{% url 'finance:analytics' %}">M9 Аналитика / 统计报表</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'finance' and url_name != 'analytics' %}active{% endif %}" href="{% url 'finance:payments' %}">M10 Расчёты / 结算对账</a>
+          </li>
+        </ul>
+        {% endif %}
+
+        {% if user_role == "admin" %}
+        <div class="tl-sidebar-section">Система / 系统管理</div>
+        <ul class="nav flex-column gap-1">
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'admin_panel' and url_name == 'users' %}active{% endif %}" href="{% url 'admin_panel:users' %}">M11 Пользователи / 权限</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'admin_panel' and url_name == 'dictionaries' %}active{% endif %}" href="{% url 'admin_panel:dictionaries' %}">M11 Справочники / 审计</a>
+          </li>
+        </ul>
+        {% endif %}
       </aside>
+      {% endwith %}
       {% endif %}
 
-      <main class="{% if user.is_authenticated %}col-lg-10 col-md-9{% else %}col-12{% endif %} p-4">
+      <main class="{% if user.is_authenticated %}col-lg-10 col-md-9{% else %}col-12{% endif %} p-4 tl-main">
         {% if messages %}
           {% for message in messages %}
             <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
               {{ message }}
-              <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
           {% endfor %}
         {% endif %}
@@ -69,10 +146,11 @@
     </div>
   </div>
 
-  <footer class="text-center text-muted py-3 small border-top bg-white">
+  <footer class="tl-footer text-center text-muted py-3 small border-top bg-white">
     SinoRus TradeLite v1.0 · ВлГУ ПРИк-223 · Соответствие 152-ФЗ / 149-ФЗ / PIPL
   </footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="{% static 'js/tradelite.js' %}"></script>
+  {% block extra_js %}{% endblock %}
 </body>
 </html>
