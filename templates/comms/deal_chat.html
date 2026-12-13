@@ -11,7 +11,18 @@
       {% endfor %}
     </div>
   </div>
-  <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
+  <div class="d-flex gap-2">
+    <a href="{% url 'comms:chats' %}" class="btn btn-outline-secondary btn-sm">Все диалоги / 全部会话</a>
+    <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
+  </div>
+</div>
+
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="d-flex gap-2">
+    <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск в переписке / 搜索聊天记录...">
+    <button type="submit" class="btn btn-sm btn-outline-primary">Найти</button>
+    {% if q %}<a href="{% url 'orders:chat' order.pk %}" class="btn btn-sm btn-outline-secondary">Сброс</a>{% endif %}
+  </form>
 </div>
 
 <div class="tl-card p-4 mb-3">
@@ -32,7 +43,17 @@
 </div>
 
 <div class="tl-card p-4">
-  <h6 class="fw-bold mb-3">Новое сообщение / 发送双语消息</h6>
+  <h6 class="fw-bold mb-2">Новое сообщение / 发送双语消息</h6>
+  <div class="mb-3">
+    <div class="small text-muted mb-1">Типовые шаблоны (FR-037) / 跨境常用快捷模板：</div>
+    <div class="d-flex flex-wrap gap-1">
+      {% for tpl in templates %}
+      <button type="button" class="btn btn-outline-secondary btn-sm chat-tpl-btn" data-ru="{{ tpl.ru }}" data-cn="{{ tpl.cn }}">
+        {{ tpl.code }}
+      </button>
+      {% endfor %}
+    </div>
+  </div>
   <form method="post">
     {% csrf_token %}
     <div class="row g-2 mb-2">
@@ -43,4 +64,18 @@
     <button type="submit" class="btn btn-primary">Отправить с переводом / 发送并翻译</button>
   </form>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  document.querySelectorAll(".chat-tpl-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const src = document.getElementById("id_src_lang");
+      const body = document.getElementById("id_body_original");
+      if (!body) return;
+      const isZh = src && src.value.startsWith("zh");
+      body.value = isZh ? btn.dataset.cn : btn.dataset.ru;
+      body.focus();
+    });
+  });
+</script>
 {% endblock %}

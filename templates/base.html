@@ -98,7 +98,13 @@
             <a class="nav-link {% if app == 'logistics' %}active{% endif %}" href="{% url 'logistics:list' %}">M5 Логистика / 物流口岸</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'comms' %}active{% endif %}" href="{% url 'comms:tasks' %}">
+            <a class="nav-link {% if app == 'documents' or app == 'orders' and url_name == 'documents' or app == 'orders' and url_name == 'documents_upload' %}active{% endif %}" href="{% url 'documents:list' %}">M6 Документы / 报关单证</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if app == 'comms' and url_name == 'chats' or app == 'orders' and url_name == 'chat' %}active{% endif %}" href="{% url 'comms:chats' %}">M7 Сообщения / 双语沟通</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'comms' and url_name == 'tasks' %}active{% endif %}" href="{% url 'comms:tasks' %}">
               <span>M8 Задачи / 待办通知</span>
               {% if unread_notifications %}<span class="badge bg-danger rounded-pill">{{ unread_notifications }}</span>{% endif %}
             </a>

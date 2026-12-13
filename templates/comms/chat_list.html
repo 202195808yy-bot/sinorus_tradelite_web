@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Сообщения — SinoRus TradeLite{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">M7 Двуязычные диалоги сделок (RU↔ZH) / 订单双语沟通中心</h4>
+    <div class="small text-muted">Активных диалогов / 进行中会话: {{ threads|length }}</div>
+  </div>
+  <a href="{% url 'comms:tasks' %}" class="btn btn-outline-secondary btn-sm">M8 Задачи и уведомления / 待办通知</a>
+</div>
+
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="d-flex gap-2">
+    <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по номеру заказа или компании / 搜索订单号或企业名...">
+    <button type="submit" class="btn btn-sm btn-primary px-3">Найти / 搜索</button>
+    {% if q %}<a href="{% url 'comms:chats' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>{% endif %}
+  </form>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="tl-card p-3">
+      <h6 class="fw-bold mb-3">Диалоги по заказам / 订单对话列表</h6>
+      <div class="list-group list-group-flush">
+        {% for th in threads %}
+        <a href="{% url 'orders:chat' th.order.pk %}" class="list-group-item list-group-item-action px-0">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <div>
+              <span class="fw-bold">{{ th.order.number }}</span>
+              <span class="small text-muted ms-2">{{ th.order.buyer_company.name_ru }} ↔ {{ th.order.supplier_company.name_ru }}</span>
+            </div>
+            <span class="badge bg-primary-subtle text-primary rounded-pill">{{ th.msg_count }} сообщ.</span>
+          </div>
+          {% if th.last_msg %}
+          <div class="small text-muted text-truncate">
+            <strong>{{ th.last_msg.sender.full_name|default:th.last_msg.sender.username }}:</strong>
+            {{ th.last_msg.body_original }}
+          </div>
+          {% else %}
+          <div class="small text-muted">Сообщений пока нет / 暂无消息</div>
+          {% endif %}
+        </a>
+        {% empty %}
+        <div class="text-muted small py-3 text-center">Активных диалогов пока нет. / 暂无订单会话。</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="tl-card p-3">
+      <h6 class="fw-bold mb-3">Начать диалог по заказу / 发起新订单沟通</h6>
+      <div class="list-group list-group-flush">
+        {% for o in orders_without_chat %}
+        <div class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+          <div class="small">
+            <div class="fw-semibold">{{ o.number }}</div>
+            <div class="text-muted">{{ o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_ru }}</div>
+          </div>
+          <a href="{% url 'orders:chat' o.pk %}" class="btn btn-sm btn-outline-primary text-nowrap">Открыть чат</a>
+        </div>
+        {% empty %}
+        <div class="text-muted small">Все ваши заказы уже имеют диалоги. / 所有订单均已建立会话。</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

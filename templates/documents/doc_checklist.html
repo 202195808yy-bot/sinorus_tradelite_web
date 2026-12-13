@@ -83,8 +83,8 @@
                 </span>
               </td>
               <td class="text-end text-nowrap">
-                {% if d.file %}
-                <a href="{{ d.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">Файл</a>
+                {% if d.file or d.file_url %}
+                <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл / 下载</a>
                 {% endif %}
                 {% if user_role in "customs admin" and d.status != "verified" %}
                 <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
@@ -98,6 +98,12 @@
                   {% csrf_token %}
                   <input type="hidden" name="reject_doc_id" value="{{ d.pk }}">
                   <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить / 驳回</button>
+                </form>
+                {% endif %}
+                {% if d.status != "verified" and user_role == "admin" or d.status != "verified" and d.uploaded_by_id == user.pk %}
+                <form method="post" action="{% url 'documents:delete' d.pk %}" class="d-inline" onsubmit="return confirm('Удалить документ {{ d.doc_type.code }}? / 确认删除该单证？');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
                 </form>
                 {% endif %}
               </td>
