@@ -107,17 +107,19 @@
               {% if current_lang == 'zh-hans' %}变更角色{% else %}Сменить роль{% endif %}
             </button>
             {% endif %}
+            {% if u.can_reset_pwd %}
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary js-reset-pwd"
+                    data-bs-toggle="modal"
+                    data-bs-target="#resetPasswordModal"
+                    data-user-id="{{ u.pk }}"
+                    data-username="{{ u.username }}"
+                    data-fullname="{{ u.full_name|default:u.username }}">
+              {% if current_lang == 'zh-hans' %}重置密码{% else %}Сброс пароля{% endif %}
+            </button>
+            {% endif %}
             {% if u.pk != user.pk and not u.is_superuser %}
               {% if u.role_code != 'admin' or user.is_superuser %}
-              <button type="button"
-                      class="btn btn-sm btn-outline-secondary js-reset-pwd"
-                      data-bs-toggle="modal"
-                      data-bs-target="#resetPasswordModal"
-                      data-user-id="{{ u.pk }}"
-                      data-username="{{ u.username }}"
-                      data-fullname="{{ u.full_name|default:u.username }}">
-                {% if current_lang == 'zh-hans' %}重置密码{% else %}Сброс пароля{% endif %}
-              </button>
               <form method="post" class="d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_active">

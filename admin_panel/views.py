@@ -123,6 +123,18 @@ def _client_ip(request):
     return request.META.get("REMOTE_ADDR") or None
 
 
+def _can_reset_password(actor: User, target: User) -> bool:
+    """Superusers can reset any non-superuser; regional ops admins only reset same-country external users."""
+    if target.pk == actor.pk or target.is_superuser:
+        return False
+    if actor.is_superuser:
+        return True
+    if target.role_code == Role.Code.ADMIN:
+        return False
+    actor_country = Company.Country.CN if actor.locale == User.Locale.ZH else Company.Country.RU
+    return bool(target.company and target.company.country == actor_country)
+
+
 class UsersAdminView(RoleRequiredMixin, View):
     """P-23: User & RBAC role administration with audit logging (Admin R6 only)."""
     allowed_roles = ("admin",)
@@ -150,6 +162,8 @@ class UsersAdminView(RoleRequiredMixin, View):
                 | Q(company__name_cn__icontains=q)
             )
         users_page = Paginator(users_qs, 10).get_page(request.GET.get("u_page"))
+        for u in users_page:
+            u.can_reset_pwd = _can_reset_password(request.user, u)
 
         companies_base = Company.objects.annotate(emp_count=Count("employees")).order_by("verified_at", "id")
         companies_total = companies_base.count()
@@ -337,6 +351,12 @@ class UsersAdminView(RoleRequiredMixin, View):
                 return redirect("admin_panel:users")
             if target.role_code == "admin" and not request.user.is_superuser:
                 messages.error(request, "Только суперадминистратор может сбрасывать пароль оператора. / 仅内置超管可重置运营管理员密码。")
+                return redirect("admin_panel:users")
+            if not _can_reset_password(request.user, target):
+                messages.error(
+                    request,
+                    "Региональный оператор может сбрасывать пароли только пользователей своей страны (РФ/КНР). / 区域运营管理员仅可重置本国（中方/俄方）企业员工密码。",
+                )
                 return redirect("admin_panel:users")
             if len(new_pwd) < 8:
                 messages.error(request, "Новый пароль должен содержать не менее 8 символов. / 临时密码至少需要 8 位字符。")
