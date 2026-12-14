@@ -19,7 +19,7 @@ class DocumentType(models.Model):
         verbose_name_plural = "Типы документов"
 
     def __str__(self):
-        return f"{self.code} — {self.name_ru}"
+        return f"{self.code} — {self.name_ru} / {self.name_cn}"
 
 
 class Document(models.Model):

@@ -1,5 +1,26 @@
 from django import forms
+from catalog.models import Category
 from .models import Offer, Request
+
+INCOTERMS_CHOICES = [
+    ("FOB", "FOB (Франко борт) / FOB（离岸价）"),
+    ("CIF", "CIF (Стоимость, страхование и фрахт) / CIF（到岸价）"),
+    ("EXW", "EXW (Франко завод) / EXW（工厂交货）"),
+    ("FCA", "FCA (Франко перевозчик) / FCA（货交承运人）"),
+    ("CFR", "CFR (Стоимость и фрахт) / CFR（成本加运费）"),
+    ("CPT", "CPT (Фрахт оплачен до) / CPT（运费付至）"),
+    ("CIP", "CIP (Фрахт и страхование оплачены до) / CIP（运费保险费付至）"),
+    ("DAP", "DAP (Поставка в месте назначения) / DAP（目的地交货）"),
+    ("DPU", "DPU (Поставка на месте выгрузки) / DPU（卸货地交货）"),
+    ("DDP", "DDP (Поставка с оплатой пошлин) / DDP（完税后交货）"),
+]
+
+UNIT_WIDGET_ATTRS = {
+    "class": "form-control",
+    "list": "unitSuggestions",
+    "autocomplete": "off",
+    "placeholder": "Выберите или введите (шт., кг, м...) / 点击选择常用单位，或直接输入其他单位...",
+}
 
 
 class RFQCreateForm(forms.ModelForm):
@@ -20,16 +41,29 @@ class RFQCreateForm(forms.ModelForm):
         }
         widgets = {
             "title": forms.TextInput(attrs={"class": "form-control"}),
-            "category_code": forms.TextInput(attrs={"class": "form-control", "placeholder": "CAT-01"}),
+            "category_code": forms.Select(attrs={"class": "form-select"}),
             "qty": forms.NumberInput(attrs={"class": "form-control", "step": "0.001", "min": "0.001"}),
             "qty_min": forms.NumberInput(attrs={"class": "form-control", "step": "0.001", "min": "0.001"}),
             "qty_max": forms.NumberInput(attrs={"class": "form-control", "step": "0.001", "min": "0.001"}),
-            "unit": forms.TextInput(attrs={"class": "form-control"}),
+            "unit": forms.TextInput(attrs=UNIT_WIDGET_ATTRS),
             "target_price": forms.NumberInput(attrs={"class": "form-control", "step": "0.01", "min": "0.01"}),
             "currency": forms.Select(choices=[("CNY", "CNY"), ("RUB", "RUB"), ("USD", "USD")], attrs={"class": "form-select"}),
-            "incoterms": forms.TextInput(attrs={"class": "form-control", "placeholder": "FOB / CIF / DAP"}),
+            "incoterms": forms.Select(choices=INCOTERMS_CHOICES, attrs={"class": "form-select"}),
             "deadline": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.pk and not self.initial.get("unit"):
+            self.initial["unit"] = ""
+        cat_choices = [("", "Выберите категорию / 请选择商品分类")] + [
+            (c.code, f"{c.code} — {c.name_ru} / {c.name_cn}")
+            for c in Category.objects.all().order_by("code")
+        ]
+        current_code = self.initial.get("category_code") or (self.instance.category_code if self.instance.pk else "")
+        if current_code and all(code != current_code for code, _ in cat_choices):
+            cat_choices.append((current_code, current_code))
+        self.fields["category_code"].widget.choices = cat_choices
 
     def clean_qty(self):
         qty = self.cleaned_data.get("qty")
@@ -73,7 +107,7 @@ class OfferSubmitForm(forms.ModelForm):
             "currency": forms.Select(choices=[("CNY", "CNY"), ("RUB", "RUB"), ("USD", "USD")], attrs={"class": "form-select"}),
             "moq": forms.NumberInput(attrs={"class": "form-control", "step": "0.001", "min": "0.001"}),
             "lead_days": forms.NumberInput(attrs={"class": "form-control", "min": "1"}),
-            "incoterms": forms.TextInput(attrs={"class": "form-control", "placeholder": "FOB / CIF / DAP"}),
+            "incoterms": forms.Select(choices=INCOTERMS_CHOICES, attrs={"class": "form-select"}),
             "valid_until": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
         }
 

@@ -4,10 +4,14 @@ from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone, translation
 from django.views import View
 
+from admin_panel.models import AuditLog
+from comms.models import Notification
+from core.permissions import check_consent_blocked
 from core.views import LOCALE_TO_DJANGO_LANG
 from .forms import CompanyRegisterForm, LoginForm, ProfileForm, TradeLitePasswordChangeForm
 from .models import Company, Consent, Device, Role, User
@@ -88,8 +92,30 @@ class CompanyRegisterView(View):
         )
         Consent.objects.create(user=user, purpose="pdn_processing_152fz", doc_version="2026.1")
         Consent.objects.create(user=user, purpose="crossborder_deal_exchange", doc_version="2026.1")
+        AuditLog.objects.create(
+            actor=user,
+            action="company_registered",
+            target_model="Company",
+            target_id=company.pk,
+            details={"company_ru": company.name_ru, "inn": company.inn or ""},
+            ip_address=request.META.get("REMOTE_ADDR") or None,
+        )
+        admins = User.objects.filter(
+            Q(role__code=Role.Code.ADMIN) | Q(is_superuser=True),
+            is_active=True,
+        ).distinct()
+        for admin_user in admins:
+            Notification.objects.create(
+                user=admin_user,
+                ntype="company_review",
+                title=f"Новая компания на верификацию: {company.name_ru} / 新企业待资质审核：{company.name_cn or company.name_ru}",
+                body=f"ИНН: {company.inn or '—'}, логин: {user.username} / 税号：{company.inn or '—'}，注册账号：{user.username}",
+            )
         login(request, user)
-        messages.success(request, "Регистрация компании выполнена успешно. / 企业注册成功。")
+        messages.success(
+            request,
+            "Регистрация компании выполнена. Заявка отправлена администратору на верификацию. / 企业注册成功，已提交平台管理员进行资质审核。",
+        )
         return redirect("core:dashboard")
 
 
@@ -109,6 +135,9 @@ class ProfileView(LoginRequiredMixin, View):
         return render(request, self.template_name, self._context(request))
 
     def post(self, request):
+        blocked = check_consent_blocked(request, purposes=("pdn_processing_152fz",))
+        if blocked:
+            return blocked
         form = ProfileForm(request.POST, instance=request.user)
         if form.is_valid():
             user = form.save()
@@ -140,18 +169,33 @@ class ChangePasswordView(LoginRequiredMixin, View):
         )
 
 
+CONSENT_LABELS = {
+    "pdn_processing_152fz": ("Обработка ПДн (152-ФЗ)", "个人信息处理授权"),
+    "crossborder_deal_exchange": ("Трансграничный обмен данными", "跨境交易数据共享授权"),
+}
+
+
 class ToggleConsentView(LoginRequiredMixin, View):
     """P-04 sub-action: revoke or restore a user's own 152-FZ consent."""
 
     def post(self, request, pk):
         consent = get_object_or_404(Consent, pk=pk, user=request.user)
+        label_ru, label_cn = CONSENT_LABELS.get(consent.purpose, (consent.purpose, consent.purpose))
         if consent.revoked_at is None:
             consent.revoked_at = timezone.now()
-            messages.warning(request, f"Согласие «{consent.purpose}» отозвано. / 已撤回授权「{consent.purpose}」。")
+            messages.warning(request, f"Согласие «{label_ru}» отозвано. / 已撤回「{label_cn}」。")
         else:
             consent.revoked_at = None
-            messages.success(request, f"Согласие «{consent.purpose}» восстановлено. / 已恢复授权「{consent.purpose}」。")
+            messages.success(request, f"Согласие «{label_ru}» восстановлено. / 已恢复「{label_cn}」。")
         consent.save(update_fields=["revoked_at"])
+        AuditLog.objects.create(
+            actor=request.user,
+            action="toggle_consent",
+            target_model="User",
+            target_id=request.user.pk,
+            details={"username": request.user.username, "code": consent.purpose, "is_active": consent.revoked_at is None},
+            ip_address=request.META.get("REMOTE_ADDR") or None,
+        )
         return redirect("accounts:profile")
 
 

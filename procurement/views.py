@@ -12,7 +12,7 @@ from django.views import View
 
 from catalog.models import Product
 from comms.models import Notification
-from core.permissions import RoleRequiredMixin
+from core.permissions import RoleRequiredMixin, check_consent_blocked
 from orders.models import Order, OrderStage
 from .forms import OfferSubmitForm, RFQCreateForm
 from .models import Offer, Request
@@ -119,6 +119,9 @@ class RFQCreateView(RoleRequiredMixin, View):
         return render(request, self.template_name, {"form": form})
 
     def post(self, request):
+        blocked = check_consent_blocked(request)
+        if blocked:
+            return blocked
         form = RFQCreateForm(request.POST)
         if form.is_valid():
             obj = form.save(commit=False)

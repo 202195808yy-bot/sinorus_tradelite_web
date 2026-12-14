@@ -16,7 +16,7 @@ class Category(models.Model):
         verbose_name_plural = "Категории"
 
     def __str__(self):
-        return f"{self.code} — {self.name_ru}"
+        return f"{self.code} — {self.name_ru} / {self.name_cn}"
 
 
 class Product(models.Model):

@@ -61,7 +61,11 @@
       <div class="col-md-6">{{ form.dst_lang.label_tag }}{{ form.dst_lang }}</div>
     </div>
     <div class="mb-3">{{ form.body_original.label_tag }}{{ form.body_original }}</div>
-    <button type="submit" class="btn btn-primary">Отправить с переводом / 发送并翻译</button>
+    <div id="translatePreviewBox" class="alert alert-info small py-2 d-none mb-3"></div>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">Отправить с переводом / 发送并翻译</button>
+      <button type="button" id="btnPreviewTranslate" class="btn btn-outline-primary">Перевести сейчас / 实时翻译预览</button>
+    </div>
   </form>
 </div>
 {% endblock %}
@@ -77,5 +81,34 @@
       body.focus();
     });
   });
+
+  const previewBtn = document.getElementById("btnPreviewTranslate");
+  const previewBox = document.getElementById("translatePreviewBox");
+  if (previewBtn && previewBox) {
+    previewBtn.addEventListener("click", async () => {
+      const body = document.getElementById("id_body_original");
+      const src = document.getElementById("id_src_lang");
+      const dst = document.getElementById("id_dst_lang");
+      const csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
+      if (!body || !body.value.trim()) return;
+      previewBtn.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append("text", body.value.trim());
+        fd.append("src_lang", src ? src.value : "ru-RU");
+        fd.append("dst_lang", dst ? dst.value : "zh-CN");
+        const resp = await fetch("{% url 'comms:translate_preview' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": csrf ? csrf.value : "" },
+          body: fd,
+        });
+        const data = await resp.json();
+        previewBox.textContent = data.translated || "";
+        previewBox.classList.toggle("d-none", !data.translated);
+      } finally {
+        previewBtn.disabled = false;
+      }
+    });
+  }
 </script>
 {% endblock %}

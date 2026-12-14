@@ -34,6 +34,7 @@
     <a href="?filter={{ active_filter }}&ntype=shipment" class="btn btn-sm {% if active_ntype == 'shipment' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Логистика / 物流</a>
     <a href="?filter={{ active_filter }}&ntype=payment_confirmed" class="btn btn-sm {% if active_ntype == 'payment_confirmed' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Оплата / 付款</a>
     <a href="?filter={{ active_filter }}&ntype=offer_accepted" class="btn btn-sm {% if active_ntype == 'offer_accepted' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Оферты / 中标</a>
+    <a href="?filter={{ active_filter }}&ntype=company_review" class="btn btn-sm {% if active_ntype == 'company_review' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Верификация / 资质审核</a>
   </div>
 </div>
 
@@ -52,6 +53,10 @@
           {{ n.created_at|date:"Y-m-d H:i" }}
           {% if n.order %}
           · <a href="{% if n.ntype == 'new_message' %}{% url 'orders:chat' n.order.pk %}{% else %}{% url 'orders:detail' n.order.pk %}{% endif %}">Открыть {{ n.order.number }}</a>
+          {% elif n.ntype == 'company_review' %}
+          · <a href="{% url 'admin_panel:users' %}?tab=companies">{% if current_lang == 'zh-hans' %}前往 M11 审核企业{% else %}Перейти к верификации (M11){% endif %}</a>
+          {% elif n.ntype == 'company_verified' %}
+          · <a href="{% url 'accounts:profile' %}">{% if current_lang == 'zh-hans' %}查看企业资料{% else %}Открыть профиль компании{% endif %}</a>
           {% endif %}
         </div>
       </div>

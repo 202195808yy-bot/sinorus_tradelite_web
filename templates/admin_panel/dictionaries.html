@@ -3,21 +3,59 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="fw-bold mb-0">Системные справочники и журнал аудита / 字典与审计日志</h4>
-  <a href="{% url 'admin_panel:users' %}" class="btn btn-outline-primary btn-sm">Пользователи и RBAC / 用户权限</a>
+  <div class="d-flex gap-2">
+    <a href="?tab=audit&action={{ action_filter|urlencode }}&date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}&export=audit_csv" class="btn btn-outline-secondary btn-sm">⬇ Экспорт аудита CSV / 导出审计日志</a>
+    <a href="{% url 'admin_panel:users' %}" class="btn btn-outline-primary btn-sm">Пользователи и RBAC / 用户权限</a>
+  </div>
 </div>
 
-<div class="row g-4 mb-4">
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item" role="presentation">
+    <a class="nav-link {% if active_tab == 'dicts' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:dictionaries' %}?tab=dicts">
+      {% if current_lang == 'zh-hans' %}系统字典{% else %}Справочники{% endif %}
+      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ doc_types|length|add:categories|length }}</span>
+    </a>
+  </li>
+  <li class="nav-item" role="presentation">
+    <a class="nav-link {% if active_tab == 'audit' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:dictionaries' %}?tab=audit">
+      {% if current_lang == 'zh-hans' %}安全审计日志{% else %}Журнал аудита{% endif %}
+      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ audit_total }}</span>
+    </a>
+  </li>
+  <li class="nav-item" role="presentation">
+    <a class="nav-link {% if active_tab == 'sync' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:dictionaries' %}?tab=sync">
+      {% if current_lang == 'zh-hans' %}移动端同步日志{% else %}Офлайн-синхронизация{% endif %}
+      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ sync_total }}</span>
+    </a>
+  </li>
+</ul>
+
+{% if active_tab == 'dicts' %}
+<div class="row g-4">
   <div class="col-lg-6">
     <div class="tl-card p-3 h-100">
       <h6 class="fw-bold mb-2">Типы документов / 单证类型字典 ({{ doc_types|length }})</h6>
-      <ul class="list-group list-group-flush mb-3 small">
-        {% for dt in doc_types %}
-        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
-          <span><code>{{ dt.code }}</code> — {{ dt.name_ru }} / {{ dt.name_cn }}</span>
-          {% if dt.is_required %}<span class="badge bg-info text-dark">Обязательный</span>{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
+      <div style="max-height: 360px; overflow-y: auto;" class="mb-3 pe-1">
+        <ul class="list-group list-group-flush small">
+          {% for dt in doc_types %}
+          <li class="list-group-item px-0">
+            <form method="post" class="row g-1 align-items-center">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="edit_doc_type">
+              <input type="hidden" name="doc_type_id" value="{{ dt.pk }}">
+              <div class="col-md-2"><code>{{ dt.code }}</code></div>
+              <div class="col-md-4"><input name="name_ru" value="{{ dt.name_ru }}" class="form-control form-control-sm" required></div>
+              <div class="col-md-3"><input name="name_cn" value="{{ dt.name_cn }}" class="form-control form-control-sm" required></div>
+              <div class="col-md-1 text-center"><input type="checkbox" name="is_required" class="form-check-input" {% if dt.is_required %}checked{% endif %} title="Обязательный"></div>
+              <div class="col-md-2 d-flex gap-1 justify-content-end">
+                <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
+                <button type="submit" name="action" value="delete_doc_type" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ dt.code }}?');">✕</button>
+              </div>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
       <form method="post" class="row g-2">
         {% csrf_token %}
         <input type="hidden" name="action" value="add_doc_type">
@@ -33,15 +71,30 @@
   <div class="col-lg-6">
     <div class="tl-card p-3 h-100">
       <h6 class="fw-bold mb-2">Категории товаров / 商品分类字典 ({{ categories|length }})</h6>
-      <ul class="list-group list-group-flush mb-3 small">
-        {% for c in categories %}
-        <li class="list-group-item px-0"><code>{{ c.code }}</code> — {{ c.name_ru }} / {{ c.name_cn }}</li>
-        {% endfor %}
-      </ul>
+      <div style="max-height: 360px; overflow-y: auto;" class="mb-3 pe-1">
+        <ul class="list-group list-group-flush small">
+          {% for c in categories %}
+          <li class="list-group-item px-0">
+            <form method="post" class="row g-1 align-items-center">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="edit_category">
+              <input type="hidden" name="category_id" value="{{ c.pk }}">
+              <div class="col-md-2"><code>{{ c.code }}</code></div>
+              <div class="col-md-4"><input name="name_ru" value="{{ c.name_ru }}" class="form-control form-control-sm" required></div>
+              <div class="col-md-4"><input name="name_cn" value="{{ c.name_cn }}" class="form-control form-control-sm" required></div>
+              <div class="col-md-2 d-flex gap-1 justify-content-end">
+                <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
+                <button type="submit" name="action" value="delete_category" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ c.code }}?');">✕</button>
+              </div>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
       <form method="post" class="row g-2">
         {% csrf_token %}
         <input type="hidden" name="action" value="add_category">
-        <div class="col-md-4"><input name="code" class="form-control form-control-sm" placeholder="Код (CAT-02)" required></div>
+        <div class="col-md-4"><input name="code" class="form-control form-control-sm" placeholder="Код (CAT-06)" required></div>
         <div class="col-md-4"><input name="name_ru" class="form-control form-control-sm" placeholder="Название RU" required></div>
         <div class="col-md-4"><input name="name_cn" class="form-control form-control-sm" placeholder="中文名称" required></div>
         <div class="col-12"><button type="submit" class="btn btn-sm btn-primary">+ Добавить категорию / 新增分类</button></div>
@@ -50,58 +103,92 @@
   </div>
 </div>
 
-<div class="row g-4">
-  <div class="col-lg-7">
-    <div class="tl-card p-3">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h6 class="fw-bold mb-0">Журнал аудита (AuditLog) / 安全审计日志</h6>
-        <form method="get" class="d-flex gap-2">
-          <input name="action" value="{{ action_filter }}" class="form-control form-control-sm" placeholder="Фильтр action..." style="max-width: 160px;">
-          <button type="submit" class="btn btn-sm btn-outline-primary">Фильтр</button>
-        </form>
-      </div>
-      <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 small">
-          <thead><tr><th>Время</th><th>Инициатор</th><th>Действие</th><th>Объект</th><th>Детали</th></tr></thead>
-          <tbody>
-            {% for a in audit_logs %}
-            <tr>
-              <td class="text-nowrap">{{ a.created_at|date:"Y-m-d H:i" }}</td>
-              <td>{{ a.actor.username|default:"system" }}</td>
-              <td><code>{{ a.action }}</code></td>
-              <td>{{ a.target_model }}#{{ a.target_id|default:"—" }}</td>
-              <td class="text-muted">{{ a.details }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="5" class="text-muted text-center py-3">Записей аудита нет.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
+{% elif active_tab == 'audit' %}
+<div class="tl-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0">Журнал аудита (AuditLog) / 安全审计日志 <span class="text-muted fw-normal small">({{ audit_total }})</span></h6>
+    <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+      <input type="hidden" name="tab" value="audit">
+      <input name="action" value="{{ action_filter }}" list="auditActionOptions" class="form-control form-control-sm" placeholder="Фильтр action..." style="width: 170px;">
+      <datalist id="auditActionOptions">
+        {% for code, ru_lbl, cn_lbl in action_choices %}
+        <option value="{% if current_lang == 'zh-hans' %}{{ cn_lbl }}{% else %}{{ ru_lbl }}{% endif %}"></option>
+        {% endfor %}
+      </datalist>
+      <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm" style="width: 155px;" title="С даты / 开始日期">
+      <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm" style="width: 155px;" title="По дату / 结束日期">
+      <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0">Фильтр</button>
+      {% if action_filter or date_from or date_to %}
+      <a href="{% url 'admin_panel:dictionaries' %}?tab=audit" class="btn btn-sm btn-outline-secondary text-nowrap flex-shrink-0">Сброс</a>
+      {% endif %}
+    </form>
   </div>
-
-  <div class="col-lg-5">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold mb-2">Офлайн-синхронизация (SyncLog) / 移动端同步日志</h6>
-      <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 small">
-          <thead><tr><th>Время</th><th>Пользователь</th><th>Сущность</th><th>Статус</th></tr></thead>
-          <tbody>
-            {% for s in sync_logs %}
-            <tr>
-              <td class="text-nowrap">{{ s.server_ts|date:"Y-m-d H:i" }}</td>
-              <td>{{ s.user.username }}</td>
-              <td>{{ s.entity }} ({{ s.operation }})</td>
-              <td><span class="badge bg-success">{{ s.status }}</span></td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="4" class="text-muted text-center py-3">Записей синхронизации нет.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead><tr><th>Время</th><th>Инициатор</th><th>Действие</th><th>Объект</th><th>Детали</th></tr></thead>
+      <tbody>
+        {% for a in audit_logs %}
+        <tr>
+          <td class="text-nowrap">{{ a.created_at|date:"Y-m-d H:i" }}</td>
+          <td>{{ a.actor.username|default:"system" }}</td>
+          <td><span class="badge bg-light text-primary border">{{ a.action_display }}</span></td>
+          <td class="text-nowrap">{{ a.target_display }}</td>
+          <td class="text-muted">{{ a.details_display }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-muted text-center py-4">Записей аудита нет.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
+  {% if audit_page.paginator.num_pages > 1 %}
+  <nav class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small">
+    <span class="text-muted">Стр. {{ audit_page.number }} из {{ audit_page.paginator.num_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      {% if audit_page.has_previous %}
+      <a class="btn btn-outline-secondary" href="?tab=audit&action={{ action_filter|urlencode }}&date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}&audit_page={{ audit_page.previous_page_number }}">← Назад / 上一页</a>
+      {% endif %}
+      {% if audit_page.has_next %}
+      <a class="btn btn-outline-secondary" href="?tab=audit&action={{ action_filter|urlencode }}&date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}&audit_page={{ audit_page.next_page_number }}">Вперёд / 下一页 →</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
 </div>
+
+{% else %}
+<div class="tl-card p-3">
+  <h6 class="fw-bold mb-3">Офлайн-синхронизация (SyncLog) / 移动端同步日志 <span class="text-muted fw-normal small">({{ sync_total }})</span></h6>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead><tr><th>Время</th><th>Пользователь</th><th>Сущность</th><th>Статус</th></tr></thead>
+      <tbody>
+        {% for s in sync_logs %}
+        <tr>
+          <td class="text-nowrap">{{ s.server_ts|date:"Y-m-d H:i" }}</td>
+          <td>{{ s.user.username }}</td>
+          <td>{{ s.entity_display }}</td>
+          <td><span class="badge {% if s.status == 'applied' %}bg-success{% elif s.status == 'conflict' or s.status == 'failed' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ s.status_display }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="text-muted text-center py-4">Записей синхронизации нет.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if sync_page.paginator.num_pages > 1 %}
+  <nav class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small">
+    <span class="text-muted">Стр. {{ sync_page.number }} из {{ sync_page.paginator.num_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      {% if sync_page.has_previous %}
+      <a class="btn btn-outline-secondary" href="?tab=sync&sync_page={{ sync_page.previous_page_number }}">← Назад / 上一页</a>
+      {% endif %}
+      {% if sync_page.has_next %}
+      <a class="btn btn-outline-secondary" href="?tab=sync&sync_page={{ sync_page.next_page_number }}">Вперёд / 下一页 →</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
+{% endif %}
 {% endblock %}

@@ -72,8 +72,24 @@
         {% for c in consents %}
         <li class="list-group-item px-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div>
-            <strong>{{ c.purpose }}</strong> <span class="text-muted small">(v{{ c.doc_version }})</span>
-            <div class="small text-muted">
+            <strong>
+              {% if c.purpose == 'pdn_processing_152fz' %}
+                {% if current_lang == 'zh-hans' %}个人信息处理授权（俄 152-ФЗ / 中 PIPL 合规）{% else %}Согласие на обработку ПДн (152-ФЗ / PIPL){% endif %}
+              {% elif c.purpose == 'crossborder_deal_exchange' %}
+                {% if current_lang == 'zh-hans' %}跨境贸易单证与交易数据共享授权{% else %}Согласие на трансграничный обмен данными по сделкам{% endif %}
+              {% else %}
+                {{ c.purpose }}
+              {% endif %}
+            </strong>
+            <span class="text-muted small">(v{{ c.doc_version }})</span>
+            <div class="small text-muted mt-1">
+              {% if c.purpose == 'pdn_processing_152fz' %}
+                {% if current_lang == 'zh-hans' %}允许平台在法定范围内保存和处理您的账号、联系方式及企业身份信息。{% else %}Обработка ФИО, контактов и реквизитов для работы в системе.{% endif %}
+              {% elif c.purpose == 'crossborder_deal_exchange' %}
+                {% if current_lang == 'zh-hans' %}允许在中俄买卖双方、物流商与报关代理之间传输订单和清关单证。{% else %}Передача данных заказов и документов участникам сделки РФ ↔ КНР.{% endif %}
+              {% endif %}
+            </div>
+            <div class="small text-muted mt-1">
               {% if c.revoked_at %}
                 <span class="badge bg-secondary">Отозвано / 已撤回 ({{ c.revoked_at|date:"Y-m-d" }})</span>
               {% else %}
@@ -81,10 +97,14 @@
               {% endif %}
             </div>
           </div>
-          <form method="post" action="{% url 'accounts:toggle_consent' c.pk %}">
+          <form method="post" action="{% url 'accounts:toggle_consent' c.pk %}" {% if not c.revoked_at %}onsubmit="return confirm('{% if current_lang == "zh-hans" %}撤回该授权后，将暂停对应的新业务提交（历史记录仍可查看），随时可恢复。确定撤回吗？{% else %}После отзыва согласия новые операции будут приостановлены (история останется доступна). Продолжить?{% endif %}');"{% endif %}>
             {% csrf_token %}
-            <button type="submit" class="btn btn-sm {% if c.revoked_at %}btn-outline-success{% else %}btn-outline-danger{% endif %}">
-              {% if c.revoked_at %}Восстановить / 恢复{% else %}Отозвать / 撤回{% endif %}
+            <button type="submit" class="btn btn-sm {% if c.revoked_at %}btn-outline-success{% else %}btn-outline-danger{% endif %} text-nowrap">
+              {% if c.revoked_at %}
+                {% if current_lang == 'zh-hans' %}恢复授权{% else %}Восстановить{% endif %}
+              {% else %}
+                {% if current_lang == 'zh-hans' %}撤回授权{% else %}Отозвать согласие{% endif %}
+              {% endif %}
             </button>
           </form>
         </li>
@@ -95,13 +115,13 @@
     </div>
 
     <div class="tl-card p-4">
-      <h5 class="fw-bold mb-3">Мобильные устройства / 已绑定移动设备 (RN / Android)</h5>
+      <h5 class="fw-bold mb-3">{% if current_lang == 'zh-hans' %}已绑定移动设备（React Native、Android）{% else %}Мобильные устройства (RN и Android){% endif %}</h5>
       <ul class="list-group list-group-flush">
         {% for d in devices %}
         <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
           <div class="small">
             <div class="fw-semibold text-uppercase">{{ d.platform }} · v{{ d.app_version }}</div>
-            <div class="text-muted">OS: {{ d.os_version|default:"—" }} · Активность: {{ d.last_seen_at|date:"Y-m-d H:i" }}</div>
+            <div class="text-muted">{% if current_lang == 'zh-hans' %}系统：{{ d.os_version|default:"—" }} · 最近活跃：{{ d.last_seen_at|date:"Y-m-d H:i" }}{% else %}ОС: {{ d.os_version|default:"—" }} · Активность: {{ d.last_seen_at|date:"Y-m-d H:i" }}{% endif %}</div>
           </div>
           <form method="post" action="{% url 'accounts:unbind_device' d.pk %}">
             {% csrf_token %}

@@ -112,10 +112,17 @@ class Command(BaseCommand):
             },
         )
 
-        cat, _ = Category.objects.get_or_create(
-            code="CAT-01",
-            defaults={"name_ru": "Текстильное сырьё", "name_cn": "纺织原料"},
-        )
+        categories_spec = [
+            ("CAT-01", "Текстильное сырьё", "纺织原料"),
+            ("CAT-02", "Электронные компоненты", "电子元器件"),
+            ("CAT-03", "Промышленное оборудование и подшипники", "机械设备与轴承"),
+            ("CAT-04", "Автозапчасти и метизы", "汽配与五金"),
+            ("CAT-05", "Товары народного потребления", "日用百货"),
+        ]
+        cats = {}
+        for code, nr, nc in categories_spec:
+            cats[code], _ = Category.objects.get_or_create(code=code, defaults={"name_ru": nr, "name_cn": nc})
+        cat = cats["CAT-01"]
         Product.objects.get_or_create(
             supplier_company=cn_supplier,
             hs_code="5201009000",

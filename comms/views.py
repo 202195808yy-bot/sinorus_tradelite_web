@@ -2,55 +2,28 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
+from core.permissions import check_consent_blocked
 from core.views import _scoped_orders
 from orders.models import Order
 from .forms import MessageForm
 from .models import Message, MessageThread, Notification, ThreadParticipant
-
-# FR-037: Standard RU<->ZH cross-border trade quick templates
-TRADE_TEMPLATES = [
-    {
-        "code": "packing_list",
-        "ru": "Просим подтвердить упаковочный лист и вес нетто/брутто перед отгрузкой.",
-        "cn": "请发运前确认装箱单及净重/毛重数据。",
-    },
-    {
-        "code": "dispatched",
-        "ru": "Груз загружен и отправлен со склада в Харбине, трек-номер обновлён.",
-        "cn": "货物已在哈尔滨仓装车发运，运单号已更新。",
-    },
-    {
-        "code": "customs_ok",
-        "ru": "Таможенное оформление на пункте пропуска Маньчжурия завершено, груз выпущен.",
-        "cn": "满洲里口岸报关清关已完成，海关已放行。",
-    },
-    {
-        "code": "payment_slip",
-        "ru": "Просим направить платёжное поручение (SWIFT/CNAPS) для сверки оплаты.",
-        "cn": "请发送银行付款水单（SWIFT/CNAPS）以便财务核销。",
-    },
-    {
-        "code": "delivered_ok",
-        "ru": "Груз получен в полном объёме, замечаний по качеству и упаковке нет.",
-        "cn": "货物已全数签收，品质与包装核验无误。",
-    },
-]
-
-_RU_TO_CN = {t["ru"]: t["cn"] for t in TRADE_TEMPLATES}
-_CN_TO_RU = {t["cn"]: t["ru"] for t in TRADE_TEMPLATES}
+from .translator import TRADE_TEMPLATES, translate_trade_message
 
 
-def _translate_trade_message(text: str, src_lang: str, dst_lang: str) -> str:
-    """FR-036: Translate known trade phrases directly or annotate automatic RU<->ZH translation."""
-    clean = text.strip()
-    if src_lang.startswith("ru") and dst_lang.startswith("zh") and clean in _RU_TO_CN:
-        return _RU_TO_CN[clean]
-    if src_lang.startswith("zh") and dst_lang.startswith("ru") and clean in _CN_TO_RU:
-        return _CN_TO_RU[clean]
-    return f"[Auto {src_lang}→{dst_lang}] {clean}"
+class TranslatePreviewView(LoginRequiredMixin, View):
+    """AJAX endpoint for live RU<->ZH translation preview in M7 chat."""
+
+    def post(self, request):
+        text = (request.POST.get("text") or "").strip()
+        src_lang = request.POST.get("src_lang", "ru-RU")
+        dst_lang = request.POST.get("dst_lang", "zh-CN")
+        if not text:
+            return JsonResponse({"translated": ""})
+        return JsonResponse({"translated": translate_trade_message(text, src_lang, dst_lang)})
 
 
 class ChatListView(LoginRequiredMixin, View):
@@ -143,6 +116,9 @@ class DealChatView(LoginRequiredMixin, View):
 
     @transaction.atomic
     def post(self, request, pk):
+        blocked = check_consent_blocked(request)
+        if blocked:
+            return blocked
         order = get_object_or_404(Order, pk=pk)
         thread = self._get_or_create_thread(order, request.user)
         form = MessageForm(request.POST)
@@ -150,7 +126,7 @@ class DealChatView(LoginRequiredMixin, View):
             msg = form.save(commit=False)
             msg.thread = thread
             msg.sender = request.user
-            msg.body_translated = _translate_trade_message(msg.body_original, msg.src_lang, msg.dst_lang)
+            msg.body_translated = translate_trade_message(msg.body_original, msg.src_lang, msg.dst_lang)
             msg.save()
             thread.save(update_fields=["updated_at"])
 

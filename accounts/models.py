@@ -72,6 +72,13 @@ class User(AbstractUser):
             return Role.Code.ADMIN
         return self.role.code if self.role else ""
 
+    def has_revoked_consent(self, purpose: str) -> bool:
+        """True only when user explicitly revoked this consent and has no active copy."""
+        return (
+            self.consents.filter(purpose=purpose, revoked_at__isnull=False).exists()
+            and not self.consents.filter(purpose=purpose, revoked_at__isnull=True).exists()
+        )
+
     def __str__(self):
         return f"{self.full_name or self.username} [{self.role_code}]"
 

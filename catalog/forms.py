@@ -1,4 +1,5 @@
 from django import forms
+from procurement.forms import UNIT_WIDGET_ATTRS
 from .models import Product
 
 
@@ -26,9 +27,14 @@ class ProductForm(forms.ModelForm):
             "title_ru": forms.TextInput(attrs={"class": "form-control"}),
             "title_cn": forms.TextInput(attrs={"class": "form-control"}),
             "hs_code": forms.TextInput(attrs={"class": "form-control", "placeholder": "5201009000"}),
-            "unit": forms.TextInput(attrs={"class": "form-control"}),
+            "unit": forms.TextInput(attrs=UNIT_WIDGET_ATTRS),
             "moq": forms.NumberInput(attrs={"class": "form-control", "step": "0.001", "min": "0.001"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.pk and not self.initial.get("unit"):
+            self.initial["unit"] = ""
 
     def clean_moq(self):
         moq = self.cleaned_data.get("moq")

@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views import View
 
 from comms.models import Notification
-from core.permissions import RoleRequiredMixin
+from core.permissions import RoleRequiredMixin, check_consent_blocked
 from core.views import _scoped_orders
 from orders.models import Order
 from .forms import DocumentUploadForm
@@ -125,6 +125,10 @@ class DocumentUploadView(RoleRequiredMixin, View):
 
         verify_id = request.POST.get("verify_doc_id")
         reject_id = request.POST.get("reject_doc_id")
+        if not verify_id and not reject_id:
+            blocked = check_consent_blocked(request)
+            if blocked:
+                return blocked
         if verify_id or reject_id:
             if request.user.role_code not in ("customs", "admin"):
                 raise PermissionDenied("Только таможенный представитель или администратор может проверять документы.")

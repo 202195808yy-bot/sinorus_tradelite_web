@@ -1,17 +1,117 @@
 import csv
+from django.conf import settings
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
+from django.urls import reverse
+from django.utils import timezone, translation
 from django.views import View
 
-from accounts.models import Role, User
-from catalog.models import Category
+from accounts.models import Company, Role, User
+from catalog.models import Category, Product
+from comms.models import Notification
 from core.permissions import RoleRequiredMixin
-from documents.models import DocumentType
+from documents.models import Document, DocumentType
 from .models import AuditLog, SyncLog
+
+
+ACTION_LABELS = {
+    "create_category": "Создание категории / 新增商品分类",
+    "edit_category": "Правка категории / 编辑商品分类",
+    "delete_category": "Удаление категории / 删除商品分类",
+    "create_doc_type": "Создание типа документа / 新增单证类型",
+    "edit_doc_type": "Правка типа документа / 编辑单证类型",
+    "delete_doc_type": "Удаление типа документа / 删除单证类型",
+    "change_role": "Смена роли / 变更角色",
+    "toggle_active": "Блокировка/активация / 启用停用账号",
+    "verify_company": "Верификация компании / 认证企业资质",
+    "company_registered": "Регистрация компании / 新企业注册",
+    "toggle_consent": "Согласие 152-ФЗ / 个人数据授权变更",
+    "edit_company": "Правка компании / 编辑企业信息",
+    "order_created": "Создание заказа / 创建订单",
+}
+
+MODEL_LABELS = {
+    "Category": "Категория / 商品分类",
+    "DocumentType": "Тип документа / 单证类型",
+    "User": "Пользователь / 用户",
+    "Company": "Компания / 企业",
+    "Order": "Заказ / 订单",
+    "Shipment": "Отгрузка / 运单",
+    "Document": "Документ / 单证",
+    "Payment": "Платёж / 账单",
+}
+
+SYNC_STATUS_LABELS = {
+    "applied": "Применено / 已同步",
+    "pending": "Ожидает / 待同步",
+    "conflict": "Конфликт / 同步冲突",
+    "failed": "Ошибка / 同步失败",
+}
+
+SYNC_OP_LABELS = {
+    "upsert": "Обновление / 新增或更新",
+    "INSERT": "Добавление / 新增",
+    "UPDATE": "Обновление / 更新",
+    "DELETE": "Удаление / 删除",
+}
+
+DETAIL_KEY_LABELS = {
+    "code": ("Код", "编码"),
+    "name_ru": ("Название RU", "俄文名"),
+    "name_cn": ("Название CN", "中文名"),
+    "username": ("Логин", "账号"),
+    "is_active": ("Активен", "状态"),
+    "old_role": ("Была роль", "原角色"),
+    "new_role": ("Новая роль", "新角色"),
+    "is_required": ("Обязательный", "必填"),
+    "company_ru": ("Компания", "企业"),
+    "inn": ("ИНН", "税号"),
+    "order_number": ("Заказ", "订单号"),
+    "amount": ("Сумма", "金额"),
+    "currency": ("Валюта", "币种"),
+}
+
+
+CONSENT_CODE_LABELS = {
+    "pdn_processing_152fz": ("Обработка ПДн (152-ФЗ)", "个人信息处理授权"),
+    "crossborder_deal_exchange": ("Трансграничный обмен", "跨境数据共享授权"),
+}
+
+
+def _pick_lang_pair(label: str, is_zh: bool) -> str:
+    if " / " in label:
+        ru, cn = label.split(" / ", 1)
+        return cn.strip() if is_zh else ru.strip()
+    return label
+
+
+def _format_audit_details(details, action: str = "", is_zh: bool = False) -> str:
+    if not isinstance(details, dict) or not details:
+        return "—"
+    parts = []
+    for k, v in details.items():
+        if v == "" or v is None:
+            continue
+        k_ru, k_cn = DETAIL_KEY_LABELS.get(k, (k, k))
+        if action == "toggle_consent" and k == "code":
+            k_ru, k_cn = ("Согласие", "授权项")
+        if isinstance(v, bool):
+            if action == "toggle_consent" and k == "is_active":
+                v_str = ("已恢复" if v else "已撤回") if is_zh else ("Восстановлено" if v else "Отозвано")
+            elif k == "is_active":
+                v_str = ("已启用" if v else "已停用") if is_zh else ("Активен" if v else "Заблокирован")
+            else:
+                v_str = ("是" if v else "否") if is_zh else ("Да" if v else "Нет")
+        elif isinstance(v, str) and v in CONSENT_CODE_LABELS:
+            v_str = CONSENT_CODE_LABELS[v][1 if is_zh else 0]
+        else:
+            v_str = str(v)
+        parts.append(f"{k_cn}：{v_str}" if is_zh else f"{k_ru}: {v_str}")
+    return ("，".join(parts) if is_zh else ", ".join(parts)) or "—"
 
 
 def _client_ip(request):
@@ -29,6 +129,9 @@ class UsersAdminView(RoleRequiredMixin, View):
     def get(self, request):
         q = request.GET.get("q", "").strip()
         role_filter = request.GET.get("role", "").strip()
+        active_tab = request.GET.get("tab", "users")
+        if active_tab not in ("users", "companies"):
+            active_tab = "users"
         qs = User.objects.select_related("role", "company").order_by("id")
         if role_filter:
             qs = qs.filter(role__code=role_filter)
@@ -45,20 +148,87 @@ class UsersAdminView(RoleRequiredMixin, View):
             {
                 "users": qs,
                 "roles": Role.objects.all().order_by("id"),
+                "companies": Company.objects.all().order_by("verified_at", "id"),
+                "pending_companies": Company.objects.filter(verified_at__isnull=True).order_by("-created_at"),
+                "country_choices": Company.Country.choices,
                 "q": q,
                 "active_role": role_filter,
+                "active_tab": active_tab,
             },
         )
 
     @transaction.atomic
     def post(self, request):
-        target = get_object_or_404(User, pk=request.POST.get("user_id"))
         action = request.POST.get("action", "change_role")
+
+        if action == "edit_company":
+            comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
+            name_ru = (request.POST.get("name_ru") or "").strip()
+            name_cn = (request.POST.get("name_cn") or "").strip()
+            inn = (request.POST.get("inn") or "").strip() or None
+            country = request.POST.get("country") or comp.country
+            if not name_ru or not name_cn:
+                messages.error(request, "Укажите названия компании (RU и CN). / 请填写完整的中俄企业名称。")
+                return redirect(f"{reverse('admin_panel:users')}?tab=companies")
+            if inn and Company.objects.filter(inn=inn).exclude(pk=comp.pk).exists():
+                messages.error(request, f"ИНН {inn} уже используется другой компанией. / 税号 {inn} 已被其他企业占用。")
+                return redirect(f"{reverse('admin_panel:users')}?tab=companies")
+            comp.name_ru = name_ru
+            comp.name_cn = name_cn
+            comp.inn = inn
+            comp.country = country
+            comp.save(update_fields=["name_ru", "name_cn", "inn", "country", "updated_at"])
+            AuditLog.objects.create(
+                actor=request.user,
+                action="edit_company",
+                target_model="Company",
+                target_id=comp.pk,
+                details={"company_ru": comp.name_ru, "inn": comp.inn or ""},
+                ip_address=_client_ip(request),
+            )
+            messages.success(request, f"Данные компании «{comp.name_ru}» обновлены. / 企业信息已更新。")
+            return redirect(f"{reverse('admin_panel:users')}?tab=companies")
+
+        if action == "verify_company_direct":
+            comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
+            if comp.verified_at:
+                comp.verified_at = None
+                msg = f"Верификация компании «{comp.name_ru}» снята. / 已取消企业认证。"
+            else:
+                comp.verified_at = timezone.now()
+                msg = f"Компания «{comp.name_ru}» подтверждена. / 企业资质已认证通过。"
+                for emp in comp.employees.filter(is_active=True):
+                    Notification.objects.create(
+                        user=emp,
+                        ntype="company_verified",
+                        title=f"Компания «{comp.name_ru}» верифицирована / 企业「{comp.name_cn or comp.name_ru}」资质已认证通过",
+                        body="Администратор платформы подтвердил реквизиты вашей компании. / 平台管理员已通过您的企业资质审核。",
+                    )
+            comp.save(update_fields=["verified_at", "updated_at"])
+            AuditLog.objects.create(
+                actor=request.user,
+                action="verify_company",
+                target_model="Company",
+                target_id=comp.pk,
+                details={"company_ru": comp.name_ru, "inn": comp.inn or ""},
+                ip_address=_client_ip(request),
+            )
+            messages.success(request, msg)
+            return redirect(f"{reverse('admin_panel:users')}?tab=companies")
+
+        target = get_object_or_404(User, pk=request.POST.get("user_id"))
 
         if action == "verify_company":
             if target.company and not target.company.verified_at:
                 target.company.verified_at = timezone.now()
                 target.company.save(update_fields=["verified_at", "updated_at"])
+                for emp in target.company.employees.filter(is_active=True):
+                    Notification.objects.create(
+                        user=emp,
+                        ntype="company_verified",
+                        title=f"Компания «{target.company.name_ru}» верифицирована / 企业「{target.company.name_cn or target.company.name_ru}」资质已认证通过",
+                        body="Администратор платформы подтвердил реквизиты вашей компании. / 平台管理员已通过您的企业资质审核。",
+                    )
                 AuditLog.objects.create(
                     actor=request.user,
                     action="verify_company",
@@ -123,16 +293,38 @@ class DictionariesAuditView(RoleRequiredMixin, View):
 
     def get(self, request):
         action_filter = request.GET.get("action", "").strip()
+        date_from = request.GET.get("date_from", "").strip()
+        date_to = request.GET.get("date_to", "").strip()
+        active_tab = request.GET.get("tab", "").strip()
+        if active_tab not in ("dicts", "audit", "sync"):
+            if action_filter or date_from or date_to or request.GET.get("audit_page"):
+                active_tab = "audit"
+            elif request.GET.get("sync_page"):
+                active_tab = "sync"
+            else:
+                active_tab = "dicts"
         audit_qs = AuditLog.objects.select_related("actor").order_by("-created_at")
         if action_filter:
-            audit_qs = audit_qs.filter(action=action_filter)
+            q_lower = action_filter.lower()
+            matched_actions = [
+                code for code, label in ACTION_LABELS.items()
+                if q_lower in code.lower() or q_lower in label.lower()
+            ]
+            cond = Q(action__icontains=action_filter) | Q(actor__username__icontains=action_filter) | Q(target_model__icontains=action_filter)
+            if matched_actions:
+                cond |= Q(action__in=matched_actions)
+            audit_qs = audit_qs.filter(cond)
+        if date_from:
+            audit_qs = audit_qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            audit_qs = audit_qs.filter(created_at__date__lte=date_to)
 
         if request.GET.get("export") == "audit_csv":
             resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
             resp["Content-Disposition"] = 'attachment; filename="sinorus_audit_log.csv"'
             writer = csv.writer(resp)
             writer.writerow(["Timestamp", "Actor", "Action", "Target Model", "Target ID", "IP", "Details"])
-            for row in audit_qs[:500]:
+            for row in audit_qs[:5000]:
                 writer.writerow([
                     row.created_at.isoformat(),
                     row.actor.username if row.actor else "",
@@ -143,15 +335,66 @@ class DictionariesAuditView(RoleRequiredMixin, View):
                     row.details,
                 ])
             return resp
+        cookie_lang = request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME)
+        current_lang = cookie_lang if cookie_lang in ("ru", "zh-hans", "en") else (translation.get_language() or "ru")
+        is_zh = current_lang == "zh-hans"
+
+        company_names_cn = {
+            c.pk: (c.name_cn or c.name_ru) for c in Company.objects.only("id", "name_cn", "name_ru")
+        }
+
+        audit_paginator = Paginator(audit_qs, 15)
+        audit_page = audit_paginator.get_page(request.GET.get("audit_page"))
+        for a in audit_page:
+            a.action_display = _pick_lang_pair(ACTION_LABELS.get(a.action, a.action), is_zh)
+            m_label = _pick_lang_pair(MODEL_LABELS.get(a.target_model, a.target_model), is_zh)
+            det = a.details if isinstance(a.details, dict) else {}
+            if a.target_model == "User":
+                biz_ref = det.get("username")
+            elif a.target_model == "Company":
+                biz_ref = (company_names_cn.get(a.target_id) if is_zh else None) or det.get("company_ru")
+            elif a.target_model == "Order":
+                biz_ref = det.get("order_number")
+            else:
+                biz_ref = det.get("code") or det.get("username") or det.get("order_number") or det.get("company_ru")
+
+            if biz_ref:
+                a.target_display = f"{m_label}（{biz_ref}）" if is_zh else f"{m_label} ({biz_ref})"
+            elif a.target_id:
+                a.target_display = f"{m_label}（编号 {a.target_id}）" if is_zh else f"{m_label} №{a.target_id}"
+            else:
+                a.target_display = m_label
+            a.details_display = _format_audit_details(a.details, action=a.action, is_zh=is_zh)
+
+        sync_qs = SyncLog.objects.select_related("user", "device").order_by("-server_ts")
+        sync_paginator = Paginator(sync_qs, 10)
+        sync_page = sync_paginator.get_page(request.GET.get("sync_page"))
+        for s in sync_page:
+            e_label = _pick_lang_pair(MODEL_LABELS.get(s.entity, s.entity), is_zh)
+            op_label = _pick_lang_pair(SYNC_OP_LABELS.get(s.operation, s.operation), is_zh)
+            s.entity_display = f"{e_label}（{op_label}）" if is_zh else f"{e_label} ({op_label})"
+            s.status_display = _pick_lang_pair(SYNC_STATUS_LABELS.get(s.status, s.status), is_zh)
+
         return render(
             request,
             self.template_name,
             {
                 "doc_types": DocumentType.objects.all().order_by("code"),
                 "categories": Category.objects.all().order_by("code"),
-                "audit_logs": audit_qs[:50],
-                "sync_logs": SyncLog.objects.select_related("user", "device").order_by("-server_ts")[:30],
+                "audit_logs": audit_page,
+                "audit_page": audit_page,
+                "audit_total": audit_paginator.count,
+                "sync_logs": sync_page,
+                "sync_page": sync_page,
+                "sync_total": sync_paginator.count,
                 "action_filter": action_filter,
+                "date_from": date_from,
+                "date_to": date_to,
+                "active_tab": active_tab,
+                "action_choices": [
+                    (code, label.split(" / ", 1)[0], label.split(" / ", 1)[1] if " / " in label else label)
+                    for code, label in ACTION_LABELS.items()
+                ],
             },
         )
 
@@ -199,4 +442,78 @@ class DictionariesAuditView(RoleRequiredMixin, View):
                 ip_address=_client_ip(request),
             )
             messages.success(request, f"Категория {cat.code} добавлена. / 商品分类 {cat.code} 已添加。")
+        elif action == "edit_category":
+            cat = get_object_or_404(Category, pk=request.POST.get("category_id"))
+            name_ru = (request.POST.get("name_ru") or "").strip()
+            name_cn = (request.POST.get("name_cn") or "").strip()
+            if not name_ru or not name_cn:
+                messages.error(request, "Укажите названия категории (RU и CN). / 请填写完整的中俄分类名称。")
+                return redirect("admin_panel:dictionaries")
+            cat.name_ru = name_ru
+            cat.name_cn = name_cn
+            cat.save(update_fields=["name_ru", "name_cn"])
+            AuditLog.objects.create(
+                actor=request.user,
+                action="edit_category",
+                target_model="Category",
+                target_id=cat.pk,
+                details={"code": cat.code, "name_ru": name_ru, "name_cn": name_cn},
+                ip_address=_client_ip(request),
+            )
+            messages.success(request, f"Категория {cat.code} обновлена. / 商品分类 {cat.code} 已更新。")
+        elif action == "delete_category":
+            cat = get_object_or_404(Category, pk=request.POST.get("category_id"))
+            if Product.objects.filter(category=cat).exists():
+                messages.error(request, f"Категория {cat.code} используется в товарах и не может быть удалена. / 分类 {cat.code} 已关联商品，无法删除。")
+                return redirect("admin_panel:dictionaries")
+            code = cat.code
+            cat_pk = cat.pk
+            cat.delete()
+            AuditLog.objects.create(
+                actor=request.user,
+                action="delete_category",
+                target_model="Category",
+                target_id=cat_pk,
+                details={"code": code},
+                ip_address=_client_ip(request),
+            )
+            messages.info(request, f"Категория {code} удалена. / 商品分类 {code} 已删除。")
+        elif action == "edit_doc_type":
+            dt = get_object_or_404(DocumentType, pk=request.POST.get("doc_type_id"))
+            name_ru = (request.POST.get("name_ru") or "").strip()
+            name_cn = (request.POST.get("name_cn") or "").strip()
+            is_required = request.POST.get("is_required") == "on"
+            if not name_ru or not name_cn:
+                messages.error(request, "Укажите названия типа документа (RU и CN). / 请填写完整的中俄单证类型名称。")
+                return redirect("admin_panel:dictionaries")
+            dt.name_ru = name_ru
+            dt.name_cn = name_cn
+            dt.is_required = is_required
+            dt.save(update_fields=["name_ru", "name_cn", "is_required"])
+            AuditLog.objects.create(
+                actor=request.user,
+                action="edit_doc_type",
+                target_model="DocumentType",
+                target_id=dt.pk,
+                details={"code": dt.code, "is_required": dt.is_required},
+                ip_address=_client_ip(request),
+            )
+            messages.success(request, f"Тип документа {dt.code} обновлён. / 单证类型 {dt.code} 已更新。")
+        elif action == "delete_doc_type":
+            dt = get_object_or_404(DocumentType, pk=request.POST.get("doc_type_id"))
+            if Document.objects.filter(doc_type=dt).exists():
+                messages.error(request, f"Тип документа {dt.code} используется в заказах и не может быть удалён. / 单证类型 {dt.code} 已被使用，无法删除。")
+                return redirect("admin_panel:dictionaries")
+            code = dt.code
+            dt_pk = dt.pk
+            dt.delete()
+            AuditLog.objects.create(
+                actor=request.user,
+                action="delete_doc_type",
+                target_model="DocumentType",
+                target_id=dt_pk,
+                details={"code": code},
+                ip_address=_client_ip(request),
+            )
+            messages.info(request, f"Тип документа {code} удалён. / 单证类型 {code} 已删除。")
         return redirect("admin_panel:dictionaries")

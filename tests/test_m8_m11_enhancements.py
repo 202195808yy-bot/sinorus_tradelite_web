@@ -120,3 +120,33 @@ def test_m11_company_verify_audit_csv_and_dual_client_sync(client, m8_m11_env):
     assert r2.status_code == 200
     assert r2.json()["results"][0]["duplicate"] is True
     assert SyncLog.objects.filter(operation_uid=op_uid).count() == 1
+
+
+@pytest.mark.django_db
+def test_m11_category_edit_and_safe_delete(client, m8_m11_env):
+    from catalog.models import Category, Product
+
+    adm = m8_m11_env["adm"]
+    client.force_login(adm)
+    dict_url = reverse("admin_panel:dictionaries")
+
+    cat = Category.objects.create(code="CAT-EDIT", name_ru="Старое", name_cn="旧分类")
+    # Edit category
+    resp = client.post(dict_url, {"action": "edit_category", "category_id": cat.pk, "name_ru": "Новое", "name_cn": "新分类"})
+    assert resp.status_code == 302
+    cat.refresh_from_db()
+    assert cat.name_ru == "Новое"
+    assert cat.name_cn == "新分类"
+    assert AuditLog.objects.filter(action="edit_category", target_id=cat.pk).exists()
+
+    # Delete blocked when linked to a product
+    prod = Product.objects.create(supplier_company=adm.company, category=cat, title_ru="Т1", title_cn="品1")
+    client.post(dict_url, {"action": "delete_category", "category_id": cat.pk})
+    assert Category.objects.filter(pk=cat.pk).exists()
+
+    # Once unused, delete succeeds and writes AuditLog
+    prod.delete()
+    client.post(dict_url, {"action": "delete_category", "category_id": cat.pk})
+    assert not Category.objects.filter(pk=cat.pk).exists()
+    assert AuditLog.objects.filter(action="delete_category", target_id=cat.pk).exists()
+

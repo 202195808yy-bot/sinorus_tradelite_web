@@ -1,0 +1,166 @@
+"""RU<->ZH translation service for M7 Deal Chat (FR-036).
+
+Supports:
+- Instant trade glossary exact matches (zero latency)
+- MyMemory public REST API (default, works out of the box without API key)
+- LibreTranslate (self-hosted or cloud via TRANSLATION_API_URL / TRANSLATION_API_KEY)
+- DeepL API (via TRANSLATION_API_KEY)
+- Graceful offline/timeout fallback so chat messages never fail to send.
+"""
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+TRADE_TEMPLATES = [
+    {
+        "code": "packing_list",
+        "ru": "Просим подтвердить упаковочный лист и вес нетто/брутто перед отгрузкой.",
+        "cn": "请发运前确认装箱单及净重/毛重数据。",
+    },
+    {
+        "code": "dispatched",
+        "ru": "Груз загружен и отправлен со склада в Харбине, трек-номер обновлён.",
+        "cn": "货物已在哈尔滨仓装车发运，运单号已更新。",
+    },
+    {
+        "code": "customs_ok",
+        "ru": "Таможенное оформление на пункте пропуска Маньчжурия завершено, груз выпущен.",
+        "cn": "满洲里口岸报关清关已完成，海关已放行。",
+    },
+    {
+        "code": "payment_slip",
+        "ru": "Просим направить платёжное поручение (SWIFT/CNAPS) для сверки оплаты.",
+        "cn": "请发送银行付款水单（SWIFT/CNAPS）以便财务核销。",
+    },
+    {
+        "code": "delivered_ok",
+        "ru": "Груз получен в полном объёме, замечаний по качеству и упаковке нет.",
+        "cn": "货物已全数签收，品质与包装核验无误。",
+    },
+]
+
+_RU_TO_CN = {t["ru"]: t["cn"] for t in TRADE_TEMPLATES}
+_CN_TO_RU = {t["cn"]: t["ru"] for t in TRADE_TEMPLATES}
+
+
+def _norm_lang(code: str, for_provider: str = "mymemory") -> str:
+    c = (code or "ru-RU").strip().lower()
+    if c.startswith("zh"):
+        if for_provider == "deepl":
+            return "ZH"
+        if for_provider == "libretranslate":
+            return "zh"
+        return "zh-CN"
+    if c.startswith("en"):
+        return "EN" if for_provider == "deepl" else "en"
+    return "RU" if for_provider == "deepl" else "ru"
+
+
+def _call_mymemory(text: str, src_lang: str, dst_lang: str, timeout: float) -> str | None:
+    pair = f"{_norm_lang(src_lang, 'mymemory')}|{_norm_lang(dst_lang, 'mymemory')}"
+    params = {"q": text[:500], "langpair": pair}
+    email = os.getenv("TRANSLATION_CONTACT_EMAIL", "").strip()
+    if email:
+        params["de"] = email
+    url = f"https://api.mymemory.translated.net/get?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"User-Agent": "SinoRus-TradeLite/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    translated = (data.get("responseData") or {}).get("translatedText")
+    if translated and isinstance(translated, str) and translated.strip():
+        return translated.strip()
+    return None
+
+
+def _call_libretranslate(text: str, src_lang: str, dst_lang: str, timeout: float) -> str | None:
+    url = os.getenv("TRANSLATION_API_URL", "https://libretranslate.com/translate").strip()
+    payload = {
+        "q": text,
+        "source": _norm_lang(src_lang, "libretranslate"),
+        "target": _norm_lang(dst_lang, "libretranslate"),
+        "format": "text",
+    }
+    api_key = os.getenv("TRANSLATION_API_KEY", "").strip()
+    if api_key:
+        payload["api_key"] = api_key
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": "SinoRus-TradeLite/1.0"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    translated = data.get("translatedText")
+    return translated.strip() if isinstance(translated, str) and translated.strip() else None
+
+
+def _call_deepl(text: str, src_lang: str, dst_lang: str, timeout: float) -> str | None:
+    api_key = os.getenv("TRANSLATION_API_KEY", "").strip()
+    if not api_key:
+        return None
+    base_url = os.getenv(
+        "TRANSLATION_API_URL",
+        "https://api-free.deepl.com/v2/translate" if api_key.endswith(":fx") else "https://api.deepl.com/v2/translate",
+    ).strip()
+    form_data = urllib.parse.urlencode(
+        {
+            "text": text,
+            "source_lang": _norm_lang(src_lang, "deepl"),
+            "target_lang": _norm_lang(dst_lang, "deepl"),
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        base_url,
+        data=form_data,
+        headers={
+            "Authorization": f"DeepL-Auth-Key {api_key}",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    items = data.get("translations") or []
+    if items and items[0].get("text"):
+        return items[0]["text"].strip()
+    return None
+
+
+def translate_trade_message(text: str, src_lang: str, dst_lang: str) -> str:
+    """Translate message RU<->ZH using glossary first, then configured external API, with safe fallback."""
+    clean = (text or "").strip()
+    if not clean:
+        return ""
+    if _norm_lang(src_lang) == _norm_lang(dst_lang):
+        return clean
+
+    # 1. Exact glossary match
+    if src_lang.lower().startswith("ru") and dst_lang.lower().startswith("zh") and clean in _RU_TO_CN:
+        return _RU_TO_CN[clean]
+    if src_lang.lower().startswith("zh") and dst_lang.lower().startswith("ru") and clean in _CN_TO_RU:
+        return _CN_TO_RU[clean]
+
+    # 2. Skip live HTTP calls during pytest unless explicitly forced
+    enabled = os.getenv("TRANSLATION_ENABLED", "True").lower() == "true"
+    in_pytest = bool(os.getenv("PYTEST_CURRENT_TEST"))
+    provider = os.getenv("TRANSLATION_PROVIDER", "mymemory").strip().lower()
+    if not enabled or provider == "mock" or (in_pytest and os.getenv("TRANSLATION_FORCE_IN_TEST") != "1"):
+        return f"[Auto {src_lang}→{dst_lang}] {clean}"
+
+    timeout = float(os.getenv("TRANSLATION_TIMEOUT", "3.5"))
+    try:
+        if provider == "libretranslate":
+            translated = _call_libretranslate(clean, src_lang, dst_lang, timeout)
+        elif provider == "deepl":
+            translated = _call_deepl(clean, src_lang, dst_lang, timeout)
+        else:
+            translated = _call_mymemory(clean, src_lang, dst_lang, timeout)
+        if translated:
+            return translated
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        pass
+
+    return f"[Auto {src_lang}→{dst_lang}] {clean}"
