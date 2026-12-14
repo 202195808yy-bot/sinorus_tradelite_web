@@ -132,7 +132,10 @@ class ProfileForm(forms.ModelForm):
             "full_name": forms.TextInput(attrs={"class": "form-control"}),
             "email": forms.EmailInput(attrs={"class": "form-control"}),
             "phone": forms.TextInput(attrs={"class": "form-control"}),
-            "locale": forms.Select(attrs={"class": "form-select"}),
+            "locale": forms.Select(
+                choices=[(User.Locale.RU, "Русский"), (User.Locale.ZH, "中文")],
+                attrs={"class": "form-select"},
+            ),
         }
 
 

@@ -51,9 +51,9 @@
         <dt class="col-sm-4 text-muted">Роль / 角色</dt>
         <dd class="col-sm-8">
           {% if user.role %}
-            {{ user.role.name_ru }} / {{ user.role.name_cn }} (<code>{{ user.role_code }}</code>)
+            {% if current_lang == 'zh-hans' %}{{ user.role.name_cn }}{% else %}{{ user.role.name_ru }}{% endif %}
           {% elif user.is_superuser %}
-            Администратор платформы (<code>admin</code>)
+            {% if current_lang == 'zh-hans' %}平台管理员{% else %}Администратор платформы{% endif %}
           {% else %}
             <span class="text-muted">Не назначена / 未分配</span>
           {% endif %}
