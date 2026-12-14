@@ -1,76 +1,118 @@
 {% extends "base.html" %}
 {% block title %}Чат {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
   <div>
-    <h4 class="fw-bold mb-1">Двуязычный чат сделки {{ order.number }} (RU↔ZH) / 订单双语协同沟通</h4>
+    <h5 class="fw-bold mb-1">
+      {% if current_lang == 'zh-hans' %}订单 {{ order.number }} 双语协同沟通{% else %}Двуязычный чат сделки {{ order.number }} (RU↔ZH){% endif %}
+    </h5>
     <div class="small text-muted">
-      Участники / 参与方:
+      {% if current_lang == 'zh-hans' %}参与方：{% else %}Участники: {% endif %}
       {% for p in participants %}
       <span class="badge bg-light text-dark border me-1">{{ p.full_name|default:p.username }}</span>
       {% endfor %}
     </div>
   </div>
-  <div class="d-flex gap-2">
-    <a href="{% url 'comms:chats' %}" class="btn btn-outline-secondary btn-sm">Все диалоги / 全部会话</a>
-    <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <form method="get" class="d-flex align-items-center gap-1">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="width: 190px;" placeholder="Поиск в переписке / 搜索聊天记录...">
+      <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Найти</button>
+      {% if q %}<a href="{% url 'orders:chat' order.pk %}" class="btn btn-sm btn-outline-secondary text-nowrap">Сброс</a>{% endif %}
+    </form>
+    <a href="{% url 'comms:chats' %}" class="btn btn-outline-secondary btn-sm text-nowrap">Все диалоги / 全部会话</a>
+    <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm text-nowrap">← К заказу / 返回订单</a>
   </div>
 </div>
 
-<div class="tl-card p-3 mb-3">
-  <form method="get" class="d-flex gap-2">
-    <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск в переписке / 搜索聊天记录...">
-    <button type="submit" class="btn btn-sm btn-outline-primary">Найти</button>
-    {% if q %}<a href="{% url 'orders:chat' order.pk %}" class="btn btn-sm btn-outline-secondary">Сброс</a>{% endif %}
-  </form>
-</div>
-
-<div class="tl-card p-4 mb-3">
-  {% for m in chat_messages %}
-  <div class="border-bottom py-3 {% if m.sender_id == user.pk %}bg-light bg-opacity-50 px-3 rounded mb-2{% endif %}">
-    <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
-      <span><strong>{{ m.sender.full_name|default:m.sender.username }}</strong> · <code>{{ m.src_lang }} → {{ m.dst_lang }}</code></span>
-      <span>{{ m.created_at|date:"Y-m-d H:i" }}</span>
+<div class="tl-card d-flex flex-column" style="height: calc(100vh - 215px); min-height: 440px;">
+  <!-- Scrollable IM Message Area -->
+  <div id="chatScrollBox" class="p-3 flex-grow-1 overflow-auto d-flex flex-column gap-2" style="background: #F8FAFC;">
+    {% for m in chat_messages %}
+    <div class="d-flex {% if m.sender_id == user.pk %}justify-content-end{% else %}justify-content-start{% endif %}">
+      <div class="p-2 px-3 rounded-3 border shadow-sm {% if m.sender_id == user.pk %}bg-primary-subtle border-primary-subtle{% else %}bg-white{% endif %}" style="max-width: 75%;">
+        <div class="d-flex justify-content-between align-items-center gap-3 small text-muted mb-1">
+          <span><strong>{{ m.sender.full_name|default:m.sender.username }}</strong> · <code class="small">{{ m.src_lang }} → {{ m.dst_lang }}</code></span>
+          <span class="text-nowrap">{{ m.created_at|date:"m-d H:i" }}</span>
+        </div>
+        <div class="text-dark">{{ m.body_original }}</div>
+        {% if m.body_translated %}
+        <div class="small text-primary mt-1 pt-1 border-top border-opacity-25">{{ m.body_translated }}</div>
+        {% endif %}
+      </div>
     </div>
-    <div class="mb-1">{{ m.body_original }}</div>
-    {% if m.body_translated %}
-    <div class="small text-primary">{{ m.body_translated }}</div>
-    {% endif %}
+    {% empty %}
+    <div class="text-muted small text-center my-auto py-4">Сообщений пока нет. / 暂无聊天记录。</div>
+    {% endfor %}
   </div>
-  {% empty %}
-  <div class="text-muted small py-3">Сообщений пока нет. / 暂无聊天记录。</div>
-  {% endfor %}
-</div>
 
-<div class="tl-card p-4">
-  <h6 class="fw-bold mb-2">Новое сообщение / 发送双语消息</h6>
-  <div class="mb-3">
-    <div class="small text-muted mb-1">Типовые шаблоны (FR-037) / 跨境常用快捷模板：</div>
-    <div class="d-flex flex-wrap gap-1">
-      {% for tpl in templates %}
-      <button type="button" class="btn btn-outline-secondary btn-sm chat-tpl-btn" data-ru="{{ tpl.ru }}" data-cn="{{ tpl.cn }}">
-        {{ tpl.code }}
-      </button>
-      {% endfor %}
-    </div>
+  <!-- Compact Bottom Composer -->
+  <div class="p-3 border-top bg-white">
+    <form method="post">
+      {% csrf_token %}
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <span class="small text-muted me-1">{% if current_lang == 'zh-hans' %}快捷模板：{% else %}Шаблоны: {% endif %}</span>
+          {% for tpl in templates %}
+          <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 chat-tpl-btn" data-ru="{{ tpl.ru }}" data-cn="{{ tpl.cn }}">
+            {% if current_lang == 'zh-hans' %}{{ tpl.label_cn }}{% else %}{{ tpl.label_ru }}{% endif %}
+          </button>
+          {% endfor %}
+        </div>
+        <div class="d-flex align-items-center gap-1 small flex-shrink-0">
+          {{ form.src_lang }}
+          <button type="button" id="btnSwapLang" class="btn btn-sm btn-outline-secondary py-0 px-2" title="Поменять языки / 互换语言">⇄</button>
+          {{ form.dst_lang }}
+        </div>
+      </div>
+
+      <div id="translatePreviewBox" class="alert alert-info small py-1 px-2 d-none mb-2"></div>
+
+      <div class="d-flex gap-2 align-items-end">
+        <div class="flex-grow-1">
+          <textarea name="body_original" id="id_body_original" rows="2" class="form-control form-control-sm" required placeholder="{% if current_lang == 'zh-hans' %}输入消息内容，支持 Ctrl+Enter 快捷发送...{% else %}Введите сообщение (Ctrl+Enter для отправки)...{% endif %}">{{ form.body_original.value|default:'' }}</textarea>
+        </div>
+        <div class="d-flex flex-column gap-1 flex-shrink-0">
+          <button type="button" id="btnPreviewTranslate" class="btn btn-outline-primary btn-sm text-nowrap">{% if current_lang == 'zh-hans' %}翻译预览{% else %}Перевести{% endif %}</button>
+          <button type="submit" class="btn btn-primary btn-sm text-nowrap">{% if current_lang == 'zh-hans' %}发送并翻译{% else %}Отправить{% endif %}</button>
+        </div>
+      </div>
+    </form>
   </div>
-  <form method="post">
-    {% csrf_token %}
-    <div class="row g-2 mb-2">
-      <div class="col-md-6">{{ form.src_lang.label_tag }}{{ form.src_lang }}</div>
-      <div class="col-md-6">{{ form.dst_lang.label_tag }}{{ form.dst_lang }}</div>
-    </div>
-    <div class="mb-3">{{ form.body_original.label_tag }}{{ form.body_original }}</div>
-    <div id="translatePreviewBox" class="alert alert-info small py-2 d-none mb-3"></div>
-    <div class="d-flex flex-wrap gap-2">
-      <button type="submit" class="btn btn-primary">Отправить с переводом / 发送并翻译</button>
-      <button type="button" id="btnPreviewTranslate" class="btn btn-outline-primary">Перевести сейчас / 实时翻译预览</button>
-    </div>
-  </form>
 </div>
 {% endblock %}
 {% block extra_js %}
 <script>
+  const chatScrollBox = document.getElementById("chatScrollBox");
+  if (chatScrollBox) {
+    chatScrollBox.scrollTop = chatScrollBox.scrollHeight;
+  }
+
+  const srcLangEl = document.getElementById("id_src_lang");
+  const dstLangEl = document.getElementById("id_dst_lang");
+  [srcLangEl, dstLangEl].forEach((el) => {
+    if (el) {
+      el.classList.add("form-select-sm");
+      el.style.minWidth = "110px";
+      el.style.width = "auto";
+    }
+  });
+  if (srcLangEl && dstLangEl) {
+    srcLangEl.addEventListener("change", () => {
+      dstLangEl.value = srcLangEl.value === "zh-CN" ? "ru-RU" : "zh-CN";
+    });
+    dstLangEl.addEventListener("change", () => {
+      srcLangEl.value = dstLangEl.value === "zh-CN" ? "ru-RU" : "zh-CN";
+    });
+    const swapBtn = document.getElementById("btnSwapLang");
+    if (swapBtn) {
+      swapBtn.addEventListener("click", () => {
+        const tmp = srcLangEl.value;
+        srcLangEl.value = dstLangEl.value;
+        dstLangEl.value = tmp;
+      });
+    }
+  }
+
   document.querySelectorAll(".chat-tpl-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const src = document.getElementById("id_src_lang");
@@ -81,6 +123,16 @@
       body.focus();
     });
   });
+
+  const bodyInput = document.getElementById("id_body_original");
+  if (bodyInput) {
+    bodyInput.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        bodyInput.closest("form").submit();
+      }
+    });
+  }
 
   const previewBtn = document.getElementById("btnPreviewTranslate");
   const previewBox = document.getElementById("translatePreviewBox");

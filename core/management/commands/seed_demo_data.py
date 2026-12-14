@@ -64,13 +64,25 @@ class Command(BaseCommand):
             },
         )
 
+        platform_ops, _ = Company.objects.get_or_create(
+            inn="0000000001",
+            defaults={
+                "name_ru": "Оператор платформы SinoRus TradeLite",
+                "name_cn": "SinoRus TradeLite 平台运营中心",
+                "country": "RU",
+                "address": "г. Владимир, ул. Горького, д. 87 (ВлГУ)",
+                "verified_at": timezone.now(),
+            },
+        )
+
         demo_users = [
             ("buyer_ivan", "Иван Иванов", "buyer", ru_buyer, "ru-RU", False),
             ("supplier_li", "Ли Вэй (Li Wei)", "supplier", cn_supplier, "zh-CN", False),
             ("logistics_sergey", "Сергей Петров", "logistics", ru_carrier, "ru-RU", False),
             ("customs_elena", "Елена Смирнова", "customs", ru_carrier, "ru-RU", False),
             ("finance_olga", "Ольга Соколова", "finance", ru_buyer, "ru-RU", False),
-            ("admin_yao", "Янь Яо", "admin", ru_buyer, "ru-RU", True),
+            ("admin_yao", "Янь Яо", "admin", platform_ops, "zh-CN", True),
+            ("admin_ru", "Дмитрий Морозов", "admin", platform_ops, "ru-RU", True),
         ]
         users = {}
         for uname, fname, rcode, comp, loc, is_su in demo_users:

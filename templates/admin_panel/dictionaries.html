@@ -11,9 +11,15 @@
 
 <ul class="nav nav-tabs mb-3" role="tablist">
   <li class="nav-item" role="presentation">
-    <a class="nav-link {% if active_tab == 'dicts' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:dictionaries' %}?tab=dicts">
-      {% if current_lang == 'zh-hans' %}系统字典{% else %}Справочники{% endif %}
-      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ doc_types|length|add:categories|length }}</span>
+    <a class="nav-link {% if active_tab == 'doc_types' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:dictionaries' %}?tab=doc_types">
+      {% if current_lang == 'zh-hans' %}单证类型字典{% else %}Типы документов{% endif %}
+      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ doc_types_total }}</span>
+    </a>
+  </li>
+  <li class="nav-item" role="presentation">
+    <a class="nav-link {% if active_tab == 'categories' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:dictionaries' %}?tab=categories">
+      {% if current_lang == 'zh-hans' %}商品分类字典{% else %}Категории товаров{% endif %}
+      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ categories_total }}</span>
     </a>
   </li>
   <li class="nav-item" role="presentation">
@@ -30,74 +36,183 @@
   </li>
 </ul>
 
-{% if active_tab == 'dicts' %}
-<div class="row g-4">
-  <div class="col-lg-6">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Типы документов / 单证类型字典 ({{ doc_types|length }})</h6>
-      <div style="max-height: 360px; overflow-y: auto;" class="mb-3 pe-1">
-        <ul class="list-group list-group-flush small">
-          {% for dt in doc_types %}
-          <li class="list-group-item px-0">
-            <form method="post" class="row g-1 align-items-center">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="edit_doc_type">
-              <input type="hidden" name="doc_type_id" value="{{ dt.pk }}">
-              <div class="col-md-2"><code>{{ dt.code }}</code></div>
-              <div class="col-md-4"><input name="name_ru" value="{{ dt.name_ru }}" class="form-control form-control-sm" required></div>
-              <div class="col-md-3"><input name="name_cn" value="{{ dt.name_cn }}" class="form-control form-control-sm" required></div>
-              <div class="col-md-1 text-center"><input type="checkbox" name="is_required" class="form-check-input" {% if dt.is_required %}checked{% endif %} title="Обязательный"></div>
-              <div class="col-md-2 d-flex gap-1 justify-content-end">
-                <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
-                <button type="submit" name="action" value="delete_doc_type" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ dt.code }}?');">✕</button>
-              </div>
-            </form>
-          </li>
-          {% endfor %}
-        </ul>
+{% if active_tab == 'doc_types' %}
+<div class="tl-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <form method="get" class="d-flex align-items-center gap-2">
+      <input type="hidden" name="tab" value="doc_types">
+      <input type="search" name="q" value="{{ dict_q }}" class="form-control form-control-sm" style="width: 240px;" placeholder="Поиск по коду или названию / 搜索编码或名称...">
+      <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Фильтр / 筛选</button>
+      {% if dict_q %}
+      <a href="{% url 'admin_panel:dictionaries' %}?tab=doc_types" class="btn btn-sm btn-outline-secondary text-nowrap">Сброс</a>
+      {% endif %}
+    </form>
+    <button type="button" class="btn btn-sm btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#addDocTypeModal">+ Добавить тип документа / 新增单证类型</button>
+  </div>
+  <div class="row g-2 px-1 pb-2 border-bottom small text-muted fw-semibold">
+    <div class="col-md-2">{% if current_lang == 'zh-hans' %}编码{% else %}Код{% endif %}</div>
+    <div class="col-md-4">{% if current_lang == 'zh-hans' %}俄文名称{% else %}Название RU{% endif %}</div>
+    <div class="col-md-3">{% if current_lang == 'zh-hans' %}中文名称{% else %}Название CN{% endif %}</div>
+    <div class="col-md-1 text-center">{% if current_lang == 'zh-hans' %}必填{% else %}Обяз.{% endif %}</div>
+    <div class="col-md-2 text-end">{% if current_lang == 'zh-hans' %}操作{% else %}Действия{% endif %}</div>
+  </div>
+  <ul class="list-group list-group-flush small">
+    {% for dt in doc_types %}
+    <li class="list-group-item px-1">
+      <form method="post" class="row g-2 align-items-center">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit_doc_type">
+        <input type="hidden" name="doc_type_id" value="{{ dt.pk }}">
+        <div class="col-md-2"><code>{{ dt.code }}</code></div>
+        <div class="col-md-4"><input name="name_ru" value="{{ dt.name_ru }}" class="form-control form-control-sm" required></div>
+        <div class="col-md-3"><input name="name_cn" value="{{ dt.name_cn }}" class="form-control form-control-sm" required></div>
+        <div class="col-md-1 text-center"><input type="checkbox" name="is_required" class="form-check-input" {% if dt.is_required %}checked{% endif %} title="Обязательный"></div>
+        <div class="col-md-2 d-flex gap-1 justify-content-end">
+          <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
+          <button type="submit" name="action" value="delete_doc_type" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ dt.code }}?');">✕</button>
+        </div>
+      </form>
+    </li>
+    {% empty %}
+    <li class="list-group-item px-1 text-center text-muted py-4">{% if current_lang == 'zh-hans' %}未找到匹配的单证类型。{% else %}Типы документов не найдены.{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if doc_types_page.paginator.num_pages > 1 %}
+  <nav class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small">
+    <span class="text-muted">Стр. {{ doc_types_page.number }} из {{ doc_types_page.paginator.num_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      {% if doc_types_page.has_previous %}
+      <a class="btn btn-outline-secondary" href="?tab=doc_types&q={{ dict_q|urlencode }}&doc_page={{ doc_types_page.previous_page_number }}">← Назад / 上一页</a>
+      {% endif %}
+      {% if doc_types_page.has_next %}
+      <a class="btn btn-outline-secondary" href="?tab=doc_types&q={{ dict_q|urlencode }}&doc_page={{ doc_types_page.next_page_number }}">Вперёд / 下一页 →</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
+
+<!-- Modal: Add DocumentType -->
+<div class="modal fade" id="addDocTypeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Добавить тип документа / 新增单证类型</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <form method="post" class="row g-2">
+      <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="add_doc_type">
-        <div class="col-md-3"><input name="code" class="form-control form-control-sm" placeholder="Код (PHYTO)" required></div>
-        <div class="col-md-4"><input name="name_ru" class="form-control form-control-sm" placeholder="Название RU" required></div>
-        <div class="col-md-4"><input name="name_cn" class="form-control form-control-sm" placeholder="中文名称" required></div>
-        <div class="col-md-1 d-flex align-items-center justify-content-center"><input type="checkbox" name="is_required" class="form-check-input" checked title="Обязательный"></div>
-        <div class="col-12"><button type="submit" class="btn btn-sm btn-primary">+ Добавить тип документа / 新增单证类型</button></div>
+        <div class="modal-body d-flex flex-column gap-3">
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}单证编码{% else %}Код типа документа{% endif %}</label>
+            <input name="code" class="form-control" placeholder="Код (PHYTO)" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}俄文名称{% else %}Название (RU){% endif %}</label>
+            <input name="name_ru" class="form-control" placeholder="Название RU" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}中文名称{% else %}Название (CN){% endif %}</label>
+            <input name="name_cn" class="form-control" placeholder="中文名称" required>
+          </div>
+          <div class="form-check">
+            <input type="checkbox" name="is_required" id="addDocTypeRequired" class="form-check-input" checked>
+            <label class="form-check-label small" for="addDocTypeRequired">{% if current_lang == 'zh-hans' %}列为清关必备单证{% else %}Обязательный документ для таможни{% endif %}</label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
+          <button type="submit" class="btn btn-primary">Сохранить / 确认新增</button>
+        </div>
       </form>
     </div>
   </div>
+</div>
 
-  <div class="col-lg-6">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Категории товаров / 商品分类字典 ({{ categories|length }})</h6>
-      <div style="max-height: 360px; overflow-y: auto;" class="mb-3 pe-1">
-        <ul class="list-group list-group-flush small">
-          {% for c in categories %}
-          <li class="list-group-item px-0">
-            <form method="post" class="row g-1 align-items-center">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="edit_category">
-              <input type="hidden" name="category_id" value="{{ c.pk }}">
-              <div class="col-md-2"><code>{{ c.code }}</code></div>
-              <div class="col-md-4"><input name="name_ru" value="{{ c.name_ru }}" class="form-control form-control-sm" required></div>
-              <div class="col-md-4"><input name="name_cn" value="{{ c.name_cn }}" class="form-control form-control-sm" required></div>
-              <div class="col-md-2 d-flex gap-1 justify-content-end">
-                <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
-                <button type="submit" name="action" value="delete_category" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ c.code }}?');">✕</button>
-              </div>
-            </form>
-          </li>
-          {% endfor %}
-        </ul>
+{% elif active_tab == 'categories' %}
+<div class="tl-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <form method="get" class="d-flex align-items-center gap-2">
+      <input type="hidden" name="tab" value="categories">
+      <input type="search" name="q" value="{{ dict_q }}" class="form-control form-control-sm" style="width: 240px;" placeholder="Поиск по коду или названию / 搜索编码或名称...">
+      <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Фильтр / 筛选</button>
+      {% if dict_q %}
+      <a href="{% url 'admin_panel:dictionaries' %}?tab=categories" class="btn btn-sm btn-outline-secondary text-nowrap">Сброс</a>
+      {% endif %}
+    </form>
+    <button type="button" class="btn btn-sm btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#addCategoryModal">+ Добавить категорию / 新增商品分类</button>
+  </div>
+  <div class="row g-2 px-1 pb-2 border-bottom small text-muted fw-semibold">
+    <div class="col-md-2">{% if current_lang == 'zh-hans' %}编码{% else %}Код{% endif %}</div>
+    <div class="col-md-4">{% if current_lang == 'zh-hans' %}俄文名称{% else %}Название RU{% endif %}</div>
+    <div class="col-md-4">{% if current_lang == 'zh-hans' %}中文名称{% else %}Название CN{% endif %}</div>
+    <div class="col-md-2 text-end">{% if current_lang == 'zh-hans' %}操作{% else %}Действия{% endif %}</div>
+  </div>
+  <ul class="list-group list-group-flush small">
+    {% for c in categories %}
+    <li class="list-group-item px-1">
+      <form method="post" class="row g-2 align-items-center">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit_category">
+        <input type="hidden" name="category_id" value="{{ c.pk }}">
+        <div class="col-md-2"><code>{{ c.code }}</code></div>
+        <div class="col-md-4"><input name="name_ru" value="{{ c.name_ru }}" class="form-control form-control-sm" required></div>
+        <div class="col-md-4"><input name="name_cn" value="{{ c.name_cn }}" class="form-control form-control-sm" required></div>
+        <div class="col-md-2 d-flex gap-1 justify-content-end">
+          <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
+          <button type="submit" name="action" value="delete_category" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ c.code }}?');">✕</button>
+        </div>
+      </form>
+    </li>
+    {% empty %}
+    <li class="list-group-item px-1 text-center text-muted py-4">{% if current_lang == 'zh-hans' %}未找到匹配的商品分类。{% else %}Категории не найдены.{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if categories_page.paginator.num_pages > 1 %}
+  <nav class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small">
+    <span class="text-muted">Стр. {{ categories_page.number }} из {{ categories_page.paginator.num_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      {% if categories_page.has_previous %}
+      <a class="btn btn-outline-secondary" href="?tab=categories&q={{ dict_q|urlencode }}&cat_page={{ categories_page.previous_page_number }}">← Назад / 上一页</a>
+      {% endif %}
+      {% if categories_page.has_next %}
+      <a class="btn btn-outline-secondary" href="?tab=categories&q={{ dict_q|urlencode }}&cat_page={{ categories_page.next_page_number }}">Вперёд / 下一页 →</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
+
+<!-- Modal: Add Category -->
+<div class="modal fade" id="addCategoryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Добавить категорию товаров / 新增商品分类</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <form method="post" class="row g-2">
+      <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="add_category">
-        <div class="col-md-4"><input name="code" class="form-control form-control-sm" placeholder="Код (CAT-06)" required></div>
-        <div class="col-md-4"><input name="name_ru" class="form-control form-control-sm" placeholder="Название RU" required></div>
-        <div class="col-md-4"><input name="name_cn" class="form-control form-control-sm" placeholder="中文名称" required></div>
-        <div class="col-12"><button type="submit" class="btn btn-sm btn-primary">+ Добавить категорию / 新增分类</button></div>
+        <div class="modal-body d-flex flex-column gap-3">
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}分类编码{% else %}Код категории{% endif %}</label>
+            <input name="code" class="form-control" placeholder="Код (CAT-06)" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}俄文名称{% else %}Название (RU){% endif %}</label>
+            <input name="name_ru" class="form-control" placeholder="Название RU" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}中文名称{% else %}Название (CN){% endif %}</label>
+            <input name="name_cn" class="form-control" placeholder="中文名称" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
+          <button type="submit" class="btn btn-primary">Сохранить / 确认新增</button>
+        </div>
       </form>
     </div>
   </div>

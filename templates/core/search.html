@@ -11,9 +11,9 @@
     <div class="d-flex gap-2">
       <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Номер заказа, RFQ, трек-номер, код ТН ВЭД, тип документа, компания / 输入订单号、询价单、运单、单证、HS编码...">
       <input type="hidden" name="scope" value="{{ scope }}">
-      <button type="submit" class="btn btn-primary px-4">Найти / 搜索</button>
+      <button type="submit" class="btn btn-primary px-4 text-nowrap flex-shrink-0">Найти / 搜索</button>
       {% if q %}
-      <a href="{% url 'core:search' %}" class="btn btn-outline-secondary">Сброс</a>
+      <a href="{% url 'core:search' %}" class="btn btn-outline-secondary text-nowrap flex-shrink-0">Сброс</a>
       {% endif %}
     </div>
 
@@ -24,7 +24,7 @@
       <a href="?q={{ q|urlencode }}&scope=shipments" class="btn btn-sm {% if scope == 'shipments' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Логистика / 运单</a>
       <a href="?q={{ q|urlencode }}&scope=documents" class="btn btn-sm {% if scope == 'documents' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Документы / 单证</a>
       {% if can_commercial %}
-      <a href="?q={{ q|urlencode }}&scope=rfqs" class="btn btn-sm {% if scope == 'rfqs' %}btn-primary{% else %}btn-outline-secondary{% endif %}">RFQ / 询价</a>
+      <a href="?q={{ q|urlencode }}&scope=rfqs" class="btn btn-sm {% if scope == 'rfqs' %}btn-primary{% else %}btn-outline-secondary{% endif %}">{% if current_lang == 'zh-hans' %}询价{% else %}Запросы RFQ{% endif %}</a>
       <a href="?q={{ q|urlencode }}&scope=products" class="btn btn-sm {% if scope == 'products' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Каталог / 商品</a>
       <a href="?q={{ q|urlencode }}&scope=payments" class="btn btn-sm {% if scope == 'payments' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Платежи / 账单</a>
       {% endif %}
@@ -37,12 +37,12 @@
   <div class="fw-semibold mb-2">Введите ключевое слово для поиска по платформе / 请输入关键词开始全局检索</div>
   <div class="small text-muted mb-3">Поддерживается поиск по номерам сделок, трек-номерам, кодам ТН ВЭД, типам документов и названиям компаний (RU/CN).</div>
   <div class="d-flex flex-wrap justify-content-center gap-2">
-    <a href="?q=ORD" class="btn btn-sm btn-outline-primary">ORD (Заказы / 订单)</a>
-    <a href="?q=PL" class="btn btn-sm btn-outline-primary">PL (Отгрузки / 运单)</a>
-    <a href="?q=INV" class="btn btn-sm btn-outline-primary">INV (Инвойсы / 单证账单)</a>
+    <a href="?q=TR-2026" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}TR-2026（订单与询价）{% else %}TR-2026 (Заказы и RFQ){% endif %}</a>
+    <a href="?q=PL" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}PL（物流运单）{% else %}PL (Отгрузки){% endif %}</a>
+    <a href="?q=INV" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}INV（商业发票与账单）{% else %}INV (Инвойсы и счета){% endif %}</a>
     {% if can_commercial %}
-    <a href="?q=TR" class="btn btn-sm btn-outline-primary">TR (RFQ / 询价)</a>
-    <a href="?q=85" class="btn btn-sm btn-outline-primary">HS 85 (Электроника / 电子)</a>
+    <a href="?q=CERT" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}CERT（原产地证书）{% else %}CERT (Сертификаты){% endif %}</a>
+    <a href="?q=520" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}HS 520（纺织原料）{% else %}ТН ВЭД 520 (Текстиль){% endif %}</a>
     {% endif %}
   </div>
 </div>

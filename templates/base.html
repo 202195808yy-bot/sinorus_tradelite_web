@@ -92,7 +92,7 @@
           </li>
           {% endif %}
           <li class="nav-item">
-            <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'orders' %}active{% endif %}" href="{% url 'orders:list' %}">
+            <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'orders' and url_name != 'chat' and url_name != 'documents' and url_name != 'documents_upload' %}active{% endif %}" href="{% url 'orders:list' %}">
               <span>M4 Заказы / 订单管理</span>
               {% if active_orders_nav_count %}<span class="badge bg-primary-subtle text-primary rounded-pill">{{ active_orders_nav_count }}</span>{% endif %}
             </a>
@@ -162,7 +162,7 @@
               {% endif %}
             {% endif %}
           </div>
-          <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-outline-danger text-nowrap">
+          <a href="{% url 'accounts:profile' %}?tab=privacy" class="btn btn-sm btn-outline-danger text-nowrap">
             {% if current_lang == 'zh-hans' %}去恢复授权{% else %}Восстановить согласие{% endif %}
           </a>
         </div>

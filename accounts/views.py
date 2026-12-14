@@ -6,6 +6,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone, translation
 from django.views import View
 
@@ -123,12 +124,16 @@ class ProfileView(LoginRequiredMixin, View):
     """P-04: User profile, organization info, password change, 152-FZ consents, and mobile devices."""
     template_name = "accounts/profile.html"
 
-    def _context(self, request, form=None, password_form=None):
+    def _context(self, request, form=None, password_form=None, active_tab=None):
+        tab = active_tab or request.GET.get("tab", "profile")
+        if tab not in ("profile", "security", "privacy"):
+            tab = "profile"
         return {
             "form": form or ProfileForm(instance=request.user),
             "password_form": password_form or TradeLitePasswordChangeForm(user=request.user),
             "consents": request.user.consents.all().order_by("-granted_at"),
             "devices": request.user.devices.all().order_by("-last_seen_at"),
+            "active_tab": tab,
         }
 
     def get(self, request):
@@ -156,7 +161,7 @@ class ChangePasswordView(LoginRequiredMixin, View):
             user = pwd_form.save()
             update_session_auth_hash(request, user)
             messages.success(request, "Пароль успешно изменён. / 密码已更新。")
-            return redirect("accounts:profile")
+            return redirect(f"{reverse('accounts:profile')}?tab=security")
         return render(
             request,
             "accounts/profile.html",
@@ -165,6 +170,7 @@ class ChangePasswordView(LoginRequiredMixin, View):
                 "password_form": pwd_form,
                 "consents": request.user.consents.all().order_by("-granted_at"),
                 "devices": request.user.devices.all().order_by("-last_seen_at"),
+                "active_tab": "security",
             },
         )
 
@@ -196,8 +202,7 @@ class ToggleConsentView(LoginRequiredMixin, View):
             details={"username": request.user.username, "code": consent.purpose, "is_active": consent.revoked_at is None},
             ip_address=request.META.get("REMOTE_ADDR") or None,
         )
-        return redirect("accounts:profile")
-
+        return redirect(f"{reverse('accounts:profile')}?tab=privacy")
 
 class UnbindDeviceView(LoginRequiredMixin, View):
     """P-04 sub-action: unbind a registered React Native / Android device."""

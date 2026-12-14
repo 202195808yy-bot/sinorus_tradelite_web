@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
@@ -97,7 +98,8 @@ class DealChatView(LoginRequiredMixin, View):
         if q:
             msgs = msgs.filter(Q(body_original__icontains=q) | Q(body_translated__icontains=q))
         participants = thread.participants.select_related("role").all()
-        default_src = "zh-CN" if request.user.locale == "zh-CN" else "ru-RU"
+        cookie_lang = request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME)
+        default_src = "zh-CN" if (cookie_lang == "zh-hans" or (not cookie_lang and request.user.locale == "zh-CN")) else "ru-RU"
         default_dst = "ru-RU" if default_src == "zh-CN" else "zh-CN"
         form = MessageForm(initial={"src_lang": default_src, "dst_lang": default_dst})
         return render(

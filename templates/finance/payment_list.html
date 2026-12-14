@@ -8,7 +8,7 @@
   </div>
   <div class="d-flex flex-wrap gap-2">
     <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createPaymentModal">+ Выставить счёт / 创建新账单</button>
-    <a href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&export=csv" class="btn btn-outline-secondary btn-sm">⬇ CSV / 导出</a>
+    <a href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&export=csv" class="btn btn-outline-secondary btn-sm">⬇ {% if current_lang == 'zh-hans' %}导出 CSV{% else %}Экспорт CSV{% endif %}</a>
     <a href="{% url 'finance:analytics' %}" class="btn btn-outline-primary btn-sm">К аналитике / 经营图表</a>
   </div>
 </div>
@@ -57,14 +57,26 @@
             · <a href="{% url 'finance:reconciliation' p.order.pk %}" class="small">Сверка</a>
           </td>
           <td class="fw-semibold">{{ p.amount }} {{ p.currency }}</td>
-          <td class="small text-muted">{{ p.get_method_display }}</td>
+          <td class="small text-muted">
+            {% if p.method == 'bank_transfer' %}
+              {% if current_lang == 'zh-hans' %}银行电汇{% else %}Банковский перевод{% endif %}
+            {% elif p.method == 'cips' %}
+              {% if current_lang == 'zh-hans' %}人民币跨境支付 (CIPS){% else %}CIPS (КНР){% endif %}
+            {% elif p.method == 'letter_of_credit' %}
+              {% if current_lang == 'zh-hans' %}信用证 (L/C){% else %}Аккредитив (L/C){% endif %}
+            {% elif p.method == 'escrow' %}
+              {% if current_lang == 'zh-hans' %}担保结算{% else %}Эскроу{% endif %}
+            {% else %}
+              {{ p.method|default:"—" }}
+            {% endif %}
+          </td>
           <td>
             <span class="badge {% if p.status == 'confirmed' %}bg-success{% elif p.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
               {{ p.get_status_display }}
             </span>
           </td>
           <td class="text-end text-nowrap">
-            <a href="{% url 'finance:invoice_print' p.pk %}" class="btn btn-sm btn-outline-secondary">🖨 PDF / 发票</a>
+            <a href="{% url 'finance:invoice_print' p.pk %}" class="btn btn-sm btn-outline-secondary">🖨 {% if current_lang == 'zh-hans' %}打印发票{% else %}Счёт PDF{% endif %}</a>
             {% if p.status != "confirmed" and user_role in "buyer finance admin" %}
             <form method="post" class="d-inline">
               {% csrf_token %}

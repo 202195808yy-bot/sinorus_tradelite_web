@@ -10,15 +10,15 @@
   <li class="nav-item" role="presentation">
     <a class="nav-link {% if active_tab != 'companies' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:users' %}?tab=users">
       {% if current_lang == 'zh-hans' %}用户与角色{% else %}Пользователи и роли{% endif %}
-      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ users|length }}</span>
+      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ users_total }}</span>
     </a>
   </li>
   <li class="nav-item" role="presentation">
     <a class="nav-link {% if active_tab == 'companies' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:users' %}?tab=companies">
       {% if current_lang == 'zh-hans' %}企业信息与资质审核{% else %}Компании и верификация{% endif %}
-      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ companies|length }}</span>
-      {% if pending_companies %}
-      <span class="badge bg-warning text-dark ms-1">{% if current_lang == 'zh-hans' %}{{ pending_companies|length }} 待审{% else %}{{ pending_companies|length }} ждёт{% endif %}</span>
+      <span class="badge bg-secondary-subtle text-secondary ms-1">{{ companies_total }}</span>
+      {% if pending_count %}
+      <span class="badge bg-warning text-dark ms-1">{% if current_lang == 'zh-hans' %}{{ pending_count }} 待审{% else %}{{ pending_count }} ждёт{% endif %}</span>
       {% endif %}
     </a>
   </li>
@@ -50,16 +50,15 @@
 
 <div class="tl-card p-3">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 small">
       <thead>
         <tr>
-          <th>Логин</th>
-          <th>ФИО</th>
-          <th>Компания</th>
-          <th>Роль</th>
-          <th>Статус</th>
-          <th>Сменить роль</th>
-          <th class="text-end">Доступ</th>
+          <th>{% if current_lang == 'zh-hans' %}用户名{% else %}Логин{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}姓名{% else %}ФИО{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}所属企业{% else %}Компания{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}角色{% else %}Роль{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}账号状态{% else %}Статус{% endif %}</th>
+          <th class="text-end">{% if current_lang == 'zh-hans' %}操作{% else %}Действия{% endif %}</th>
         </tr>
       </thead>
       <tbody>
@@ -67,7 +66,7 @@
         <tr {% if not u.is_active %}class="table-light text-muted"{% endif %}>
           <td class="fw-semibold">{{ u.username }}</td>
           <td>{{ u.full_name|default:"—" }}</td>
-          <td class="small">{% if u.company %}{% if current_lang == 'zh-hans' %}{{ u.company.name_cn|default:u.company.name_ru }}{% else %}{{ u.company.name_ru }}{% endif %}{% else %}—{% endif %}</td>
+          <td>{% if u.company %}{% if current_lang == 'zh-hans' %}{{ u.company.name_cn|default:u.company.name_ru }}{% else %}{{ u.company.name_ru }}{% endif %}{% else %}—{% endif %}</td>
           <td><span class="badge bg-primary">{% if u.role %}{% if current_lang == 'zh-hans' %}{{ u.role.name_cn }}{% else %}{{ u.role.name_ru }}{% endif %}{% else %}{{ u.role_code|default:"—" }}{% endif %}</span></td>
           <td>
             {% if u.is_active %}
@@ -76,20 +75,17 @@
             <span class="badge bg-danger">Заблокирован / 已停用</span>
             {% endif %}
           </td>
-          <td>
-            <form method="post" class="d-flex gap-2">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="change_role">
-              <input type="hidden" name="user_id" value="{{ u.pk }}">
-              <select name="role_id" class="form-select form-select-sm" style="max-width: 170px;">
-                {% for r in roles %}
-                <option value="{{ r.pk }}" {% if u.role_id == r.pk %}selected{% endif %}>{% if current_lang == 'zh-hans' %}{{ r.name_cn }}{% else %}{{ r.name_ru }}{% endif %}</option>
-                {% endfor %}
-              </select>
-              <button type="submit" class="btn btn-sm btn-outline-primary">Сохранить</button>
-            </form>
-          </td>
-          <td class="text-end">
+          <td class="text-end text-nowrap">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary js-edit-role"
+                    data-bs-toggle="modal"
+                    data-bs-target="#editRoleModal"
+                    data-user-id="{{ u.pk }}"
+                    data-username="{{ u.username }}"
+                    data-fullname="{{ u.full_name|default:u.username }}"
+                    data-role-id="{{ u.role_id|default:'' }}">
+              {% if current_lang == 'zh-hans' %}变更角色{% else %}Сменить роль{% endif %}
+            </button>
             {% if u.pk != user.pk %}
             <form method="post" class="d-inline">
               {% csrf_token %}
@@ -103,93 +99,250 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center text-muted py-4">Пользователи не найдены.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">Пользователи не найдены.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if users_page.paginator.num_pages > 1 %}
+  <nav class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small">
+    <span class="text-muted">Стр. {{ users_page.number }} из {{ users_page.paginator.num_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      {% if users_page.has_previous %}
+      <a class="btn btn-outline-secondary" href="?tab=users&q={{ q|urlencode }}&role={{ active_role|urlencode }}&u_page={{ users_page.previous_page_number }}">← Назад / 上一页</a>
+      {% endif %}
+      {% if users_page.has_next %}
+      <a class="btn btn-outline-secondary" href="?tab=users&q={{ q|urlencode }}&role={{ active_role|urlencode }}&u_page={{ users_page.next_page_number }}">Вперёд / 下一页 →</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
 </div>
-{% else %}
-{% if pending_companies %}
-<div class="tl-card p-3 mb-3 border border-warning bg-warning-subtle">
-  <h6 class="fw-bold mb-2 text-dark">
-    {% if current_lang == 'zh-hans' %}待审核新注册企业（{{ pending_companies|length }}）{% else %}Компании, ожидающие верификации ({{ pending_companies|length }}){% endif %}
-  </h6>
-  <div class="d-flex flex-column gap-2">
-    {% for pc in pending_companies %}
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white rounded p-2 border">
-      <div class="small">
-        <span class="fw-semibold">{% if current_lang == 'zh-hans' %}{{ pc.name_cn|default:pc.name_ru }}{% else %}{{ pc.name_ru }}{% endif %}</span>
-        <span class="text-muted ms-2">{% if current_lang == 'zh-hans' %}税号{% else %}ИНН{% endif %}: {{ pc.inn|default:"—" }}</span>
-        <span class="badge bg-light text-dark border ms-1">{{ pc.country }}</span>
-        <span class="text-muted ms-2">{{ pc.created_at|date:"Y-m-d H:i" }}</span>
+
+<!-- Modal: Change User Role -->
+<div class="modal fade" id="editRoleModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">{% if current_lang == 'zh-hans' %}变更用户角色{% else %}Смена роли пользователя{% endif %}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <form method="post" class="d-inline">
+      <form method="post">
         {% csrf_token %}
-        <input type="hidden" name="action" value="verify_company_direct">
-        <input type="hidden" name="company_id" value="{{ pc.pk }}">
-        <button type="submit" class="btn btn-sm btn-success text-nowrap">
-          {% if current_lang == 'zh-hans' %}通过审核{% else %}Подтвердить{% endif %}
-        </button>
+        <input type="hidden" name="action" value="change_role">
+        <input type="hidden" name="user_id" id="editRoleUserId">
+        <div class="modal-body d-flex flex-column gap-3">
+          <div class="small text-muted">
+            {% if current_lang == 'zh-hans' %}目标账号：{% else %}Пользователь: {% endif %}
+            <strong class="text-dark" id="editRoleUserLabel"></strong>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}选择新角色（RBAC）{% else %}Новая роль (RBAC){% endif %}</label>
+            <select name="role_id" id="editRoleSelect" class="form-select">
+              {% for r in roles %}
+              <option value="{{ r.pk }}">{% if current_lang == 'zh-hans' %}{{ r.name_cn }}（{{ r.code }}）{% else %}{{ r.name_ru }} ({{ r.code }}){% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
+          <button type="submit" class="btn btn-primary">Сохранить / 确认变更</button>
+        </div>
       </form>
     </div>
-    {% endfor %}
   </div>
 </div>
-{% endif %}
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll(".js-edit-role").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.getElementById("editRoleUserId").value = btn.dataset.userId || "";
+        document.getElementById("editRoleUserLabel").textContent = (btn.dataset.fullname || "") + " (" + (btn.dataset.username || "") + ")";
+        if (btn.dataset.roleId) {
+          document.getElementById("editRoleSelect").value = btn.dataset.roleId;
+        }
+      });
+    });
+  });
+</script>
+
+{% else %}
+<div class="tl-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-center">
+    <input type="hidden" name="tab" value="companies">
+    <div class="col-md-5">
+      <input type="search" name="cq" value="{{ cq }}" class="form-control form-control-sm" placeholder="Поиск по названию, ИНН, адресу / 搜索企业名称、税号、地址...">
+    </div>
+    <div class="col-md-4">
+      <select name="cstatus" class="form-select form-select-sm">
+        <option value="">{% if current_lang == 'zh-hans' %}全部认证状态{% else %}Все статусы верификации{% endif %}</option>
+        <option value="pending" {% if cstatus == 'pending' %}selected{% endif %}>{% if current_lang == 'zh-hans' %}待认证（待审核）{% else %}На проверке{% endif %}</option>
+        <option value="verified" {% if cstatus == 'verified' %}selected{% endif %}>{% if current_lang == 'zh-hans' %}已认证{% else %}Подтверждена{% endif %}</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
+      {% if cq or cstatus %}
+      <a href="{% url 'admin_panel:users' %}?tab=companies" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
 
 <div class="tl-card p-3">
-  <h6 class="fw-bold mb-3">Управление компаниями и верификация / 企业信息维护与资质认证 ({{ companies|length }})</h6>
   <div class="table-responsive">
-    <table class="table table-sm align-middle mb-0 small">
+    <table class="table table-hover align-middle mb-0 small">
       <thead>
         <tr>
-          <th>Компания (RU)</th>
-          <th>Компания (CN)</th>
-          <th>ИНН / 税号</th>
-          <th>Страна / 国家</th>
-          <th>Статус</th>
-          <th class="text-end">Действия</th>
+          <th>{% if current_lang == 'zh-hans' %}企业名称{% else %}Компания{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}税号{% else %}ИНН{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}国家{% else %}Страна{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}员工数{% else %}Сотр.{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}注册时间{% else %}Регистрация{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}认证状态{% else %}Статус{% endif %}</th>
+          <th class="text-end">{% if current_lang == 'zh-hans' %}操作{% else %}Действия{% endif %}</th>
         </tr>
       </thead>
       <tbody>
         {% for c in companies %}
         <tr {% if not c.verified_at %}class="table-warning"{% endif %}>
-          <td colspan="6" class="p-1">
-            <form method="post" class="row g-1 align-items-center">
+          <td>
+            <div class="fw-semibold">{% if current_lang == 'zh-hans' %}{{ c.name_cn|default:c.name_ru }}{% else %}{{ c.name_ru }}{% endif %}</div>
+            <div class="text-muted">{% if current_lang == 'zh-hans' %}{{ c.name_ru }}{% else %}{{ c.name_cn }}{% endif %}{% if c.address %} · {{ c.address|truncatechars:40 }}{% endif %}</div>
+          </td>
+          <td class="text-nowrap"><code>{{ c.inn|default:"—" }}</code></td>
+          <td><span class="badge bg-light text-dark border">{{ c.country }}</span></td>
+          <td>{{ c.emp_count }}</td>
+          <td class="text-nowrap text-muted">{{ c.created_at|date:"Y-m-d" }}</td>
+          <td>
+            {% if c.verified_at %}
+            <span class="badge bg-success">Подтверждена / 已认证</span>
+            {% else %}
+            <span class="badge bg-warning text-dark">На проверке / 待认证</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary js-edit-company"
+                    data-bs-toggle="modal"
+                    data-bs-target="#editCompanyModal"
+                    data-id="{{ c.pk }}"
+                    data-name-ru="{{ c.name_ru }}"
+                    data-name-cn="{{ c.name_cn }}"
+                    data-inn="{{ c.inn|default:'' }}"
+                    data-country="{{ c.country }}"
+                    data-address="{{ c.address|default:'' }}"
+                    data-created="{{ c.created_at|date:'Y-m-d H:i' }}"
+                    data-verified="{% if c.verified_at %}{{ c.verified_at|date:'Y-m-d H:i' }}{% else %}—{% endif %}">
+              {% if current_lang == 'zh-hans' %}详情与编辑{% else %}Изменить{% endif %}
+            </button>
+            {% if c.inn != '0000000001' %}
+            <form method="post" class="d-inline">
               {% csrf_token %}
-              <input type="hidden" name="action" value="edit_company">
+              <input type="hidden" name="action" value="verify_company_direct">
               <input type="hidden" name="company_id" value="{{ c.pk }}">
-              <div class="col-md-3"><input name="name_ru" value="{{ c.name_ru }}" class="form-control form-control-sm" required></div>
-              <div class="col-md-3"><input name="name_cn" value="{{ c.name_cn }}" class="form-control form-control-sm" required></div>
-              <div class="col-md-2"><input name="inn" value="{{ c.inn|default:'' }}" class="form-control form-control-sm" placeholder="ИНН / 税号"></div>
-              <div class="col-md-1">
-                <select name="country" class="form-select form-select-sm">
-                  {% for code, lbl in country_choices %}
-                  <option value="{{ code }}" {% if c.country == code %}selected{% endif %}>{{ code }}</option>
-                  {% endfor %}
-                </select>
-              </div>
-              <div class="col-md-1 text-center">
-                {% if c.verified_at %}
-                <span class="badge bg-success">Подтверждена / 已认证</span>
-                {% else %}
-                <span class="badge bg-warning text-dark">На проверке / 待认证</span>
-                {% endif %}
-              </div>
-              <div class="col-md-2 d-flex gap-1 justify-content-end">
-                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Сохранить</button>
-                <button type="submit" name="action" value="verify_company_direct" class="btn btn-sm {% if c.verified_at %}btn-outline-secondary{% else %}btn-success{% endif %} text-nowrap">
-                  {% if c.verified_at %}Снять / 取消{% else %}Подтвердить / 认证{% endif %}
-                </button>
-              </div>
+              <button type="submit" class="btn btn-sm {% if c.verified_at %}btn-outline-secondary{% else %}btn-success{% endif %}">
+                {% if c.verified_at %}Снять / 取消认证{% else %}Подтвердить / 通过审核{% endif %}
+              </button>
             </form>
+            {% else %}
+            <span class="badge bg-primary-subtle text-primary border">{% if current_lang == 'zh-hans' %}内置主体{% else %}Оператор{% endif %}</span>
+            {% endif %}
           </td>
         </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">{% if current_lang == 'zh-hans' %}未找到匹配的企业。{% else %}Компании не найдены.{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if companies_page.paginator.num_pages > 1 %}
+  <nav class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small">
+    <span class="text-muted">Стр. {{ companies_page.number }} из {{ companies_page.paginator.num_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      {% if companies_page.has_previous %}
+      <a class="btn btn-outline-secondary" href="?tab=companies&cq={{ cq|urlencode }}&cstatus={{ cstatus|urlencode }}&c_page={{ companies_page.previous_page_number }}">← Назад / 上一页</a>
+      {% endif %}
+      {% if companies_page.has_next %}
+      <a class="btn btn-outline-secondary" href="?tab=companies&cq={{ cq|urlencode }}&cstatus={{ cstatus|urlencode }}&c_page={{ companies_page.next_page_number }}">Вперёд / 下一页 →</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
 </div>
+
+<!-- Modal: Edit Company Details -->
+<div class="modal fade" id="editCompanyModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">{% if current_lang == 'zh-hans' %}企业详细信息维护{% else %}Редактирование данных компании{% endif %}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit_company">
+        <input type="hidden" name="company_id" id="editCompId">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}企业俄文全称{% else %}Название компании (RU){% endif %}</label>
+              <input name="name_ru" id="editCompNameRu" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}企业中文全称{% else %}Название компании (CN){% endif %}</label>
+              <input name="name_cn" id="editCompNameCn" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}税号（INN / 统一社会信用代码）{% else %}ИНН / Налоговый номер{% endif %}</label>
+              <input name="inn" id="editCompInn" class="form-control">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}所属国家{% else %}Страна регистрации{% endif %}</label>
+              <select name="country" id="editCompCountry" class="form-select">
+                {% for code, lbl in country_choices %}
+                <option value="{{ code }}">{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}企业注册地址{% else %}Юридический адрес{% endif %}</label>
+              <textarea name="address" id="editCompAddress" rows="2" class="form-control" placeholder="{% if current_lang == 'zh-hans' %}填写详细注册地址...{% else %}Укажите юридический адрес...{% endif %}"></textarea>
+            </div>
+            <div class="col-md-6 small text-muted">
+              {% if current_lang == 'zh-hans' %}注册时间：{% else %}Дата регистрации: {% endif %}<span id="editCompCreated">—</span>
+            </div>
+            <div class="col-md-6 small text-muted">
+              {% if current_lang == 'zh-hans' %}认证通过时间：{% else %}Дата верификации: {% endif %}<span id="editCompVerified">—</span>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
+          <button type="submit" class="btn btn-primary">Сохранить / 保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll(".js-edit-company").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.getElementById("editCompId").value = btn.dataset.id || "";
+        document.getElementById("editCompNameRu").value = btn.dataset.nameRu || "";
+        document.getElementById("editCompNameCn").value = btn.dataset.nameCn || "";
+        document.getElementById("editCompInn").value = btn.dataset.inn || "";
+        document.getElementById("editCompCountry").value = btn.dataset.country || "RU";
+        document.getElementById("editCompAddress").value = btn.dataset.address || "";
+        document.getElementById("editCompCreated").textContent = btn.dataset.created || "—";
+        document.getElementById("editCompVerified").textContent = btn.dataset.verified || "—";
+      });
+    });
+  });
+</script>
 {% endif %}
 {% endblock %}

@@ -124,7 +124,7 @@ class ProfileForm(forms.ModelForm):
         fields = ["full_name", "email", "phone", "locale"]
         labels = {
             "full_name": "ФИО / 姓名",
-            "email": "Email / 电子邮箱",
+            "email": "Эл. почта / 电子邮箱",
             "phone": "Телефон / 联系电话",
             "locale": "Язык интерфейса / 界面语言",
         }

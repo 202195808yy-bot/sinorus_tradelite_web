@@ -3,7 +3,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -129,30 +129,60 @@ class UsersAdminView(RoleRequiredMixin, View):
     def get(self, request):
         q = request.GET.get("q", "").strip()
         role_filter = request.GET.get("role", "").strip()
+        cq = request.GET.get("cq", "").strip()
+        cstatus = request.GET.get("cstatus", "").strip()
         active_tab = request.GET.get("tab", "users")
         if active_tab not in ("users", "companies"):
             active_tab = "users"
-        qs = User.objects.select_related("role", "company").order_by("id")
+
+        users_qs = User.objects.select_related("role", "company").order_by("id")
+        users_total = users_qs.count()
         if role_filter:
-            qs = qs.filter(role__code=role_filter)
+            users_qs = users_qs.filter(role__code=role_filter)
         if q:
-            qs = qs.filter(
+            users_qs = users_qs.filter(
                 Q(username__icontains=q)
                 | Q(full_name__icontains=q)
                 | Q(email__icontains=q)
                 | Q(company__name_ru__icontains=q)
+                | Q(company__name_cn__icontains=q)
             )
+        users_page = Paginator(users_qs, 10).get_page(request.GET.get("u_page"))
+
+        companies_base = Company.objects.annotate(emp_count=Count("employees")).order_by("verified_at", "id")
+        companies_total = companies_base.count()
+        pending_count = Company.objects.filter(verified_at__isnull=True).count()
+        companies_qs = companies_base
+        if cstatus == "pending":
+            companies_qs = companies_qs.filter(verified_at__isnull=True)
+        elif cstatus == "verified":
+            companies_qs = companies_qs.filter(verified_at__isnull=False)
+        if cq:
+            companies_qs = companies_qs.filter(
+                Q(name_ru__icontains=cq)
+                | Q(name_cn__icontains=cq)
+                | Q(inn__icontains=cq)
+                | Q(address__icontains=cq)
+            )
+        companies_page = Paginator(companies_qs, 10).get_page(request.GET.get("c_page"))
+
         return render(
             request,
             self.template_name,
             {
-                "users": qs,
+                "users": users_page,
+                "users_page": users_page,
+                "users_total": users_total,
                 "roles": Role.objects.all().order_by("id"),
-                "companies": Company.objects.all().order_by("verified_at", "id"),
-                "pending_companies": Company.objects.filter(verified_at__isnull=True).order_by("-created_at"),
+                "companies": companies_page,
+                "companies_page": companies_page,
+                "companies_total": companies_total,
+                "pending_count": pending_count,
                 "country_choices": Company.Country.choices,
                 "q": q,
                 "active_role": role_filter,
+                "cq": cq,
+                "cstatus": cstatus,
                 "active_tab": active_tab,
             },
         )
@@ -167,6 +197,7 @@ class UsersAdminView(RoleRequiredMixin, View):
             name_cn = (request.POST.get("name_cn") or "").strip()
             inn = (request.POST.get("inn") or "").strip() or None
             country = request.POST.get("country") or comp.country
+            address = (request.POST.get("address") or "").strip()
             if not name_ru or not name_cn:
                 messages.error(request, "Укажите названия компании (RU и CN). / 请填写完整的中俄企业名称。")
                 return redirect(f"{reverse('admin_panel:users')}?tab=companies")
@@ -177,7 +208,8 @@ class UsersAdminView(RoleRequiredMixin, View):
             comp.name_cn = name_cn
             comp.inn = inn
             comp.country = country
-            comp.save(update_fields=["name_ru", "name_cn", "inn", "country", "updated_at"])
+            comp.address = address
+            comp.save(update_fields=["name_ru", "name_cn", "inn", "country", "address", "updated_at"])
             AuditLog.objects.create(
                 actor=request.user,
                 action="edit_company",
@@ -191,6 +223,9 @@ class UsersAdminView(RoleRequiredMixin, View):
 
         if action == "verify_company_direct":
             comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
+            if comp.verified_at and comp.inn == "0000000001":
+                messages.warning(request, "Оператор платформы имеет встроенную верификацию. / 平台运营主体为系统内置认证，不可取消。")
+                return redirect(f"{reverse('admin_panel:users')}?tab=companies")
             if comp.verified_at:
                 comp.verified_at = None
                 msg = f"Верификация компании «{comp.name_ru}» снята. / 已取消企业认证。"
@@ -295,14 +330,17 @@ class DictionariesAuditView(RoleRequiredMixin, View):
         action_filter = request.GET.get("action", "").strip()
         date_from = request.GET.get("date_from", "").strip()
         date_to = request.GET.get("date_to", "").strip()
+        dict_q = request.GET.get("q", "").strip()
         active_tab = request.GET.get("tab", "").strip()
-        if active_tab not in ("dicts", "audit", "sync"):
+        if active_tab not in ("doc_types", "categories", "audit", "sync"):
             if action_filter or date_from or date_to or request.GET.get("audit_page"):
                 active_tab = "audit"
             elif request.GET.get("sync_page"):
                 active_tab = "sync"
+            elif request.GET.get("cat_page"):
+                active_tab = "categories"
             else:
-                active_tab = "dicts"
+                active_tab = "doc_types"
         audit_qs = AuditLog.objects.select_related("actor").order_by("-created_at")
         if action_filter:
             q_lower = action_filter.lower()
@@ -375,12 +413,32 @@ class DictionariesAuditView(RoleRequiredMixin, View):
             s.entity_display = f"{e_label}（{op_label}）" if is_zh else f"{e_label} ({op_label})"
             s.status_display = _pick_lang_pair(SYNC_STATUS_LABELS.get(s.status, s.status), is_zh)
 
+        doc_types_qs = DocumentType.objects.all().order_by("code")
+        categories_qs = Category.objects.all().order_by("code")
+        doc_types_total = doc_types_qs.count()
+        categories_total = categories_qs.count()
+        if dict_q and active_tab == "doc_types":
+            doc_types_qs = doc_types_qs.filter(
+                Q(code__icontains=dict_q) | Q(name_ru__icontains=dict_q) | Q(name_cn__icontains=dict_q)
+            )
+        if dict_q and active_tab == "categories":
+            categories_qs = categories_qs.filter(
+                Q(code__icontains=dict_q) | Q(name_ru__icontains=dict_q) | Q(name_cn__icontains=dict_q)
+            )
+        doc_types_page = Paginator(doc_types_qs, 10).get_page(request.GET.get("doc_page"))
+        categories_page = Paginator(categories_qs, 10).get_page(request.GET.get("cat_page"))
+
         return render(
             request,
             self.template_name,
             {
-                "doc_types": DocumentType.objects.all().order_by("code"),
-                "categories": Category.objects.all().order_by("code"),
+                "doc_types": doc_types_page,
+                "doc_types_page": doc_types_page,
+                "doc_types_total": doc_types_total,
+                "categories": categories_page,
+                "categories_page": categories_page,
+                "categories_total": categories_total,
+                "dict_q": dict_q,
                 "audit_logs": audit_page,
                 "audit_page": audit_page,
                 "audit_total": audit_paginator.count,
@@ -401,6 +459,9 @@ class DictionariesAuditView(RoleRequiredMixin, View):
     @transaction.atomic
     def post(self, request):
         action = request.POST.get("action")
+        cat_actions = ("add_category", "edit_category", "delete_category")
+        target_tab = "categories" if action in cat_actions else "doc_types"
+        back_url = f"{reverse('admin_panel:dictionaries')}?tab={target_tab}"
         if action == "add_doc_type":
             code = (request.POST.get("code") or "").strip().upper()
             name_ru = (request.POST.get("name_ru") or "").strip()
@@ -408,10 +469,10 @@ class DictionariesAuditView(RoleRequiredMixin, View):
             is_required = request.POST.get("is_required") == "on"
             if not code or not name_ru or not name_cn:
                 messages.error(request, "Заполните код и двуязычные названия типа документа. / 请填写完整的单证类型信息。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             if DocumentType.objects.filter(code=code).exists():
                 messages.warning(request, f"Тип документа {code} уже существует. / 单证类型 {code} 已存在。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             dt = DocumentType.objects.create(code=code, name_ru=name_ru, name_cn=name_cn, is_required=is_required)
             AuditLog.objects.create(
                 actor=request.user,
@@ -428,10 +489,10 @@ class DictionariesAuditView(RoleRequiredMixin, View):
             name_cn = (request.POST.get("name_cn") or "").strip()
             if not code or not name_ru or not name_cn:
                 messages.error(request, "Заполните код и названия категории. / 请填写完整的分类信息。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             if Category.objects.filter(code=code).exists():
                 messages.warning(request, f"Категория {code} уже существует. / 分类 {code} 已存在。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             cat = Category.objects.create(code=code, name_ru=name_ru, name_cn=name_cn)
             AuditLog.objects.create(
                 actor=request.user,
@@ -448,7 +509,7 @@ class DictionariesAuditView(RoleRequiredMixin, View):
             name_cn = (request.POST.get("name_cn") or "").strip()
             if not name_ru or not name_cn:
                 messages.error(request, "Укажите названия категории (RU и CN). / 请填写完整的中俄分类名称。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             cat.name_ru = name_ru
             cat.name_cn = name_cn
             cat.save(update_fields=["name_ru", "name_cn"])
@@ -465,7 +526,7 @@ class DictionariesAuditView(RoleRequiredMixin, View):
             cat = get_object_or_404(Category, pk=request.POST.get("category_id"))
             if Product.objects.filter(category=cat).exists():
                 messages.error(request, f"Категория {cat.code} используется в товарах и не может быть удалена. / 分类 {cat.code} 已关联商品，无法删除。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             code = cat.code
             cat_pk = cat.pk
             cat.delete()
@@ -485,7 +546,7 @@ class DictionariesAuditView(RoleRequiredMixin, View):
             is_required = request.POST.get("is_required") == "on"
             if not name_ru or not name_cn:
                 messages.error(request, "Укажите названия типа документа (RU и CN). / 请填写完整的中俄单证类型名称。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             dt.name_ru = name_ru
             dt.name_cn = name_cn
             dt.is_required = is_required
@@ -503,7 +564,7 @@ class DictionariesAuditView(RoleRequiredMixin, View):
             dt = get_object_or_404(DocumentType, pk=request.POST.get("doc_type_id"))
             if Document.objects.filter(doc_type=dt).exists():
                 messages.error(request, f"Тип документа {dt.code} используется в заказах и не может быть удалён. / 单证类型 {dt.code} 已被使用，无法删除。")
-                return redirect("admin_panel:dictionaries")
+                return redirect(back_url)
             code = dt.code
             dt_pk = dt.pk
             dt.delete()
@@ -516,4 +577,4 @@ class DictionariesAuditView(RoleRequiredMixin, View):
                 ip_address=_client_ip(request),
             )
             messages.info(request, f"Тип документа {code} удалён. / 单证类型 {code} 已删除。")
-        return redirect("admin_panel:dictionaries")
+        return redirect(back_url)

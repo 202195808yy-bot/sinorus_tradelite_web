@@ -15,6 +15,6 @@ class MessageForm(forms.ModelForm):
             "body_original": forms.Textarea(
                 attrs={"class": "form-control", "rows": 3, "placeholder": "Введите сообщение / 请输入消息..."}
             ),
-            "src_lang": forms.Select(choices=[("ru-RU", "Русский (RU)"), ("zh-CN", "中文 (ZH)")], attrs={"class": "form-select form-select-sm"}),
-            "dst_lang": forms.Select(choices=[("zh-CN", "中文 (ZH)"), ("ru-RU", "Русский (RU)")], attrs={"class": "form-select form-select-sm"}),
+            "src_lang": forms.Select(choices=[("ru-RU", "Русский / 俄语"), ("zh-CN", "Китайский / 中文")], attrs={"class": "form-select form-select-sm"}),
+            "dst_lang": forms.Select(choices=[("zh-CN", "Китайский / 中文"), ("ru-RU", "Русский / 俄语")], attrs={"class": "form-select form-select-sm"}),
         }
