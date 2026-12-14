@@ -3,11 +3,11 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
-    <h4 class="fw-bold mb-0">Реестр запросов цены (RFQ) / 询价单列表</h4>
-    <div class="small text-muted">Всего запросов / 共计询价单: {{ total_rfqs }}</div>
+    <h4 class="fw-bold mb-0">{% if current_lang == 'zh-hans' %}询价单列表{% else %}Реестр запросов цены (RFQ){% endif %}</h4>
+    <div class="small text-muted">{% if current_lang == 'zh-hans' %}共计 {{ total_rfqs }} 条询价单{% else %}Всего запросов: {{ total_rfqs }}{% endif %}</div>
   </div>
   {% if user_role == "buyer" %}
-  <a href="{% url 'procurement:create' %}" class="btn btn-primary">+ Новый RFQ / 新建询价</a>
+  <a href="{% url 'procurement:create' %}" class="btn btn-primary btn-sm">+ Новый RFQ / 新建询价</a>
   {% endif %}
 </div>
 
@@ -16,7 +16,7 @@
     <div class="col-md-5">
       <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по номеру, названию, коду категории / 搜索单号、品名、分类...">
     </div>
-    <div class="col-md-3">
+    <div class="col-md-4">
       <select name="status" class="form-select form-select-sm">
         <option value="">Все статусы / 全部状态</option>
         {% for val, label in status_choices %}
@@ -24,15 +24,9 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-4 d-flex align-items-center gap-2">
-      {% if user_role == "buyer" %}
-      <div class="form-check form-check-inline mb-0 small text-nowrap">
-        <input class="form-check-input" type="checkbox" id="mineRfqCheck" name="mine" value="1" {% if mine %}checked{% endif %}>
-        <label class="form-check-label" for="mineRfqCheck">Мои / 本司</label>
-      </div>
-      {% endif %}
+    <div class="col-md-3 d-flex gap-2">
       <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
-      {% if q or active_status or mine %}
+      {% if q or active_status %}
       <a href="{% url 'procurement:list' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
       {% endif %}
     </div>
@@ -41,45 +35,50 @@
 
 <div class="tl-card p-3">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 small">
       <thead>
         <tr>
-          <th>Номер</th>
-          <th>Товар</th>
-          <th>Объём</th>
-          <th>Целевая цена</th>
-          <th>Incoterms</th>
-          <th>Дедлайн</th>
-          <th>Предложения</th>
-          <th>Статус</th>
-          <th class="text-end">Действия</th>
+          <th>{% if current_lang == 'zh-hans' %}单号{% else %}Номер{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}采购品名{% else %}Товар{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}数量与目标价{% else %}Объём и цена{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}截止日期{% else %}Дедлайн{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}状态与报价{% else %}Статус{% endif %}</th>
+          <th class="text-end">{% if current_lang == 'zh-hans' %}操作{% else %}Действия{% endif %}</th>
         </tr>
       </thead>
       <tbody>
         {% for r in rfqs %}
         <tr>
-          <td class="fw-semibold">{{ r.number }}</td>
+          <td class="fw-semibold text-nowrap">{{ r.number }}</td>
           <td>
-            <div class="fw-semibold">{{ r.display_title }}</div>
-            {% if r.original_title_hint %}<div class="small text-muted">{{ r.original_title_hint }}</div>{% endif %}
-            <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ r.company.name_cn|default:r.company.name_ru }}{% else %}{{ r.company.name_ru }}{% endif %} · {{ r.category_code }}</div>
+            <div class="fw-semibold" {% if r.original_title_hint %}title="{{ r.original_title_hint }}"{% endif %}>{{ r.display_title }}</div>
+            <div class="text-muted">
+              {% if current_lang == 'zh-hans' %}{{ r.company.name_cn|default:r.company.name_ru }}{% else %}{{ r.company.name_ru }}{% endif %}
+              · <code>{{ r.category_code }}</code>
+            </div>
           </td>
-          <td class="text-nowrap">{{ r.qty|floatformat:"-3" }} {{ r.display_unit }}</td>
-          <td>{% if r.target_price %}{{ r.target_price }} {{ r.currency }}{% else %}—{% endif %}</td>
-          <td>{{ r.incoterms|default:"—" }}</td>
-          <td>{{ r.deadline|default:"—" }}</td>
-          <td><span class="badge bg-light text-dark border">{{ r.offers_count }}</span></td>
-          <td>
+          <td class="text-nowrap">
+            <div class="fw-semibold">{{ r.qty|floatformat:"-3" }} {{ r.display_unit }}</div>
+            <div class="text-muted">
+              {% if r.target_price %}{{ r.target_price|floatformat:"-2" }} {{ r.currency }}{% else %}—{% endif %}
+              {% if r.incoterms %} · {{ r.incoterms }}{% endif %}
+            </div>
+          </td>
+          <td class="text-nowrap text-muted">{% if r.deadline %}{{ r.deadline|date:"Y-m-d" }}{% else %}—{% endif %}</td>
+          <td class="text-nowrap">
             <span class="badge {% if r.status == 'confirmed' %}bg-success{% elif r.status == 'cancelled' %}bg-secondary{% else %}bg-info text-dark{% endif %}">
               {{ r.get_status_display }}
             </span>
+            <span class="text-muted ms-1">
+              {% if current_lang == 'zh-hans' %}{{ r.offers_count }} 份报价{% else %}{{ r.offers_count }} предл.{% endif %}
+            </span>
           </td>
-          <td class="text-end">
+          <td class="text-end text-nowrap">
             <a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">Сравнение / 报价对比</a>
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="9" class="text-center text-muted py-4">Запросов нет. / 暂无询价单。</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">Запросов нет. / 暂无询价单。</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -90,10 +89,10 @@
     <span class="text-muted">Стр. {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
     <ul class="pagination pagination-sm mb-0">
       {% if page_obj.has_previous %}
-      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&mine={% if mine %}1{% endif %}&page={{ page_obj.previous_page_number }}">←</a></li>
+      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&page={{ page_obj.previous_page_number }}">←</a></li>
       {% endif %}
       {% if page_obj.has_next %}
-      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&mine={% if mine %}1{% endif %}&page={{ page_obj.next_page_number }}">→</a></li>
+      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&page={{ page_obj.next_page_number }}">→</a></li>
       {% endif %}
     </ul>
   </nav>

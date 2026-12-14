@@ -165,12 +165,19 @@ class RFQListView(RoleRequiredMixin, View):
             .annotate(offers_count=Count("offers"))
             .order_by("-created_at")
         )
+        if request.user.role_code == "buyer" and request.user.company_id:
+            qs = qs.filter(company_id=request.user.company_id)
+        elif mine and request.user.company_id:
+            qs = qs.filter(company_id=request.user.company_id)
         if status_filter:
             qs = qs.filter(status=status_filter)
-        if mine and request.user.company_id:
-            qs = qs.filter(company_id=request.user.company_id)
         if q:
-            qs = qs.filter(Q(number__icontains=q) | Q(title__icontains=q) | Q(category_code__icontains=q))
+            qs = qs.filter(
+                Q(number__icontains=q)
+                | Q(title__icontains=q)
+                | Q(title_translated__icontains=q)
+                | Q(category_code__icontains=q)
+            )
 
         paginator = Paginator(qs, 15)
         page_obj = paginator.get_page(request.GET.get("page"))
