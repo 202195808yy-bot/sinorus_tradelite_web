@@ -55,7 +55,7 @@
       {% for o in orders %}
       <div class="border-bottom py-2 small">
         <a href="{% url 'orders:detail' o.pk %}" class="fw-semibold">{{ o.number }}</a>
-        <div class="text-muted">{{ o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_ru }}</div>
+        <div class="text-muted">{% if current_lang == 'zh-hans' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_ru }}{% endif %}</div>
       </div>
       {% empty %}
       <div class="text-muted small">Нет совпадений / 无匹配结果</div>

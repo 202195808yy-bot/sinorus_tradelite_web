@@ -5,8 +5,7 @@
   <div>
     <h4 class="fw-bold mb-1">Рабочий дашборд / 工作台概览</h4>
     <div class="small text-muted">
-      {{ user.full_name|default:user.username }} · {{ user.company.name_ru|default:"SinoRus TradeLite" }}
-      {% if user.company.name_cn %} ({{ user.company.name_cn }}){% endif %}
+      {{ user.full_name|default:user.username }} · {% if user.company %}{% if current_lang == 'zh-hans' %}{{ user.company.name_cn|default:user.company.name_ru }}{% else %}{{ user.company.name_ru }}{% endif %}{% else %}SinoRus TradeLite{% endif %}
     </div>
   </div>
   <div class="d-flex flex-wrap gap-2">
@@ -111,8 +110,8 @@
             {% for o in recent_orders %}
             <tr>
               <td><a href="{% url 'orders:detail' o.pk %}" class="fw-semibold">{{ o.number }}</a></td>
-              <td class="small">{{ o.buyer_company.name_ru }}</td>
-              <td class="small">{{ o.supplier_company.name_ru }}</td>
+              <td class="small">{% if current_lang == 'zh-hans' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }}{% endif %}</td>
+              <td class="small">{% if current_lang == 'zh-hans' %}{{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.supplier_company.name_ru }}{% endif %}</td>
               {% if can_commercial %}<td class="text-nowrap">{{ o.total_amount }} {{ o.currency }}</td>{% endif %}
               <td><span class="badge bg-primary">{{ o.get_status_display }}</span></td>
             </tr>
@@ -167,7 +166,7 @@
             <tr>
               <td><a href="{% url 'logistics:detail' s.pk %}" class="fw-semibold">{{ s.number }}</a></td>
               <td class="small"><a href="{% url 'orders:detail' s.order.pk %}">{{ s.order.number }}</a></td>
-              <td class="small">{{ s.carrier.name_ru }}</td>
+              <td class="small">{% if current_lang == 'zh-hans' %}{{ s.carrier.name_cn|default:s.carrier.name_ru }}{% else %}{{ s.carrier.name_ru }}{% endif %}</td>
               <td class="small font-monospace">{{ s.tracking_no|default:s.vehicle_no|default:"—" }}</td>
               <td><span class="badge bg-info text-dark">{{ s.status }}</span></td>
             </tr>

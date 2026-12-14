@@ -4,7 +4,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h4 class="fw-bold mb-1">Сверка расчётов по заказу {{ order.number }} / 订单财务对账</h4>
-    <div class="small text-muted">{{ order.buyer_company.name_ru }} ↔ {{ order.supplier_company.name_ru }}</div>
+    <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ order.buyer_company.name_cn|default:order.buyer_company.name_ru }} ↔ {{ order.supplier_company.name_cn|default:order.supplier_company.name_ru }}{% else %}{{ order.buyer_company.name_ru }} ↔ {{ order.supplier_company.name_ru }}{% endif %}</div>
   </div>
   <div class="d-flex gap-2">
     <a href="{% url 'finance:payments' %}" class="btn btn-outline-primary btn-sm">Все платежи / 账单列表</a>

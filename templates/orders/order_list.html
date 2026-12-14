@@ -55,8 +55,8 @@
         {% for o in orders %}
         <tr>
           <td class="fw-semibold">{{ o.number }}</td>
-          <td>{{ o.buyer_company.name_ru }}</td>
-          <td>{{ o.supplier_company.name_ru }}</td>
+          <td>{% if current_lang == 'zh-hans' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }}{% endif %}</td>
+          <td>{% if current_lang == 'zh-hans' %}{{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.supplier_company.name_ru }}{% endif %}</td>
           {% if can_commercial %}<td class="fw-semibold">{{ o.total_amount }} {{ o.currency }}</td>{% endif %}
           <td><span class="badge bg-light text-dark border">{{ o.done_stages }}/{{ o.total_stages }}</span></td>
           <td>

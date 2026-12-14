@@ -4,7 +4,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h4 class="fw-bold mb-1">Сравнение предложений по {{ rfq.number }} / 报价对比</h4>
-    <div class="text-muted small">{{ rfq.title }} · {{ rfq.company.name_ru }}</div>
+    <div class="text-muted small">{{ rfq.title }} · {% if current_lang == 'zh-hans' %}{{ rfq.company.name_cn|default:rfq.company.name_ru }}{% else %}{{ rfq.company.name_ru }}{% endif %}</div>
   </div>
   <div class="d-flex flex-wrap gap-2">
     {% if offers %}

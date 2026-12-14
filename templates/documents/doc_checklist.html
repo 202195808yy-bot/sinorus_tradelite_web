@@ -28,8 +28,8 @@
         {% for item in checklist %}
         <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
           <div>
-            <div class="fw-semibold small">{{ item.type.name_ru }}</div>
-            <div class="text-muted small">{{ item.type.name_cn }} (<code>{{ item.type.code }}</code>)</div>
+            <div class="fw-semibold small">{% if current_lang == 'zh-hans' %}{{ item.type.name_cn }}{% else %}{{ item.type.name_ru }}{% endif %}</div>
+            <div class="text-muted small"><code>{{ item.type.code }}</code></div>
           </div>
           {% if item.verified %}
           <span class="badge bg-success">Проверено / 已核验</span>
@@ -62,8 +62,8 @@
             {% for d in docs %}
             <tr>
               <td>
-                <strong>{{ d.doc_type.name_ru }}</strong>
-                <div class="small text-muted">{{ d.doc_type.name_cn }}{% if d.shipment %} · {{ d.shipment.number }}{% endif %}</div>
+                <strong>{% if current_lang == 'zh-hans' %}{{ d.doc_type.name_cn }}{% else %}{{ d.doc_type.name_ru }}{% endif %}</strong>
+                <div class="small text-muted"><code>{{ d.doc_type.code }}</code>{% if d.shipment %} · {{ d.shipment.number }}{% endif %}</div>
               </td>
               <td class="small">
                 <code>{{ d.file_hash|slice:":12" }}...</code>

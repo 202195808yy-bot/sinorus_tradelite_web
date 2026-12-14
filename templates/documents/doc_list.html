@@ -50,8 +50,7 @@
         <tr>
           <td><a href="{% url 'orders:detail' d.order.pk %}" class="fw-semibold">{{ d.order.number }}</a></td>
           <td>
-            <strong>{{ d.doc_type.code }} — {{ d.doc_type.name_ru }}</strong>
-            <div class="small text-muted">{{ d.doc_type.name_cn }}</div>
+            <strong>{{ d.doc_type.code }} — {% if current_lang == 'zh-hans' %}{{ d.doc_type.name_cn }}{% else %}{{ d.doc_type.name_ru }}{% endif %}</strong>
           </td>
           <td class="small">
             <code>{{ d.file_hash|slice:":12" }}…</code>
@@ -72,9 +71,23 @@
           </td>
           <td class="text-end text-nowrap">
             {% if d.file or d.file_url %}
-            <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл</a>
+            <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл / 下载</a>
             {% endif %}
-            <a href="{% url 'orders:documents' d.order.pk %}" class="btn btn-sm btn-outline-primary">Пакет / 审核包</a>
+            {% if user_role in "customs admin" and d.status != "verified" %}
+            <form method="post" action="{% url 'orders:documents_upload' d.order.pk %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">
+              <button type="submit" class="btn btn-sm btn-success">Проверено / 通过</button>
+            </form>
+            {% endif %}
+            {% if user_role in "customs admin" and d.status != "rejected" %}
+            <form method="post" action="{% url 'orders:documents_upload' d.order.pk %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="reject_doc_id" value="{{ d.pk }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить / 驳回</button>
+            </form>
+            {% endif %}
+            <a href="{% url 'orders:documents' d.order.pk %}" class="btn btn-sm btn-outline-primary">Чек-лист / 单证清单</a>
           </td>
         </tr>
         {% empty %}

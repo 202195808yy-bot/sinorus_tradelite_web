@@ -73,7 +73,11 @@ body.tl-body {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.tl-sidebar .nav-link:hover,
+.tl-sidebar .nav-link:hover {
+  background-color: #F1F5F9;
+  color: var(--tl-text);
+}
+
 .tl-sidebar .nav-link.active {
   background-color: var(--tl-primary-soft);
   color: var(--tl-primary);
@@ -182,4 +186,46 @@ body.tl-body {
 .btn-primary:hover {
   background-color: var(--tl-primary-dark);
   border-color: var(--tl-primary-dark);
+}
+
+/* Localized date display overlay (hides browser mm/dd/yyyy text while keeping native picker) */
+.tl-date-wrap {
+  position: relative;
+  display: block;
+}
+
+.tl-date-wrap input[type="date"] {
+  color: transparent !important;
+  caret-color: transparent;
+}
+
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-text,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-month-field,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-day-field,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-year-field,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-month-field:focus,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-day-field:focus,
+.tl-date-wrap input[type="date"]::-webkit-datetime-edit-year-field:focus {
+  color: transparent !important;
+  background-color: transparent !important;
+}
+
+.tl-date-display {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  font-size: 0.92rem;
+  color: var(--tl-text);
+  background-color: #FFFFFF;
+  padding-right: 0.5rem;
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.tl-date-display.is-empty {
+  color: var(--tl-muted);
 }

@@ -61,7 +61,7 @@
           <td class="fw-semibold">{{ r.number }}</td>
           <td>
             {{ r.title }}
-            <div class="small text-muted">{{ r.company.name_ru }} · {{ r.category_code }}</div>
+            <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ r.company.name_cn|default:r.company.name_ru }}{% else %}{{ r.company.name_ru }}{% endif %} · {{ r.category_code }}</div>
           </td>
           <td>{{ r.qty }} {{ r.unit }}</td>
           <td>{% if r.target_price %}{{ r.target_price }} {{ r.currency }}{% else %}—{% endif %}</td>

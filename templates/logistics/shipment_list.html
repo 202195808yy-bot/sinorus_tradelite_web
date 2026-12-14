@@ -16,12 +16,12 @@
     <div class="col-md-4">
       <select name="status" class="form-select form-select-sm">
         <option value="">Все статусы / 全部状态</option>
-        <option value="prepared" {% if active_status == "prepared" %}selected{% endif %}>prepared / 待发运</option>
-        <option value="dispatched" {% if active_status == "dispatched" %}selected{% endif %}>dispatched / 已出库</option>
-        <option value="in_transit" {% if active_status == "in_transit" %}selected{% endif %}>in_transit / 在途</option>
-        <option value="at_border" {% if active_status == "at_border" %}selected{% endif %}>at_border / 到达口岸</option>
-        <option value="border_cleared" {% if active_status == "border_cleared" %}selected{% endif %}>border_cleared / 已放行</option>
-        <option value="delivered" {% if active_status == "delivered" %}selected{% endif %}>delivered / 已签收</option>
+        <option value="prepared" {% if active_status == "prepared" %}selected{% endif %}>Подготовлено / 待发运</option>
+        <option value="dispatched" {% if active_status == "dispatched" %}selected{% endif %}>Отгружено / 已出库</option>
+        <option value="in_transit" {% if active_status == "in_transit" %}selected{% endif %}>В пути / 在途中</option>
+        <option value="at_border" {% if active_status == "at_border" %}selected{% endif %}>На границе / 到达口岸</option>
+        <option value="border_cleared" {% if active_status == "border_cleared" %}selected{% endif %}>Выпущено / 已放行</option>
+        <option value="delivered" {% if active_status == "delivered" %}selected{% endif %}>Доставлено / 已签收</option>
       </select>
     </div>
     <div class="col-md-3 d-flex gap-2">
@@ -51,7 +51,7 @@
         <tr>
           <td class="fw-semibold">{{ s.number }}</td>
           <td><a href="{% url 'orders:detail' s.order.pk %}">{{ s.order.number }}</a></td>
-          <td>{{ s.carrier.name_ru }}</td>
+          <td>{% if current_lang == 'zh-hans' %}{{ s.carrier.name_cn|default:s.carrier.name_ru }}{% else %}{{ s.carrier.name_ru }}{% endif %}</td>
           <td>{{ s.vehicle_no|default:"—" }} / <code>{{ s.tracking_no|default:"—" }}</code></td>
           <td><span class="badge {% if s.status == 'delivered' %}bg-success{% else %}bg-primary{% endif %}">{{ s.status }}</span></td>
           <td class="text-end">
