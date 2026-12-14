@@ -3,7 +3,14 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="fw-bold mb-0">Управление пользователями и ролями (RBAC) / 用户与权限管理</h4>
-  <a href="{% url 'admin_panel:dictionaries' %}" class="btn btn-outline-primary btn-sm">Справочники и аудит / 字典与审计</a>
+  <div class="d-flex flex-wrap gap-2">
+    {% if active_tab != 'companies' %}
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createAdminModal">
+      {% if current_lang == 'zh-hans' %}+ 新增运营管理员{% else %}+ Новый администратор{% endif %}
+    </button>
+    {% endif %}
+    <a href="{% url 'admin_panel:dictionaries' %}" class="btn btn-outline-primary btn-sm">Справочники и аудит / 字典与审计</a>
+  </div>
 </div>
 
 <ul class="nav nav-tabs mb-3" role="tablist">
@@ -67,7 +74,19 @@
           <td class="fw-semibold">{{ u.username }}</td>
           <td>{{ u.full_name|default:"—" }}</td>
           <td>{% if u.company %}{% if current_lang == 'zh-hans' %}{{ u.company.name_cn|default:u.company.name_ru }}{% else %}{{ u.company.name_ru }}{% endif %}{% else %}—{% endif %}</td>
-          <td><span class="badge bg-primary">{% if u.role %}{% if current_lang == 'zh-hans' %}{{ u.role.name_cn }}{% else %}{{ u.role.name_ru }}{% endif %}{% else %}{{ u.role_code|default:"—" }}{% endif %}</span></td>
+          <td>
+            {% if u.role and u.role.code == 'admin' %}
+              <span class="badge bg-primary">
+                {% if current_lang == 'zh-hans' %}
+                  平台管理员 · {% if u.locale == 'zh-CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
+                {% else %}
+                  Администратор · {% if u.locale == 'zh-CN' %}КНР (CN){% else %}РФ (RU){% endif %}
+                {% endif %}
+              </span>
+            {% else %}
+              <span class="badge bg-primary">{% if u.role %}{% if current_lang == 'zh-hans' %}{{ u.role.name_cn }}{% else %}{{ u.role.name_ru }}{% endif %}{% else %}{{ u.role_code|default:"—" }}{% endif %}</span>
+            {% endif %}
+          </td>
           <td>
             {% if u.is_active %}
             <span class="badge bg-success">Активен / 正常</span>
@@ -76,6 +95,7 @@
             {% endif %}
           </td>
           <td class="text-end text-nowrap">
+            {% if not u.is_superuser and u.role_code != 'admin' %}
             <button type="button"
                     class="btn btn-sm btn-outline-primary js-edit-role"
                     data-bs-toggle="modal"
@@ -86,15 +106,29 @@
                     data-role-id="{{ u.role_id|default:'' }}">
               {% if current_lang == 'zh-hans' %}变更角色{% else %}Сменить роль{% endif %}
             </button>
-            {% if u.pk != user.pk %}
-            <form method="post" class="d-inline">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="toggle_active">
-              <input type="hidden" name="user_id" value="{{ u.pk }}">
-              <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
-                {% if u.is_active %}Заблокировать{% else %}Активировать{% endif %}
+            {% endif %}
+            {% if u.pk != user.pk and not u.is_superuser %}
+              {% if u.role_code != 'admin' or user.is_superuser %}
+              <button type="button"
+                      class="btn btn-sm btn-outline-secondary js-reset-pwd"
+                      data-bs-toggle="modal"
+                      data-bs-target="#resetPasswordModal"
+                      data-user-id="{{ u.pk }}"
+                      data-username="{{ u.username }}"
+                      data-fullname="{{ u.full_name|default:u.username }}">
+                {% if current_lang == 'zh-hans' %}重置密码{% else %}Сброс пароля{% endif %}
               </button>
-            </form>
+              <form method="post" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_active">
+                <input type="hidden" name="user_id" value="{{ u.pk }}">
+                <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                  {% if u.is_active %}Заблокировать{% else %}Активировать{% endif %}
+                </button>
+              </form>
+              {% endif %}
+            {% elif u.is_superuser %}
+            <span class="badge bg-light text-muted border ms-1">{% if current_lang == 'zh-hans' %}内置超管{% else %}Суперадмин{% endif %}</span>
             {% endif %}
           </td>
         </tr>
@@ -140,7 +174,9 @@
             <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}选择新角色（RBAC）{% else %}Новая роль (RBAC){% endif %}</label>
             <select name="role_id" id="editRoleSelect" class="form-select">
               {% for r in roles %}
+              {% if r.code != 'admin' %}
               <option value="{{ r.pk }}">{% if current_lang == 'zh-hans' %}{{ r.name_cn }}（{{ r.code }}）{% else %}{{ r.name_ru }} ({{ r.code }}){% endif %}</option>
+              {% endif %}
               {% endfor %}
             </select>
           </div>
@@ -154,8 +190,96 @@
   </div>
 </div>
 
+<!-- Modal: Create Platform Operations Admin -->
+<div class="modal fade" id="createAdminModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">{% if current_lang == 'zh-hans' %}新增平台运营管理员{% else %}Новый оператор платформы{% endif %}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_admin">
+        <div class="modal-body d-flex flex-column gap-3">
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}登录用户名{% else %}Логин{% endif %}</label>
+            <input name="username" class="form-control" placeholder="admin_ops_cn" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}姓名{% else %}ФИО{% endif %}</label>
+            <input name="full_name" class="form-control" placeholder="{% if current_lang == 'zh-hans' %}如：张敏 / Алексей Волков{% else %}Например: Алексей Волков{% endif %}" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}工作邮箱{% else %}Эл. почта{% endif %}</label>
+            <input type="email" name="email" class="form-control" placeholder="ops@tradelite.local" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}初始密码（至少 8 位）{% else %}Начальный пароль (от 8 символов){% endif %}</label>
+            <input type="password" name="password" minlength="8" class="form-control" required>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}负责运营区域{% else %}Регион ответственности{% endif %}</label>
+            <select name="locale" class="form-select">
+              <option value="zh-CN">{% if current_lang == 'zh-hans' %}中方运营 (CN){% else %}КНР (CN){% endif %}</option>
+              <option value="ru-RU">{% if current_lang == 'zh-hans' %}俄方运营 (RU){% else %}РФ (RU){% endif %}</option>
+            </select>
+          </div>
+          <div class="small text-muted">
+            {% if current_lang == 'zh-hans' %}新创建的运营管理员自动归属「SinoRus TradeLite 平台运营中心」，离职时可由超管直接停用。{% else %}Новый оператор автоматически привязывается к «Оператору платформы» и может быть заблокирован при увольнении.{% endif %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
+          <button type="submit" class="btn btn-primary">{% if current_lang == 'zh-hans' %}确认创建{% else %}Создать{% endif %}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Reset User Password -->
+<div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">{% if current_lang == 'zh-hans' %}重置用户临时密码{% else %}Сброс пароля пользователя{% endif %}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reset_password">
+        <input type="hidden" name="user_id" id="resetPwdUserId">
+        <div class="modal-body d-flex flex-column gap-3">
+          <div class="small text-muted">
+            {% if current_lang == 'zh-hans' %}目标账号：{% else %}Пользователь: {% endif %}
+            <strong class="text-dark" id="resetPwdUserLabel"></strong>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}设置新临时密码（至少 8 位）{% else %}Новый временный пароль (от 8 символов){% endif %}</label>
+            <input type="password" name="new_password" minlength="8" class="form-control" required>
+          </div>
+          <div class="small text-muted">
+            {% if current_lang == 'zh-hans' %}系统将单向加密保存并记录安全审计日志，请提醒用户登录后及时在 M1 修改密码。{% else %}Пароль будет сохранён в виде хэша с записью в журнал аудита.{% endif %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
+          <button type="submit" class="btn btn-primary">{% if current_lang == 'zh-hans' %}确认重置{% else %}Сбросить пароль{% endif %}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script>
   document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll(".js-reset-pwd").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.getElementById("resetPwdUserId").value = btn.dataset.userId || "";
+        document.getElementById("resetPwdUserLabel").textContent = (btn.dataset.fullname || "") + " (" + (btn.dataset.username || "") + ")";
+      });
+    });
     document.querySelectorAll(".js-edit-role").forEach(function (btn) {
       btn.addEventListener("click", function () {
         document.getElementById("editRoleUserId").value = btn.dataset.userId || "";

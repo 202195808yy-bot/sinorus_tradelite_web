@@ -26,6 +26,8 @@ ACTION_LABELS = {
     "edit_doc_type": "Правка типа документа / 编辑单证类型",
     "delete_doc_type": "Удаление типа документа / 删除单证类型",
     "change_role": "Смена роли / 变更角色",
+    "create_admin": "Новый администратор / 新增运营管理员",
+    "reset_password": "Сброс пароля / 重置密码",
     "toggle_active": "Блокировка/активация / 启用停用账号",
     "verify_company": "Верификация компании / 认证企业资质",
     "company_registered": "Регистрация компании / 新企业注册",
@@ -191,6 +193,59 @@ class UsersAdminView(RoleRequiredMixin, View):
     def post(self, request):
         action = request.POST.get("action", "change_role")
 
+        if action == "create_admin":
+            username = (request.POST.get("username") or "").strip()
+            full_name = (request.POST.get("full_name") or "").strip()
+            email = (request.POST.get("email") or "").strip().lower()
+            password = request.POST.get("password") or ""
+            locale = request.POST.get("locale") or User.Locale.ZH
+            if locale not in (User.Locale.ZH, User.Locale.RU):
+                locale = User.Locale.ZH
+            if not username or not full_name or not email or len(password) < 8:
+                messages.error(request, "Заполните все поля (пароль от 8 символов). / 请完整填写信息（密码至少 8 位）。")
+                return redirect("admin_panel:users")
+            if User.objects.filter(username__iexact=username).exists():
+                messages.error(request, f"Логин {username} уже занят. / 用户名 {username} 已存在。")
+                return redirect("admin_panel:users")
+            if User.objects.filter(email__iexact=email).exists():
+                messages.error(request, f"Email {email} уже зарегистрирован. / 邮箱 {email} 已被使用。")
+                return redirect("admin_panel:users")
+            ops_company, _ = Company.objects.get_or_create(
+                inn="0000000001",
+                defaults={
+                    "name_ru": "Оператор платформы SinoRus TradeLite",
+                    "name_cn": "SinoRus TradeLite 平台运营中心",
+                    "country": Company.Country.RU,
+                    "address": "г. Владимир, ул. Горького, д. 87 (ВлГУ)",
+                    "verified_at": timezone.now(),
+                },
+            )
+            admin_role, _ = Role.objects.get_or_create(
+                code=Role.Code.ADMIN,
+                defaults={"name_ru": "Администратор платформы", "name_cn": "平台管理员"},
+            )
+            new_admin = User.objects.create_user(
+                username=username,
+                email=email,
+                password=password,
+                full_name=full_name,
+                role=admin_role,
+                company=ops_company,
+                locale=locale,
+                is_staff=True,
+                is_superuser=False,
+            )
+            AuditLog.objects.create(
+                actor=request.user,
+                action="create_admin",
+                target_model="User",
+                target_id=new_admin.pk,
+                details={"username": new_admin.username, "new_role": "admin"},
+                ip_address=_client_ip(request),
+            )
+            messages.success(request, f"Оператор {new_admin.username} добавлен. / 运营管理员 {new_admin.username} 已创建。")
+            return redirect("admin_panel:users")
+
         if action == "edit_company":
             comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
             name_ru = (request.POST.get("name_ru") or "").strip()
@@ -275,9 +330,39 @@ class UsersAdminView(RoleRequiredMixin, View):
                 messages.success(request, f"Компания «{target.company.name_ru}» подтверждена. / 企业资质已认证通过。")
             return redirect("admin_panel:users")
 
+        if action == "reset_password":
+            new_pwd = request.POST.get("new_password") or ""
+            if target.is_superuser:
+                messages.error(request, "Пароль суперадминистратора нельзя сбросить через веб-панель. / 内置超级管理员密码禁止在后台重置。")
+                return redirect("admin_panel:users")
+            if target.role_code == "admin" and not request.user.is_superuser:
+                messages.error(request, "Только суперадминистратор может сбрасывать пароль оператора. / 仅内置超管可重置运营管理员密码。")
+                return redirect("admin_panel:users")
+            if len(new_pwd) < 8:
+                messages.error(request, "Новый пароль должен содержать не менее 8 символов. / 临时密码至少需要 8 位字符。")
+                return redirect("admin_panel:users")
+            target.set_password(new_pwd)
+            target.save(update_fields=["password"])
+            AuditLog.objects.create(
+                actor=request.user,
+                action="reset_password",
+                target_model="User",
+                target_id=target.pk,
+                details={"username": target.username},
+                ip_address=_client_ip(request),
+            )
+            messages.success(request, f"Пароль пользователя {target.username} сброшен. / 已为 {target.username} 重置临时密码。")
+            return redirect("admin_panel:users")
+
         if action == "toggle_active":
             if target.pk == request.user.pk:
                 messages.error(request, "Нельзя деактивировать собственный аккаунт. / 不能停用当前登录账号。")
+                return redirect("admin_panel:users")
+            if target.is_active and target.is_superuser:
+                messages.error(request, "Нельзя заблокировать встроенного суперадминистратора. / 不能停用内置超级管理员账号。")
+                return redirect("admin_panel:users")
+            if target.role_code == "admin" and not request.user.is_superuser:
+                messages.error(request, "Только суперадминистратор может управлять другими операторами. / 仅内置超管可启停其他运营管理员。")
                 return redirect("admin_panel:users")
             if target.is_active and target.role_code == "admin":
                 admins_left = User.objects.filter(role__code="admin", is_active=True).exclude(pk=target.pk).count()
@@ -302,6 +387,13 @@ class UsersAdminView(RoleRequiredMixin, View):
         if new_role_id:
             new_role = get_object_or_404(Role, pk=new_role_id)
             old_role_code = target.role_code
+            if new_role.code == "admin" and Company.objects.filter(inn="0000000001").exists():
+                if not target.company or target.company.inn != "0000000001":
+                    messages.error(
+                        request,
+                        "Роль администратора доступна только сотрудникам оператора платформы. / 仅限「平台运营中心」内部账号担任平台管理员。",
+                    )
+                    return redirect("admin_panel:users")
             if old_role_code == "admin" and new_role.code != "admin":
                 admins_left = User.objects.filter(role__code="admin", is_active=True).exclude(pk=target.pk).count()
                 if admins_left == 0:
