@@ -10,7 +10,7 @@
   </div>
   <div class="d-flex flex-wrap gap-2">
     <a href="{% url 'core:search' %}" class="btn btn-outline-secondary btn-sm">🔍 Поиск / 检索</a>
-    {% if user_role in "buyer admin" %}
+    {% if user_role == "buyer" %}
     <a href="{% url 'procurement:create' %}" class="btn btn-primary btn-sm">+ Создать запрос RFQ / 新建询价</a>
     {% endif %}
     {% if user_role in "supplier logistics admin" %}

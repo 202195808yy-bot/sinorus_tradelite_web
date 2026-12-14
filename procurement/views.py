@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 
+from accounts.models import User
 from catalog.models import Product
 from comms.models import Notification
 from core.permissions import RoleRequiredMixin, check_consent_blocked
@@ -95,8 +96,8 @@ class RFQListView(RoleRequiredMixin, View):
 
 
 class RFQCreateView(RoleRequiredMixin, View):
-    """P-09: Create new RFQ (Buyer / Admin), optionally pre-filled from a catalog product."""
-    allowed_roles = ("buyer", "admin")
+    """P-09: Create new RFQ (Buyer only), optionally pre-filled from a catalog product."""
+    allowed_roles = ("buyer",)
     template_name = "procurement/rfq_form.html"
 
     def _initial_from_product(self, request):
@@ -116,22 +117,45 @@ class RFQCreateView(RoleRequiredMixin, View):
 
     def get(self, request):
         form = RFQCreateForm(initial=self._initial_from_product(request))
-        return render(request, self.template_name, {"form": form})
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "source_product_id": request.GET.get("product", "")},
+        )
 
     def post(self, request):
         blocked = check_consent_blocked(request)
         if blocked:
             return blocked
         form = RFQCreateForm(request.POST)
+        source_product_id = (request.POST.get("source_product_id") or request.GET.get("product") or "").strip()
         if form.is_valid():
             obj = form.save(commit=False)
             obj.buyer = request.user
             obj.company = request.user.company
             obj.number = _next_unique_number(Request, "TR")
             obj.save()
+
+            # Notify target supplier company when initiated from M2 catalog product
+            if source_product_id.isdigit():
+                src_prod = Product.objects.filter(pk=int(source_product_id)).first()
+                if src_prod and src_prod.supplier_company_id != request.user.company_id:
+                    sup_users = User.objects.filter(
+                        company_id=src_prod.supplier_company_id,
+                        role__code="supplier",
+                        is_active=True,
+                    )
+                    for su in sup_users:
+                        Notification.objects.create(
+                            user=su,
+                            ntype="new_rfq",
+                            title=f"Новый запрос RFQ {obj.number} / 收到新询价单：{obj.number}",
+                            body=f"{obj.title} ({obj.qty} {obj.unit}) — {obj.company.name_ru} / {obj.company.name_cn or obj.company.name_ru}",
+                        )
+
             messages.success(request, f"Запрос цены {obj.number} создан. / 询价单 {obj.number} 已发布。")
             return redirect("procurement:offers", pk=obj.pk)
-        return render(request, self.template_name, {"form": form})
+        return render(request, self.template_name, {"form": form, "source_product_id": source_product_id})
 
 
 class RFQCancelView(RoleRequiredMixin, View):
@@ -166,11 +190,13 @@ class OfferCompareView(RoleRequiredMixin, View):
         role = request.user.role_code
         offers_qs = rfq.offers.select_related("supplier", "supplier_company").order_by("price", "lead_days")
         sealed_bid_mode = False
+        other_buyer_mode = False
         if role == "supplier":
             offers_qs = offers_qs.filter(supplier_company_id=request.user.company_id)
             sealed_bid_mode = True
         elif role == "buyer" and rfq.company_id != request.user.company_id:
             offers_qs = offers_qs.none()
+            other_buyer_mode = True
         offers = list(offers_qs)
         best_price, best_lead_days, best_score = _annotate_offers(offers, rfq, today)
 
@@ -210,6 +236,7 @@ class OfferCompareView(RoleRequiredMixin, View):
             "linked_order": linked_order,
             "rfq_expired": rfq_expired,
             "sealed_bid_mode": sealed_bid_mode,
+            "other_buyer_mode": other_buyer_mode,
             "can_submit_offer": can_submit_offer,
             "can_accept_offer": can_accept_offer,
             "can_cancel_rfq": can_cancel_rfq,

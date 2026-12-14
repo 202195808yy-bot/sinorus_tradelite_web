@@ -5,6 +5,7 @@
   <h4 class="fw-bold mb-3">Создание запроса цены (RFQ) / 创建询价单</h4>
   <form method="post">
     {% csrf_token %}
+    {% if source_product_id %}<input type="hidden" name="source_product_id" value="{{ source_product_id }}">{% endif %}
     {{ form.as_p }}
     <div class="d-flex gap-2">
       <button type="submit" class="btn btn-primary">Опубликовать запрос / 发布询价</button>

@@ -78,6 +78,14 @@
       <strong>Режим закрытых торгов:</strong> отображаются только предложения вашей компании; оферты других поставщиков скрыты.
     {% endif %}
   </div>
+  {% elif other_buyer_mode %}
+  <div class="alert alert-warning py-2 px-3 small mb-3">
+    {% if current_lang == 'zh-hans' %}
+      <strong>商业保密隔离：</strong>该询价单由其他企业发起，您仅可查看本公司发起的询价单报价明细。
+    {% else %}
+      <strong>Ограничение доступа:</strong> этот запрос создан другой компанией; предложения поставщиков скрыты.
+    {% endif %}
+  </div>
   {% endif %}
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h6 class="fw-bold mb-0">Коммерческие предложения поставщиков / 供应商报价表 ({{ offers|length }})</h6>

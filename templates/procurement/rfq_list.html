@@ -6,7 +6,7 @@
     <h4 class="fw-bold mb-0">Реестр запросов цены (RFQ) / 询价单列表</h4>
     <div class="small text-muted">Всего запросов / 共计询价单: {{ total_rfqs }}</div>
   </div>
-  {% if user_role in "buyer admin" %}
+  {% if user_role == "buyer" %}
   <a href="{% url 'procurement:create' %}" class="btn btn-primary">+ Новый RFQ / 新建询价</a>
   {% endif %}
 </div>

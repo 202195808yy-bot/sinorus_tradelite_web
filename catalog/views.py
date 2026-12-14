@@ -69,6 +69,8 @@ class ProductEditView(RoleRequiredMixin, View):
 
     def _get_product_or_403(self, request, pk):
         if not pk:
+            if request.user.role_code != "supplier":
+                raise PermissionDenied("Добавлять новые товары в каталог может только поставщик.")
             return None
         instance = get_object_or_404(Product, pk=pk)
         if request.user.role_code == "supplier" and instance.supplier_company_id != request.user.company_id:

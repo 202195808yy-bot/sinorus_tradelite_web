@@ -6,7 +6,7 @@
     <h4 class="fw-bold mb-0">Каталог номенклатуры / 双语商品目录</h4>
     <div class="small text-muted">Найдено позиций / 共计商品: {{ total_products }}</div>
   </div>
-  {% if user_role in "supplier admin" %}
+  {% if user_role == "supplier" %}
   <a href="{% url 'catalog:create' %}" class="btn btn-primary">+ Добавить товар / 新增商品</a>
   {% endif %}
 </div>
@@ -20,7 +20,7 @@
       <select name="category" class="form-select form-select-sm">
         <option value="">Все категории / 全部分类</option>
         {% for c in categories %}
-        <option value="{{ c.code }}" {% if active_cat == c.code %}selected{% endif %}>{{ c.code }} — {{ c.name_ru }} ({{ c.product_count }})</option>
+        <option value="{{ c.code }}" {% if active_cat == c.code %}selected{% endif %}>{{ c.code }} — {% if current_lang == 'zh-hans' %}{{ c.name_cn|default:c.name_ru }}{% else %}{{ c.name_ru }}{% endif %} ({{ c.product_count }})</option>
         {% endfor %}
       </select>
     </div>
@@ -68,24 +68,26 @@
               <img src="{{ p.photo_url }}" alt="{{ p.title_ru }}" class="rounded border" style="width:40px;height:40px;object-fit:cover;">
               {% endif %}
               <div>
-                <strong>{{ p.title_ru }}</strong>
-                <div class="small text-muted">{{ p.title_cn }}</div>
+                <strong>{% if current_lang == 'zh-hans' %}{{ p.title_cn|default:p.title_ru }}{% else %}{{ p.title_ru }}{% endif %}</strong>
+                <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ p.title_ru }}{% else %}{{ p.title_cn }}{% endif %}</div>
               </div>
             </div>
           </td>
           <td><code>{{ p.hs_code|default:"—" }}</code></td>
-          <td>{{ p.category.name_ru }}<div class="small text-muted">{{ p.category.name_cn }}</div></td>
-          <td>{{ p.moq }} {{ p.unit }}</td>
-          <td>{{ p.supplier_company.name_ru }}<div class="small text-muted">{{ p.supplier_company.name_cn }}</div></td>
+          <td>{% if current_lang == 'zh-hans' %}{{ p.category.name_cn|default:p.category.name_ru }}{% else %}{{ p.category.name_ru }}{% endif %}</td>
+          <td class="text-nowrap">{{ p.moq|floatformat:"-3" }} {% if current_lang == 'zh-hans' and p.unit == 'шт.' %}件{% else %}{{ p.unit }}{% endif %}</td>
+          <td>{% if current_lang == 'zh-hans' %}{{ p.supplier_company.name_cn|default:p.supplier_company.name_ru }}{% else %}{{ p.supplier_company.name_ru }}{% endif %}</td>
           <td class="text-end text-nowrap">
-            {% if user_role in "buyer admin" %}
+            {% if user_role == "buyer" and p.supplier_company_id != user.company_id %}
             <a href="{% url 'procurement:create' %}?product={{ p.pk }}" class="btn btn-sm btn-outline-success">Запрос RFQ / 询价</a>
             {% endif %}
             {% if user_role == "admin" or user_role == "supplier" and p.supplier_company_id == user.company_id %}
             <a href="{% url 'catalog:edit' p.pk %}" class="btn btn-sm btn-outline-primary">Правка / 编辑</a>
-            <form method="post" action="{% url 'catalog:delete' p.pk %}" class="d-inline" onsubmit="return confirm('Удалить товар «{{ p.title_ru|escapejs }}»? / 确认删除该商品？');">
+            <form method="post" action="{% url 'catalog:delete' p.pk %}" class="d-inline">
               {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-danger">Удалить / 删除</button>
+              <button type="submit" class="btn btn-sm btn-outline-danger"
+                      data-confirm-zh="确认从商品目录删除「{{ p.title_cn|default:p.title_ru }}」吗？"
+                      data-confirm-ru="Удалить товар «{{ p.title_ru }}» из каталога?">Удалить / 删除</button>
             </form>
             {% endif %}
           </td>

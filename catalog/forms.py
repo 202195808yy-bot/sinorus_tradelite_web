@@ -36,6 +36,12 @@ class ProductForm(forms.ModelForm):
         if not self.instance.pk and not self.initial.get("unit"):
             self.initial["unit"] = ""
 
+    def clean_hs_code(self):
+        hs = (self.cleaned_data.get("hs_code") or "").strip()
+        if hs and (not hs.isdigit() or not (6 <= len(hs) <= 10)):
+            raise forms.ValidationError("Код ТН ВЭД должен содержать 6–10 цифр (например, 5201009000). / 海关 HS 编码应为 6–10 位纯数字（如 5201009000）。")
+        return hs
+
     def clean_moq(self):
         moq = self.cleaned_data.get("moq")
         if moq is not None and moq <= 0:
