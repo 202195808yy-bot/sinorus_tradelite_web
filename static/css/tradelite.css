@@ -229,3 +229,17 @@ body.tl-body {
 .tl-date-display.is-empty {
   color: var(--tl-muted);
 }
+
+/* Long name overflow protection for tables and navbar */
+.tl-ellipsis {
+  display: inline-block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.table td {
+  max-width: 340px;
+  overflow-wrap: anywhere;
+}
