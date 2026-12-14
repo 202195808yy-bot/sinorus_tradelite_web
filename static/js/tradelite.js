@@ -529,7 +529,71 @@ document.addEventListener("DOMContentLoaded", () => {
     "Текущий пароль": "Current Password",
     "Новый пароль": "New Password",
     "Подтверждение нового пароля": "Confirm New Password",
+
+    // Demo Companies, Users, Categories, Document Types & Stages
+    "ООО «ВладимирТекстильИмпорт»": "Vladimir Textile Import LLC",
+    "Хэйлунцзян Текстиль": "Heilongjiang Textile Co., Ltd.",
+    "ООО «ЕвразияТрансЛогистик»": "Eurasia Trans Logistics LLC",
+    "Оператор платформы SinoRus TradeLite": "SinoRus TradeLite Platform Operations",
+    "Иван Иванов": "Ivan Ivanov",
+    "Ли Вэй (Li Wei)": "Li Wei",
+    "Сергей Петров": "Sergey Petrov",
+    "Елена Смирнова": "Elena Smirnova",
+    "Ольга Соколова": "Olga Sokolova",
+    "Янь Яо": "Yan Yao",
+    "Дмитрий Морозов": "Dmitry Morozov",
+    "Текстильное сырьё": "Textile Raw Materials",
+    "Электронные компоненты": "Electronic Components",
+    "Промышленное оборудование и подшипники": "Industrial Equipment & Bearings",
+    "Автозапчасти и метизы": "Auto Parts & Hardware",
+    "Товары народного потребления": "Consumer Goods",
+    "Сертификат происхождения": "Certificate of Origin",
+    "Внешнеторговый контракт": "Foreign Trade Contract",
+    "Коммерческий инвойс": "Commercial Invoice",
+    "Упаковочный лист": "Packing List",
+    "Хлопковое волокно, сорт 2": "Cotton Fiber, Grade 2",
+    "Согласование заказа": "Order Confirmation",
+    "Производство": "Production",
+    "Упаковка и маркировка": "Packaging & Labeling",
+    "Отгрузка со склада": "Warehouse Dispatch",
+    "Таможенная очистка": "Customs Clearance",
+    "Доставка получателю": "Final Delivery",
+    "Поиск по номеру, названию, коду категории": "Search by number, product, category...",
+    "Поиск по названию (RU/CN), ТН ВЭД, поставщику": "Search by name, HS code, supplier...",
+    "Поиск по логину, ФИО, компании": "Search by username, name, company...",
+    "Поиск по названию, ИНН, адресу": "Search by company name, tax ID, address...",
+    "Поиск по номеру счёта, заказу, референсу": "Search by invoice #, order #, bank ref...",
+    "Поиск по партии, заказу, трек-номеру, ТС": "Search by batch, order, tracking, vehicle...",
+    "Поиск по коду или названию": "Search by code or name...",
+    "Поиск в переписке": "Search messages...",
+    "Номер заказа, RFQ, трек-номер, код ТН ВЭД, тип документа, компания": "Order #, RFQ, tracking, HS code, document, company...",
+    "Введите ключевое слово для поиска по платформе": "Enter a keyword to search across the platform",
+    "Поддерживается поиск по номерам сделок, трек-номерам, кодам ТН ВЭД, типам документов и названиям компаний (RU/CN).": "Search by deal numbers, tracking IDs, HS codes, document types, and company names.",
   };
+
+  const EN_INLINE_ENTITIES = [
+    ["ООО «ВладимирТекстильИмпорт»", "Vladimir Textile Import LLC"],
+    ["Хэйлунцзян Текстиль", "Heilongjiang Textile Co., Ltd."],
+    ["ООО «ЕвразияТрансЛогистик»", "Eurasia Trans Logistics LLC"],
+    ["Оператор платформы SinoRus TradeLite", "SinoRus TradeLite Platform Operations"],
+    ["Иван Иванов", "Ivan Ivanov"],
+    ["Ли Вэй (Li Wei)", "Li Wei"],
+    ["Сергей Петров", "Sergey Petrov"],
+    ["Елена Смирнова", "Elena Smirnova"],
+    ["Ольга Соколова", "Olga Sokolova"],
+    ["Янь Яо", "Yan Yao"],
+    ["Дмитрий Морозов", "Dmitry Morozov"],
+    ["Сертификат происхождения", "Certificate of Origin"],
+    ["Внешнеторговый контракт", "Foreign Trade Contract"],
+    ["Коммерческий инвойс", "Commercial Invoice"],
+    ["Упаковочный лист", "Packing List"],
+    ["Текстильное сырьё", "Textile Raw Materials"],
+    ["Электронные компоненты", "Electronic Components"],
+    ["Промышленное оборудование и подшипники", "Industrial Equipment & Bearings"],
+    ["Автозапчасти и метизы", "Auto Parts & Hardware"],
+    ["Товары народного потребления", "Consumer Goods"],
+    ["Хлопковое волокно, сорт 2", "Cotton Fiber, Grade 2"],
+  ];
 
   const EN_REGEX_RULES = [
     [/^Всего запросов:\s*(\d+)$/, "Total RFQs: $1"],
@@ -601,9 +665,20 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     for (const [re, rep] of EN_REGEX_RULES) {
-      if (re.test(t)) return t.replace(re, rep);
+      if (re.test(t)) {
+        let out = t.replace(re, rep);
+        for (const [ruEnt, enEnt] of EN_INLINE_ENTITIES) {
+          if (out.includes(ruEnt)) out = out.split(ruEnt).join(enEnt);
+        }
+        return out;
+      }
     }
-    return t;
+
+    let replaced = t;
+    for (const [ruEnt, enEnt] of EN_INLINE_ENTITIES) {
+      if (replaced.includes(ruEnt)) replaced = replaced.split(ruEnt).join(enEnt);
+    }
+    return replaced;
   }
 
   function localizeText(raw) {
