@@ -37,12 +37,12 @@
 ### Operations Dashboard (`P-03`) & RFQ Offer Comparison (`P-09`)
 | Buyer Operations Dashboard | Multi-Supplier RFQ Offer Comparison |
 | :---: | :---: |
-| ![Dashboard](docs/images/screen_dashboard_ru.png) | ![RFQ Comparison](docs/images/screen_rfq_ru.png) |
+| ![Dashboard](docs/images/screen_dashboard_en.png) | ![RFQ Comparison](docs/images/screen_rfq_en.png) |
 
 ### Order Execution (`P-11`) & RBAC Admin Console (`P-23`)
 | Order Detail & 6-Stage Fulfillment | Users & Roles Admin Console (CN / RU) |
 | :---: | :---: |
-| ![Order Detail](docs/images/screen_order_ru.png) | ![RBAC Admin Console](docs/images/screen_admin_ru.png) |
+| ![Order Detail](docs/images/screen_order_en.png) | ![RBAC Admin Console](docs/images/screen_admin_en.png) |
 
 ---
 
@@ -68,19 +68,19 @@ The codebase comprises **10 Django apps**, **23 ORM models**, **11 database inte
 <details>
 <summary><b>📐 Database ER Diagram (23 Tables across 9 Apps)</b></summary>
 <br>
-<img src="docs/images/fig6_er_ru.png" alt="SinoRus TradeLite ER Diagram" width="100%">
+<img src="docs/images/fig6_er_en.png" alt="SinoRus TradeLite ER Diagram" width="100%">
 </details>
 
 <details>
 <summary><b>👤 UML Use Case Diagram (6 Roles & System Boundary)</b></summary>
 <br>
-<img src="docs/images/usecase_ru.png" alt="SinoRus TradeLite UML Use Case Diagram" width="100%">
+<img src="docs/images/usecase_en.png" alt="SinoRus TradeLite UML Use Case Diagram" width="100%">
 </details>
 
 <details>
 <summary><b>🔄 End-to-End Trade Sequence & State Diagram</b></summary>
 <br>
-<img src="docs/images/sequence_ru.png" alt="End-to-End Trade Sequence Diagram" width="100%">
+<img src="docs/images/sequence_en.png" alt="End-to-End Trade Sequence Diagram" width="100%">
 </details>
 
 ---
