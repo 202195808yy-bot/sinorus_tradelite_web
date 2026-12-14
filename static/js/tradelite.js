@@ -459,6 +459,9 @@ document.addEventListener("DOMContentLoaded", () => {
     "Подтверждённые оплаты": "Confirmed Payments",
     "Всего заказов": "Total Orders",
     "Инциденты": "Incidents",
+    "Инцидентов": "Incidents",
+    "Отгрузок в пути": "Active shipments",
+    "Оперативный контроль": "Live tracking",
     "Объём заказов по статусам": "Order Volume by Status",
     "Структура платежей": "Payment Status Breakdown",
     "Сводная таблица по статусам заказов": "Orders Summary by Status",
@@ -575,7 +578,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const HAS_CYR = /[А-Яа-яЁё]/;
   const HAS_CJK = /[\u4e00-\u9fff]/;
-  const PREFIX_RE = /^((?:M\d+|R\d+|P-\d+|\d+\.|[A-Z0-9_-]{2,16}\s+—|[+←⬇🔍🖨⚡🔒📷])\s+)/;
+  const PREFIX_RE = /^((?:M\d+|R\d+|P-\d+|\d+\.|[A-Z0-9_-]{2,16}\s+—|[+←⬇🔍🖨⚡🔒📷])\s+)/u;
 
   function translateRuToEn(ruText) {
     if (!ruText) return ruText;
