@@ -86,40 +86,40 @@
         <div class="tl-sidebar-section">Основное / 核心业务</div>
         <ul class="nav flex-column gap-1 mb-3">
           <li class="nav-item">
-            <a class="nav-link {% if app == 'core' and url_name == 'dashboard' %}active{% endif %}" href="{% url 'core:dashboard' %}">M0 Дашборд / 工作台</a>
+            <a class="nav-link {% if app == 'core' and url_name == 'dashboard' %}active{% endif %}" href="{% url 'core:dashboard' %}">Дашборд / 工作台</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'core' and url_name == 'search' %}active{% endif %}" href="{% url 'core:search' %}">M0 Поиск / 全局检索</a>
+            <a class="nav-link {% if app == 'core' and url_name == 'search' %}active{% endif %}" href="{% url 'core:search' %}">Поиск / 全局检索</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'accounts' and url_name == 'profile' %}active{% endif %}" href="{% url 'accounts:profile' %}">M1 Профиль / 企业与账号</a>
+            <a class="nav-link {% if app == 'accounts' and url_name == 'profile' %}active{% endif %}" href="{% url 'accounts:profile' %}">Профиль / 企业与账号</a>
           </li>
           {% if user_role in "buyer supplier finance admin" %}
           <li class="nav-item">
-            <a class="nav-link {% if app == 'catalog' %}active{% endif %}" href="{% url 'catalog:list' %}">M2 Каталог / 商品目录</a>
+            <a class="nav-link {% if app == 'catalog' %}active{% endif %}" href="{% url 'catalog:list' %}">Каталог / 商品目录</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'procurement' %}active{% endif %}" href="{% url 'procurement:list' %}">M3 Запросы RFQ / 询报价</a>
+            <a class="nav-link {% if app == 'procurement' %}active{% endif %}" href="{% url 'procurement:list' %}">Запросы RFQ / 询报价</a>
           </li>
           {% endif %}
           <li class="nav-item">
             <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'orders' and url_name != 'chat' and url_name != 'documents' and url_name != 'documents_upload' %}active{% endif %}" href="{% url 'orders:list' %}">
-              <span>M4 Заказы / 订单管理</span>
+              <span>Заказы / 订单管理</span>
               {% if active_orders_nav_count %}<span class="badge bg-primary-subtle text-primary rounded-pill">{{ active_orders_nav_count }}</span>{% endif %}
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'logistics' %}active{% endif %}" href="{% url 'logistics:list' %}">M5 Логистика / 物流口岸</a>
+            <a class="nav-link {% if app == 'logistics' %}active{% endif %}" href="{% url 'logistics:list' %}">Логистика / 物流口岸</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'documents' or app == 'orders' and url_name == 'documents' or app == 'orders' and url_name == 'documents_upload' %}active{% endif %}" href="{% url 'documents:list' %}">M6 Документы / 报关单证</a>
+            <a class="nav-link {% if app == 'documents' or app == 'orders' and url_name == 'documents' or app == 'orders' and url_name == 'documents_upload' %}active{% endif %}" href="{% url 'documents:list' %}">Документы / 报关单证</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'comms' and url_name == 'chats' or app == 'orders' and url_name == 'chat' %}active{% endif %}" href="{% url 'comms:chats' %}">M7 Сообщения / 双语沟通</a>
+            <a class="nav-link {% if app == 'comms' and url_name == 'chats' or app == 'orders' and url_name == 'chat' %}active{% endif %}" href="{% url 'comms:chats' %}">Сообщения / 双语沟通</a>
           </li>
           <li class="nav-item">
             <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'comms' and url_name == 'tasks' %}active{% endif %}" href="{% url 'comms:tasks' %}">
-              <span>M8 Задачи / 待办通知</span>
+              <span>Задачи / 待办通知</span>
               {% if unread_notifications %}<span class="badge bg-danger rounded-pill">{{ unread_notifications }}</span>{% endif %}
             </a>
           </li>
@@ -129,10 +129,10 @@
         <div class="tl-sidebar-section">Финансы / 财务分析</div>
         <ul class="nav flex-column gap-1 mb-3">
           <li class="nav-item">
-            <a class="nav-link {% if app == 'finance' and url_name == 'analytics' %}active{% endif %}" href="{% url 'finance:analytics' %}">M9 Аналитика / 统计报表</a>
+            <a class="nav-link {% if app == 'finance' and url_name == 'analytics' %}active{% endif %}" href="{% url 'finance:analytics' %}">Аналитика / 统计报表</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'finance' and url_name != 'analytics' %}active{% endif %}" href="{% url 'finance:payments' %}">M10 Расчёты / 结算对账</a>
+            <a class="nav-link {% if app == 'finance' and url_name != 'analytics' %}active{% endif %}" href="{% url 'finance:payments' %}">Расчёты / 结算对账</a>
           </li>
         </ul>
         {% endif %}
@@ -142,12 +142,12 @@
         <ul class="nav flex-column gap-1">
           <li class="nav-item">
             <a class="nav-link d-flex justify-content-between align-items-center {% if app == 'admin_panel' and url_name == 'users' %}active{% endif %}" href="{% url 'admin_panel:users' %}">
-              <span>M11 Пользователи и права / 用户权限</span>
+              <span>Пользователи и права / 用户权限</span>
               {% if pending_companies_count %}<span class="badge bg-warning text-dark rounded-pill" title="Ожидают верификации / 待审核企业">{{ pending_companies_count }}</span>{% endif %}
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if app == 'admin_panel' and url_name == 'dictionaries' %}active{% endif %}" href="{% url 'admin_panel:dictionaries' %}">M11 Справочники и журнал / 字典日志</a>
+            <a class="nav-link {% if app == 'admin_panel' and url_name == 'dictionaries' %}active{% endif %}" href="{% url 'admin_panel:dictionaries' %}">Справочники и журнал / 字典日志</a>
           </li>
         </ul>
         {% endif %}
@@ -254,7 +254,7 @@
     SinoRus TradeLite v1.0 · ВлГУ ПРИк-223 · Соответствие 152-ФЗ / 149-ФЗ / PIPL
   </footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{% static 'js/tradelite.js' %}?v=20261214m"></script>
+  <script src="{% static 'js/tradelite.js' %}?v=20261214n"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

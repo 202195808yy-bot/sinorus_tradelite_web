@@ -166,7 +166,7 @@
           {% if n.order %}
           <div class="small mt-1"><a href="{% url 'orders:detail' n.order.pk %}">Заказ {{ n.order.number }} →</a></div>
           {% elif n.ntype == 'company_review' %}
-          <div class="small mt-1"><a href="{% url 'admin_panel:users' %}?tab=companies">{% if current_lang == 'zh-hans' %}前往 M11 审核企业 →{% else %}К верификации (M11) →{% endif %}</a></div>
+          <div class="small mt-1"><a href="{% url 'admin_panel:users' %}?tab=companies">{% if current_lang == 'zh-hans' %}前往审核企业 →{% else %}К верификации →{% endif %}</a></div>
           {% endif %}
         </li>
         {% empty %}
