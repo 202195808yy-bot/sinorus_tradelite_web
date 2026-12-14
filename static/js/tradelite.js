@@ -565,6 +565,7 @@ document.addEventListener("DOMContentLoaded", () => {
     "Поиск по номеру счёта, заказу, референсу": "Search by invoice #, order #, bank ref...",
     "Поиск по партии, заказу, трек-номеру, ТС": "Search by batch, order, tracking, vehicle...",
     "Поиск по коду или названию": "Search by code or name...",
+    "Поиск по номеру заказа, типу документа, SHA-256": "Search by order #, doc type, SHA-256...",
     "Поиск в переписке": "Search messages...",
     "Номер заказа, RFQ, трек-номер, код ТН ВЭД, тип документа, компания": "Order #, RFQ, tracking, HS code, document, company...",
     "Введите ключевое слово для поиска по платформе": "Enter a keyword to search across the platform",

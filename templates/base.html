@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}SinoRus TradeLite{% endblock %}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="{% static 'css/tradelite.css' %}?v=20261214f" rel="stylesheet">
+  <link href="{% static 'css/tradelite.css' %}?v=20261214g" rel="stylesheet">
   {% block extra_css %}{% endblock %}
 </head>
 <body class="tl-body" data-lang="{{ current_lang|default:'ru' }}">
@@ -37,9 +37,9 @@
       <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-light d-none d-sm-inline-flex align-items-center">
         Задачи {% if unread_notifications %}<span class="badge bg-danger ms-1">{{ unread_notifications }}</span>{% endif %}
       </a>
-      <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center gap-1 fw-semibold" title="Текущий аккаунт / 当前登录账号">
-        <span class="rounded-circle bg-success d-inline-block" style="width: 8px; height: 8px;"></span>
-        <span>{{ user.full_name|default:user.username }}</span>
+      <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center gap-1 fw-semibold" title="{{ user.full_name|default:user.username }}">
+        <span class="rounded-circle bg-success d-inline-block flex-shrink-0" style="width: 8px; height: 8px;"></span>
+        <span class="text-truncate" style="max-width: 130px;">{{ user.full_name|default:user.username }}</span>
         {% if user.is_superuser %}
           <span class="badge bg-primary">{% if current_lang == 'zh-hans' %}超管 · {% if user.locale == 'zh-CN' %}CN{% else %}RU{% endif %}{% else %}Суперадмин · {% if user.locale == 'zh-CN' %}CN{% else %}RU{% endif %}{% endif %}</span>
         {% elif user.role and user.role.code == 'admin' %}
@@ -254,7 +254,7 @@
     SinoRus TradeLite v1.0 · ВлГУ ПРИк-223 · Соответствие 152-ФЗ / 149-ФЗ / PIPL
   </footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{% static 'js/tradelite.js' %}?v=20261214k"></script>
+  <script src="{% static 'js/tradelite.js' %}?v=20261214l"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>
