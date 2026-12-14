@@ -25,9 +25,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 3. M0 Strict Single-Language Renderer (either 100% RU or 100% ZH)
+  // 3. M0 Strict Single-Language Renderer (100% RU, 100% ZH, or 100% EN)
   const lang = (document.body && document.body.dataset.lang) || "ru";
   const isZh = lang.toLowerCase().startsWith("zh");
+  const isEn = lang.toLowerCase().startsWith("en");
 
   const RU_TO_ZH = {
     "Найти": "搜索",
@@ -186,33 +187,405 @@ document.addEventListener("DOMContentLoaded", () => {
   ];
 
   const STATUS_CODE_MAP = {
-    prepared: ["Подготовлено", "待发运"],
-    dispatched: ["Отгружено", "已出库"],
-    in_transit: ["В пути", "在途中"],
-    at_border: ["На границе", "到达口岸"],
-    border_cleared: ["Выпущено", "已放行"],
-    customs: ["Таможня", "清关中"],
-    customs_cleared: ["Выпущено", "已放行"],
-    delivered: ["Доставлено", "已签收"],
-    uploaded: ["Загружен", "待审核"],
-    verified: ["Проверен", "已核验"],
-    rejected: ["Отклонён", "已驳回"],
-    open: ["Открыт", "处理中"],
-    resolved: ["Закрыт", "已关闭"],
-    company_review: ["Верификация", "资质审核"],
-    company_verified: ["Подтверждено", "认证通过"],
-    new_message: ["Сообщение", "新消息"],
-    incident: ["Инцидент", "异常告警"],
-    shipment: ["Логистика", "物流动态"],
-    payment_confirmed: ["Оплата", "付款确认"],
-    offer_accepted: ["Оферта", "中标通知"],
-    new_offer: ["Новая оферта", "新报价"],
-    new_rfq: ["Новый RFQ", "新询价"],
+    prepared: ["Подготовлено", "待发运", "Prepared"],
+    dispatched: ["Отгружено", "已出库", "Dispatched"],
+    in_transit: ["В пути", "在途中", "In Transit"],
+    at_border: ["На границе", "到达口岸", "At Border"],
+    border_cleared: ["Выпущено", "已放行", "Cleared"],
+    customs: ["Таможня", "清关中", "Customs"],
+    customs_cleared: ["Выпущено", "已放行", "Customs Cleared"],
+    delivered: ["Доставлено", "已签收", "Delivered"],
+    uploaded: ["Загружен", "待审核", "Pending Review"],
+    verified: ["Проверен", "已核验", "Verified"],
+    rejected: ["Отклонён", "已驳回", "Rejected"],
+    open: ["Открыт", "处理中", "Open"],
+    resolved: ["Закрыт", "已关闭", "Resolved"],
+    company_review: ["Верификация", "资质审核", "Verification"],
+    company_verified: ["Подтверждено", "认证通过", "Verified"],
+    new_message: ["Сообщение", "新消息", "Message"],
+    incident: ["Инцидент", "异常告警", "Incident"],
+    shipment: ["Логистика", "物流动态", "Logistics"],
+    payment_confirmed: ["Оплата", "付款确认", "Payment"],
+    offer_accepted: ["Оферта", "中标通知", "Offer Won"],
+    new_offer: ["Новая оферта", "新报价", "New Offer"],
+    new_rfq: ["Новый RFQ", "新询价", "New RFQ"],
   };
+
+  const RU_TO_EN = {
+    // Top bar & Sidebar
+    "Найти": "Search",
+    "Задачи": "Tasks",
+    "Выйти": "Logout",
+    "Вход": "Login",
+    "Регистрация": "Register",
+    "Поиск по заказам, RFQ, документам (клавиша /)": "Search orders, RFQs, docs (press /)...",
+    "Поиск": "Search",
+    "Основное": "Core Trade",
+    "Финансы": "Finance",
+    "Система": "Administration",
+    "Дашборд": "Dashboard",
+    "Профиль": "Profile",
+    "Каталог": "Catalog",
+    "Запросы RFQ": "RFQs & Quotes",
+    "Заказы": "Orders",
+    "Логистика": "Logistics",
+    "Документы": "Documents",
+    "Сообщения": "Messages",
+    "Аналитика": "Analytics",
+    "Расчёты": "Payments",
+    "Пользователи и права": "Users & RBAC",
+    "Справочники и журнал": "Dictionaries & Logs",
+    "SinoRus TradeLite v1.0 · ВлГУ ПРИк-223 · Соответствие 152-ФЗ / 149-ФЗ / PIPL": "SinoRus TradeLite v1.0 · VlSU PRIk-223 · 152-FZ / 149-FZ / PIPL Compliant",
+
+    // Roles & Badges
+    "Покупатель": "Buyer",
+    "Поставщик": "Supplier",
+    "Логистический оператор": "Logistics",
+    "Таможенный представитель": "Customs Broker",
+    "Финансовый специалист": "Finance",
+    "Администратор платформы": "Platform Admin",
+    "Суперадмин": "Superadmin",
+    "Оператор": "Ops Admin",
+    "Вы": "You",
+    "Текущий": "Current",
+
+    // Common buttons & table headers
+    "Сброс": "Reset",
+    "Фильтр": "Filter",
+    "Сохранить": "Save",
+    "Отмена": "Cancel",
+    "Удалить": "Delete",
+    "Правка": "Edit",
+    "Изменить": "Edit",
+    "Активировать": "Activate",
+    "Заблокировать": "Suspend",
+    "Сменить роль": "Change Role",
+    "Сброс пароля": "Reset Password",
+    "Создать": "Create",
+    "Подтвердить": "Approve",
+    "Отклонить": "Reject",
+    "Проверено": "Approve",
+    "Снять": "Revoke",
+    "Отвязать": "Unbind",
+    "Отозвать согласие": "Revoke Consent",
+    "Восстановить": "Restore",
+    "Сравнение": "Compare",
+    "Сверка": "Reconcile",
+    "Чек-лист": "Checklist",
+    "Файл": "Download",
+    "Экспорт CSV": "Export CSV",
+    "Экспорт аудита CSV": "Export Audit CSV",
+    "К списку": "Back to List",
+    "К заказу": "Back to Order",
+    "К аналитике": "Analytics",
+    "К реестру RFQ": "Back to RFQs",
+    "Все диалоги": "All Chats",
+    "Все заказы →": "All Orders →",
+    "Все задачи →": "All Tasks →",
+    "Все отгрузки →": "All Shipments →",
+    "Все документы →": "All Documents →",
+    "Назад": "Prev",
+    "Вперёд": "Next",
+    "Номер": "Number",
+    "Номер счёта": "Invoice #",
+    "Товар": "Product",
+    "Объём": "Quantity",
+    "Объём и цена": "Qty & Target",
+    "Целевая цена": "Target Price",
+    "Цена": "Price",
+    "Сумма": "Amount",
+    "Валюта": "Currency",
+    "Способ": "Method",
+    "Статус": "Status",
+    "Действия": "Actions",
+    "Действие": "Action",
+    "Заказ": "Order",
+    "Покупатель": "Buyer",
+    "Поставщик": "Supplier",
+    "Перевозчик": "Carrier",
+    "Партия": "Batch",
+    "Трек / ТС": "Tracking / Vehicle",
+    "Тип документа": "Document Type",
+    "Срок": "Expiry",
+    "Срок (дн.)": "Lead Days",
+    "Рейтинг": "Score",
+    "Дедлайн": "Deadline",
+    "Действительно до": "Valid Until",
+    "Предложения": "Offers",
+    "Логин": "Username",
+    "ФИО": "Full Name",
+    "Эл. почта": "Email",
+    "Телефон": "Phone",
+    "Язык интерфейса": "Interface Language",
+    "Компания": "Company",
+    "Компания (RU)": "Company (RU)",
+    "Компания (CN)": "Company (CN)",
+    "Страна": "Country",
+    "ИНН": "Tax ID (INN)",
+    "Юр. адрес": "Legal Address",
+    "Роль": "Role",
+    "Доступ": "Access",
+    "Сотр.": "Staff",
+    "Регистрация": "Registered",
+    "Время": "Time",
+    "Инициатор": "Actor",
+    "Объект": "Target",
+    "Детали": "Details",
+    "Пользователь": "User",
+    "Сущность": "Entity",
+    "Этап": "Stage",
+    "План": "Planned",
+    "Факт": "Actual",
+    "Исполнитель": "Assignee",
+    "Кол-во заказов": "Orders",
+    "Наименование (RU / CN)": "Product Name",
+    "Код ТН ВЭД": "HS Code",
+    "Категория": "Category",
+    "Код": "Code",
+    "Название RU": "Russian Name",
+    "Название CN": "Chinese Name",
+    "Обяз.": "Req.",
+
+    // Statuses & States
+    "Все": "All",
+    "Все статусы": "All Statuses",
+    "Все роли": "All Roles",
+    "Все категории": "All Categories",
+    "Все статусы верификации": "All Verification Statuses",
+    "Активен": "Active",
+    "Заблокирован": "Suspended",
+    "Подтверждена": "Verified",
+    "На проверке": "Pending Review",
+    "Открыт": "Open",
+    "Закрыт": "Closed",
+    "Черновик": "Draft",
+    "Есть предложения": "Quoted",
+    "Подтверждён": "Confirmed",
+    "Отменён": "Cancelled",
+    "В работе": "In Progress",
+    "Отгружен": "Dispatched",
+    "Таможня": "Customs",
+    "Доставлен": "Delivered",
+    "Завершён": "Completed",
+    "Ожидает оплаты": "Pending",
+    "Частично оплачен": "Partial",
+    "Оплачен": "Paid",
+    "Новое": "Unread",
+    "Прочитано": "Read",
+    "Просрочен": "Expired",
+    "Истекло": "Expired",
+    "Истёк": "Expired",
+    "Рекомендуем": "Recommended",
+    "Быстрый срок": "Fastest",
+    "Выполнено": "Complete",
+    "Задержка": "Delay",
+    "Россия": "Russia",
+    "Китай": "China",
+
+    // Page headings & tabs
+    "Рабочий дашборд": "Operations Dashboard",
+    "Глобальный поиск": "Global Search",
+    "Профиль и организация": "Profile & Organization",
+    "Профиль и компания": "Profile & Company",
+    "Безопасность и пароль": "Security & Password",
+    "Согласия и устройства": "Consents & Devices",
+    "Личные данные": "Personal Info",
+    "Организация и роль": "Organization & Role",
+    "Смена пароля": "Change Password",
+    "Обновить пароль": "Update Password",
+    "Согласия 152-ФЗ": "Data Consents (152-FZ / PIPL)",
+    "Мобильные устройства (RN и Android)": "Mobile Devices (RN & Android)",
+    "Согласие на обработку ПДн (152-ФЗ / PIPL)": "Personal Data Processing Consent (152-FZ / PIPL)",
+    "Согласие на трансграничный обмен данными по сделкам": "Cross-Border Trade Data Exchange Consent",
+    "Обработка ФИО, контактов и реквизитов для работы в системе.": "Allows processing your name, contacts, and company credentials.",
+    "Передача данных заказов и документов участникам сделки РФ ↔ КНР.": "Allows sharing order and customs documents across RU ↔ CN trade parties.",
+    "Каталог номенклатуры": "Bilingual Product Catalog",
+    "Добавить товар": "Add Product",
+    "Реестр запросов цены (RFQ)": "RFQ & Procurement Registry",
+    "Новый RFQ": "New RFQ",
+    "Создать запрос RFQ": "New RFQ",
+    "Создание запроса цены (RFQ)": "Create New RFQ",
+    "Опубликовать запрос": "Publish RFQ",
+    "Коммерческие предложения поставщиков": "Supplier Quotations",
+    "По цене": "By Price",
+    "По сроку": "By Lead Time",
+    "Подать предложение": "Submit Offer",
+    "Подать коммерческое предложение": "Submit Supplier Offer",
+    "Отправить предложение": "Submit Offer",
+    "Подтвердить и создать заказ": "Accept & Create Order",
+    "Отменить RFQ": "Cancel RFQ",
+    "Реестр заказов": "Orders Registry",
+    "Шесть этапов исполнения заказа": "6-Stage Order Fulfillment",
+    "Подтвердить завершение": "Confirm Completion",
+    "Регистрация инцидента": "Report Incident",
+    "Зарегистрировать инцидент": "Submit Incident",
+    "Журнал инцидентов": "Incident Log",
+    "Повреждение груза": "Cargo Damage",
+    "Задержка на границе": "Border Delay",
+    "Расхождение в документах": "Document Mismatch",
+    "Проверка упаковки": "Packaging Check",
+    "Прочее": "Other",
+    "Реестр партий отгрузки": "Shipments & Border Registry",
+    "Новая отгрузка": "New Shipment",
+    "История трекинга": "Cross-Border Tracking Timeline",
+    "Добавить событие маршрута": "Add Tracking Milestone",
+    "Обновить трекинг": "Update Tracking",
+    "Документы заказа": "Order Documents",
+    "Центр документов (M6)": "Customs Documents Center",
+    "Загрузить документ": "Upload Document",
+    "Чек-лист обязательных документов": "Mandatory Document Checklist",
+    "Чат RU↔ZH": "Bilingual Chat",
+    "Центр диалогов (M7)": "Bilingual Deal Chats",
+    "Шаблоны:": "Templates:",
+    "Упаковочный лист": "Packing List",
+    "Отгрузка": "Dispatched",
+    "Выпуск таможни": "Customs Cleared",
+    "Платёжка": "Payment Slip",
+    "Приёмка груза": "Delivered OK",
+    "Перевести": "Translate",
+    "Отправить": "Send",
+    "Центр задач и уведомлений": "Tasks & Notifications",
+    "Прочитать все": "Mark All Read",
+    "Очистить прочитанные": "Clear Read",
+    "Аналитика и отчётность (M9)": "Analytics & Reports",
+    "Объём заказов": "Total Order Volume",
+    "Подтверждённые оплаты": "Confirmed Payments",
+    "Всего заказов": "Total Orders",
+    "Инциденты": "Incidents",
+    "Объём заказов по статусам": "Order Volume by Status",
+    "Структура платежей": "Payment Status Breakdown",
+    "Сводная таблица по статусам заказов": "Orders Summary by Status",
+    "Реестр счетов и платежей": "Invoices & Payments",
+    "Выставить счёт": "Create Invoice",
+    "Создать счёт": "Submit Invoice",
+    "Подтвердить оплату": "Confirm Payment",
+    "Счёт PDF": "Invoice PDF",
+    "Банковский перевод": "Bank Transfer",
+    "Аккредитив (L/C)": "Letter of Credit (L/C)",
+    "Эскроу": "Escrow",
+    "Управление пользователями и ролями (RBAC)": "Users & RBAC Management",
+    "Справочники и аудит": "Dictionaries & Audit",
+    "Пользователи и роли": "Users & Roles",
+    "Компании и верификация": "Companies & Verification",
+    "Новый администратор": "Add Ops Admin",
+    "Новый оператор платформы": "New Platform Ops Admin",
+    "Системные справочники и журнал аудита": "Dictionaries & Audit Logs",
+    "Типы документов": "Document Types",
+    "Категории товаров": "Product Categories",
+    "Журнал аудита": "Security Audit Log",
+    "Журнал аудита (AuditLog)": "Security Audit Log",
+    "Офлайн-синхронизация": "Mobile Sync Log",
+    "Офлайн-синхронизация (SyncLog)": "Mobile Sync Log",
+    "Добавить тип документа": "Add Document Type",
+    "Добавить категорию": "Add Category",
+    "Добавить категорию товаров": "Add Product Category",
+
+    // KPI & Dashboard
+    "Активные заказы": "Active Orders",
+    "Непрочитанные задачи": "Unread Tasks",
+    "Центр уведомлений": "Notification Center",
+    "К оплате (CNY)": "Pending Payments (CNY)",
+    "Сертификаты ≤30 дн.": "Expiring Docs (≤30d)",
+    "Контроль сроков": "Expiry Monitor",
+    "Распределение заказов по этапам": "Orders by Stage",
+    "Последние заказы": "Recent Orders",
+    "Уведомления и задачи": "Notifications & Tasks",
+    "Активные отгрузки": "Active Shipments",
+    "Сроки документов (≤30 дн.)": "Expiring Documents (≤30d)",
+
+    // Empty states & misc
+    "Заказов пока нет.": "No orders yet.",
+    "Нет новых уведомлений.": "No notifications.",
+    "Нет активных отгрузок.": "No active shipments.",
+    "Все документы действительны.": "All documents are valid.",
+    "Запросов нет.": "No RFQs found.",
+    "Предложений пока нет.": "No supplier offers yet.",
+    "Платежей нет.": "No invoices or payments yet.",
+    "Документы не найдены.": "No documents found.",
+    "Товары не найдены.": "No products found.",
+    "Пользователи не найдены.": "No users found.",
+    "Компании не найдены.": "No companies found.",
+    "Записей аудита нет.": "No audit log entries.",
+    "Записей синхронизации нет.": "No sync log entries.",
+    "Сообщений пока нет.": "No messages yet.",
+    "Задач и уведомлений нет.": "No tasks or notifications.",
+    "Нет привязанных устройств.": "No bound mobile devices.",
+    "Записей нет.": "No records.",
+    "Нет данных.": "No data.",
+    "Нет совпадений": "No matches",
+    "Профиль обновлён.": "Profile updated.",
+    "Вы вышли из системы.": "You have signed out.",
+    "Смена пароля": "Change Password",
+    "Текущий пароль": "Current Password",
+    "Новый пароль": "New Password",
+    "Подтверждение нового пароля": "Confirm New Password",
+  };
+
+  const EN_REGEX_RULES = [
+    [/^Всего запросов:\s*(\d+)$/, "Total RFQs: $1"],
+    [/^Всего счетов:\s*(\d+)$/, "Total invoices: $1"],
+    [/^Найдено позиций:\s*(\d+)$/, "Total products: $1"],
+    [/^Стр\.\s*(\d+)\s*из\s*(\d+)$/, "Page $1 of $2"],
+    [/^Непрочитанные\s*\((\d+)\)$/, "Unread ($1)"],
+    [/^Документы\s*\((\d+)\)$/, "Documents ($1)"],
+    [/^(\d+)\s*предл\.$/, "$1 offer(s)"],
+    [/^(\d+)\s*дн\.$/, "$1 d"],
+    [/^(\d+)\s*откр\.$/, "$1 open"],
+    [/^(\d+)\s*сообщ\.$/, "$1 msg(s)"],
+    [/^([+-]?[\d.]+)%\s*к цели$/, "$1% vs target"],
+    [/^до\s+(\S+)$/, "until $1"],
+    [/^Инцидентов:\s*(\d+)$/, "Incidents: $1"],
+    [/^Отгрузок в пути:\s*(\d+)$/, "Active shipments: $1"],
+    [/^Оплачено:\s*([\d.]+)%$/, "Collected: $1%"],
+    [/^Заказ\s+(\S+)\s*→$/, "Order $1 →"],
+    [/^Заказ\s+(\S+)$/, "Order $1"],
+    [/^Открыть\s+(\S+)$/, "Open $1"],
+    [/^Категория:\s*(.+)$/, "Category: $1"],
+    [/^Диапазон:\s*(.+)$/, "Range: $1"],
+    [/^Сравнение предложений по\s+(\S+)$/, "Compare Offers — $1"],
+    [/^Двуязычный чат сделки\s+(\S+)\s*\(RU↔ZH\)$/, "Bilingual Deal Chat — $1 (RU↔ZH)"],
+    [/^Инциденты по заказу\s+(\S+)$/, "Order Incidents — $1"],
+    [/^Карточка отгрузки\s+(.+)$/, "Shipment $1"],
+    [/^Комплект документов по\s+(\S+)$/, "Documents — $1"],
+    [/^Обязательные документы:\s*(.+)$/, "Required docs: $1"],
+    [/^Автор:\s*(.+)$/, "By: $1"],
+    [/^Обновил:\s*(.+)$/, "Updated by: $1"],
+    [/^Перевозчик:\s*(.+)$/, "Carrier: $1"],
+    [/^Участники:\s*$/, "Participants: "],
+    [/^(\d+)\s*ждёт$/, "$1 pending"],
+    [/^Компании, ожидающие верификации\s*\((\d+)\)$/, "Pending Companies ($1)"],
+    [/^([А-Яа-яЁё\s]+)\s*\((\d+)\)$/, (_, lbl, n) => `${RU_TO_EN[lbl.trim()] || lbl.trim()} (${n})`],
+  ];
 
   const HAS_CYR = /[А-Яа-яЁё]/;
   const HAS_CJK = /[\u4e00-\u9fff]/;
   const PREFIX_RE = /^((?:M\d+|R\d+|P-\d+|\d+\.|[A-Z0-9_-]{2,16}\s+—|[+←⬇🔍🖨⚡🔒📷])\s+)/;
+
+  function translateRuToEn(ruText) {
+    if (!ruText) return ruText;
+    const t = ruText.trim();
+    if (RU_TO_EN[t]) return RU_TO_EN[t];
+
+    // Preserve prefix like "M0 ", "+ ", "← ", "⬇ ", "🔍 ", "🖨 "
+    const pfx = t.match(PREFIX_RE);
+    if (pfx) {
+      const rest = t.slice(pfx[1].length).trim();
+      if (RU_TO_EN[rest]) return pfx[1] + RU_TO_EN[rest];
+      for (const [re, rep] of EN_REGEX_RULES) {
+        if (re.test(rest)) return pfx[1] + rest.replace(re, rep);
+      }
+    }
+
+    if (t.endsWith(":")) {
+      const base = t.slice(0, -1).trim();
+      if (RU_TO_EN[base]) return RU_TO_EN[base] + ":";
+    }
+
+    for (const [re, rep] of EN_REGEX_RULES) {
+      if (re.test(t)) return t.replace(re, rep);
+    }
+    return t;
+  }
 
   function localizeText(raw) {
     if (!raw || !raw.trim()) return raw;
@@ -220,15 +593,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const trailWs = raw.match(/\s*$/)[0];
     let trimmed = raw.trim();
 
-    // 0. Raw status code mapping (both RU and ZH)
+    // 0. Raw status code mapping (RU / ZH / EN)
     const lower = trimmed.toLowerCase();
     if (STATUS_CODE_MAP[lower]) {
-      return leadWs + STATUS_CODE_MAP[lower][isZh ? 1 : 0] + trailWs;
+      const idx = isZh ? 1 : (isEn ? 2 : 0);
+      return leadWs + STATUS_CODE_MAP[lower][idx] + trailWs;
     }
 
     // 1. Exact dictionary match first
     if (isZh && RU_TO_ZH[trimmed]) {
       return leadWs + RU_TO_ZH[trimmed] + trailWs;
+    }
+    if (isEn) {
+      const enDirect = translateRuToEn(trimmed);
+      if (enDirect !== trimmed) {
+        return leadWs + enDirect + trailWs;
+      }
     }
 
     // 2. Bilingual "Russian / Chinese" (or "RU / EN / ZH") split
@@ -240,9 +620,14 @@ document.addEventListener("DOMContentLoaded", () => {
         if (isZh) {
           const pfx = ruPart.match(PREFIX_RE);
           let out = pfx && !zhPart.startsWith(pfx[1].trim()) ? pfx[1] + zhPart : zhPart;
-          // Preserve trailing colon if present on original string
           if (trimmed.endsWith(":") && !out.endsWith(":") && !out.endsWith("：")) {
             out += "：";
+          }
+          return leadWs + out + trailWs;
+        } else if (isEn) {
+          let out = translateRuToEn(ruPart);
+          if (trimmed.endsWith(":") && !out.endsWith(":")) {
+            out += ":";
           }
           return leadWs + out + trailWs;
         } else {
@@ -272,9 +657,8 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    // 5. In pure RU mode, hide pure-Chinese duplicate lines on error pages (403/404/500)
+    // 5. In pure RU/EN mode, hide pure-Chinese duplicate lines on error pages (403/404/500)
     if (!isZh && HAS_CJK.test(trimmed) && !HAS_CYR.test(trimmed)) {
-      // Only strip known Chinese UI sentences, keep company/product data intact when inside tables
       if (
         trimmed.startsWith("当前账号角色") ||
         trimmed.startsWith("您访问的页面") ||
@@ -354,11 +738,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const renderDate = () => {
       const val = inp.value; // YYYY-MM-DD
       if (!val) {
-        overlay.textContent = isZh ? "年 / 月 / 日" : "ДД.ММ.ГГГГ";
+        overlay.textContent = isZh ? "年 / 月 / 日" : (isEn ? "YYYY-MM-DD" : "ДД.ММ.ГГГГ");
         overlay.classList.add("is-empty");
       } else {
         const [y, m, d] = val.split("-");
-        overlay.textContent = isZh ? `${y}年${m}月${d}日` : `${d}.${m}.${y}`;
+        overlay.textContent = isZh ? `${y}年${m}月${d}日` : (isEn ? `${y}-${m}-${d}` : `${d}.${m}.${y}`);
         overlay.classList.remove("is-empty");
       }
     };
