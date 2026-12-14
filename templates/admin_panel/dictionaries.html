@@ -69,7 +69,9 @@
         <div class="col-md-1 text-center"><input type="checkbox" name="is_required" class="form-check-input" {% if dt.is_required %}checked{% endif %} title="Обязательный"></div>
         <div class="col-md-2 d-flex gap-1 justify-content-end">
           <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
-          <button type="submit" name="action" value="delete_doc_type" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ dt.code }}?');">✕</button>
+          <button type="submit" name="action" value="delete_doc_type" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除"
+                  data-confirm-zh="确认删除单证类型「{{ dt.code }} — {{ dt.name_cn }}」吗？"
+                  data-confirm-ru="Удалить тип документа «{{ dt.code }} — {{ dt.name_ru }}»?">✕</button>
         </div>
       </form>
     </li>
@@ -161,7 +163,9 @@
         <div class="col-md-4"><input name="name_cn" value="{{ c.name_cn }}" class="form-control form-control-sm" required></div>
         <div class="col-md-2 d-flex gap-1 justify-content-end">
           <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="Сохранить / 保存">✓</button>
-          <button type="submit" name="action" value="delete_category" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除" onclick="return confirm('Удалить {{ c.code }}?');">✕</button>
+          <button type="submit" name="action" value="delete_category" class="btn btn-sm btn-outline-danger px-2" title="Удалить / 删除"
+                  data-confirm-zh="确认删除商品分类「{{ c.code }} — {{ c.name_cn }}」吗？"
+                  data-confirm-ru="Удалить категорию «{{ c.code }} — {{ c.name_ru }}»?">✕</button>
         </div>
       </form>
     </li>

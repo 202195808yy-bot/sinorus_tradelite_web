@@ -132,7 +132,9 @@
               {% csrf_token %}
               <input type="hidden" name="action" value="accept_offer">
               <input type="hidden" name="offer_id" value="{{ off.pk }}">
-              <button type="submit" class="btn btn-sm btn-success">Подтвердить и создать заказ / 选定并下单</button>
+              <button type="submit" class="btn btn-sm btn-success"
+                      data-confirm-zh="确认选定该报价（{{ off.price }} {{ off.currency }}，交期 {{ off.lead_days }} 天）并正式生成交易订单吗？选定后其他报价将自动关闭。"
+                      data-confirm-ru="Подтвердить предложение ({{ off.price }} {{ off.currency }}, {{ off.lead_days }} дн.) и создать заказ? Остальные предложения будут закрыты.">Подтвердить и создать заказ / 选定并下单</button>
             </form>
             {% endif %}
           </td>

@@ -97,13 +97,17 @@
                 <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
                   {% csrf_token %}
                   <input type="hidden" name="reject_doc_id" value="{{ d.pk }}">
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Отклонить / 驳回</button>
+                  <button type="submit" class="btn btn-sm btn-outline-danger"
+                          data-confirm-zh="确认驳回单证「{{ d.doc_type.name_cn|default:d.doc_type.code }}」吗？驳回后将通知上传方重新提交。"
+                          data-confirm-ru="Отклонить документ «{{ d.doc_type.name_ru }}»? Отправитель получит уведомление.">Отклонить / 驳回</button>
                 </form>
                 {% endif %}
                 {% if d.status != "verified" and user_role == "admin" or d.status != "verified" and d.uploaded_by_id == user.pk %}
-                <form method="post" action="{% url 'documents:delete' d.pk %}" class="d-inline" onsubmit="return confirm('Удалить документ {{ d.doc_type.code }}? / 确认删除该单证？');">
+                <form method="post" action="{% url 'documents:delete' d.pk %}" class="d-inline">
                   {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
+                  <button type="submit" class="btn btn-sm btn-outline-danger"
+                          data-confirm-zh="确认永久删除单证「{{ d.doc_type.name_cn|default:d.doc_type.code }}」吗？"
+                          data-confirm-ru="Удалить документ «{{ d.doc_type.name_ru }}»?">Удалить</button>
                 </form>
                 {% endif %}
               </td>

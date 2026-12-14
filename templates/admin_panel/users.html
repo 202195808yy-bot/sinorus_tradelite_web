@@ -4,7 +4,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="fw-bold mb-0">Управление пользователями и ролями (RBAC) / 用户与权限管理</h4>
   <div class="d-flex flex-wrap gap-2">
-    {% if active_tab != 'companies' %}
+    {% if active_tab != 'companies' and user.is_superuser %}
     <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createAdminModal">
       {% if current_lang == 'zh-hans' %}+ 新增运营管理员{% else %}+ Новый администратор{% endif %}
     </button>
@@ -70,17 +70,30 @@
       </thead>
       <tbody>
         {% for u in users %}
-        <tr {% if not u.is_active %}class="table-light text-muted"{% endif %}>
-          <td class="fw-semibold">{{ u.username }}</td>
+        <tr {% if u.pk == user.pk %}class="table-primary"{% elif not u.is_active %}class="table-light text-muted"{% endif %}>
+          <td class="fw-semibold">
+            {{ u.username }}
+            {% if u.pk == user.pk %}
+            <span class="badge bg-primary ms-1">{% if current_lang == 'zh-hans' %}当前登录{% else %}Вы{% endif %}</span>
+            {% endif %}
+          </td>
           <td>{{ u.full_name|default:"—" }}</td>
           <td>{% if u.company %}{% if current_lang == 'zh-hans' %}{{ u.company.name_cn|default:u.company.name_ru }}{% else %}{{ u.company.name_ru }}{% endif %}{% else %}—{% endif %}</td>
           <td>
-            {% if u.role and u.role.code == 'admin' %}
-              <span class="badge bg-primary">
+            {% if u.is_superuser %}
+              <span class="badge bg-dark">
                 {% if current_lang == 'zh-hans' %}
-                  平台管理员 · {% if u.locale == 'zh-CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
+                  超级管理员 · {% if u.locale == 'zh-CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
                 {% else %}
-                  Администратор · {% if u.locale == 'zh-CN' %}КНР (CN){% else %}РФ (RU){% endif %}
+                  Суперадмин · {% if u.locale == 'zh-CN' %}КНР (CN){% else %}РФ (RU){% endif %}
+                {% endif %}
+              </span>
+            {% elif u.role and u.role.code == 'admin' %}
+              <span class="badge bg-info text-dark">
+                {% if current_lang == 'zh-hans' %}
+                  运营管理员 · {% if u.locale == 'zh-CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
+                {% else %}
+                  Оператор · {% if u.locale == 'zh-CN' %}КНР (CN){% else %}РФ (RU){% endif %}
                 {% endif %}
               </span>
             {% else %}
@@ -124,11 +137,15 @@
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_active">
                 <input type="hidden" name="user_id" value="{{ u.pk }}">
-                <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}"
+                        data-confirm-zh="{% if u.is_active %}确认停用账号「{{ u.username }}」吗？停用后该用户将无法登录系统。{% else %}确认重新启用账号「{{ u.username }}」吗？{% endif %}"
+                        data-confirm-ru="{% if u.is_active %}Заблокировать аккаунт «{{ u.username }}»? Пользователь потеряет доступ к системе.{% else %}Активировать аккаунт «{{ u.username }}»?{% endif %}">
                   {% if u.is_active %}Заблокировать{% else %}Активировать{% endif %}
                 </button>
               </form>
               {% endif %}
+            {% elif u.pk == user.pk %}
+            <span class="badge bg-primary-subtle text-primary border ms-1">{% if current_lang == 'zh-hans' %}当前账号{% else %}Текущий{% endif %}</span>
             {% elif u.is_superuser %}
             <span class="badge bg-light text-muted border ms-1">{% if current_lang == 'zh-hans' %}内置超管{% else %}Суперадмин{% endif %}</span>
             {% endif %}
@@ -369,7 +386,9 @@
               {% csrf_token %}
               <input type="hidden" name="action" value="verify_company_direct">
               <input type="hidden" name="company_id" value="{{ c.pk }}">
-              <button type="submit" class="btn btn-sm {% if c.verified_at %}btn-outline-secondary{% else %}btn-success{% endif %}">
+              <button type="submit" class="btn btn-sm {% if c.verified_at %}btn-outline-secondary{% else %}btn-success{% endif %}"
+                      data-confirm-zh="{% if c.verified_at %}确认取消企业「{{ c.name_cn|default:c.name_ru }}」的资质认证吗？{% else %}确认通过企业「{{ c.name_cn|default:c.name_ru }}」的资质审核吗？{% endif %}"
+                      data-confirm-ru="{% if c.verified_at %}Снять верификацию компании «{{ c.name_ru }}»?{% else %}Подтвердить верификацию компании «{{ c.name_ru }}»?{% endif %}">
                 {% if c.verified_at %}Снять / 取消认证{% else %}Подтвердить / 通过审核{% endif %}
               </button>
             </form>

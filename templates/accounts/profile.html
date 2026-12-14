@@ -159,7 +159,9 @@
           </div>
           <form method="post" action="{% url 'accounts:unbind_device' d.pk %}">
             {% csrf_token %}
-            <button type="submit" class="btn btn-sm btn-outline-danger">Отвязать / 解绑</button>
+            <button type="submit" class="btn btn-sm btn-outline-danger"
+                    data-confirm-zh="确认解绑该移动设备吗？解绑后将停止向该设备推送通知。"
+                    data-confirm-ru="Отвязать мобильное устройство? Push-уведомления на него будут остановлены.">Отвязать / 解绑</button>
           </form>
         </li>
         {% empty %}

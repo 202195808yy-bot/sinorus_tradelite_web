@@ -81,7 +81,9 @@
             <form method="post" class="d-inline">
               {% csrf_token %}
               <input type="hidden" name="confirm_id" value="{{ p.pk }}">
-              <button type="submit" class="btn btn-sm btn-success">Подтвердить оплату / 确认付款</button>
+              <button type="submit" class="btn btn-sm btn-success"
+                      data-confirm-zh="确认核销账单「{{ p.number }}」（金额 {{ p.amount }} {{ p.currency }}）为已付款吗？确认后不可撤销。"
+                      data-confirm-ru="Подтвердить оплату счёта «{{ p.number }}» на сумму {{ p.amount }} {{ p.currency }}? Действие необратимо.">Подтвердить оплату / 确认付款</button>
             </form>
             {% endif %}
           </td>

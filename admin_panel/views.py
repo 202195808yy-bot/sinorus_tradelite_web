@@ -208,6 +208,9 @@ class UsersAdminView(RoleRequiredMixin, View):
         action = request.POST.get("action", "change_role")
 
         if action == "create_admin":
+            if not request.user.is_superuser:
+                messages.error(request, "Только суперадминистратор может добавлять новых операторов. / 仅内置超级管理员可新增运营管理员。")
+                return redirect("admin_panel:users")
             username = (request.POST.get("username") or "").strip()
             full_name = (request.POST.get("full_name") or "").strip()
             email = (request.POST.get("email") or "").strip().lower()

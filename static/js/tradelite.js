@@ -372,4 +372,15 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   });
+
+  // Global bilingual confirmation guard for high-risk actions
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-confirm-zh], [data-confirm-ru]");
+    if (!btn) return;
+    const msg = isZh ? (btn.dataset.confirmZh || btn.dataset.confirmRu) : (btn.dataset.confirmRu || btn.dataset.confirmZh);
+    if (msg && !window.confirm(msg)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  });
 });

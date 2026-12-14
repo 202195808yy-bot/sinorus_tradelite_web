@@ -19,7 +19,9 @@
     <form method="post" class="d-inline">
       {% csrf_token %}
       <input type="hidden" name="action" value="clear_read">
-      <button type="submit" class="btn btn-sm btn-outline-danger">Очистить прочитанные / 清理已读</button>
+      <button type="submit" class="btn btn-sm btn-outline-danger"
+              data-confirm-zh="确认清空所有已读通知吗？清空后无法恢复。"
+              data-confirm-ru="Удалить все прочитанные уведомления? Действие необратимо.">Очистить прочитанные / 清理已读</button>
     </form>
     {% endif %}
   </div>
