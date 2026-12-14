@@ -1,0 +1,185 @@
+<div align="center">
+
+# SinoRus TradeLite — 中俄跨境 B2B 贸易轻量化协同平台
+
+🇷🇺 [Русский](README.md) | **🇨🇳 简体中文** | 🇬🇧 [English](README.en.md)
+
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-5.1%2B-092E20?logo=django&logoColor=white)
+![DRF](https://img.shields.io/badge/DRF-JWT%20API-A30000)
+![Database](https://img.shields.io/badge/DB-PostgreSQL%2016%20%7C%20SQLite-336791?logo=postgresql&logoColor=white)
+![i18n](https://img.shields.io/badge/UI-RU%20%7C%20%E4%B8%AD%E6%96%87%20%7C%20EN-1D4E89)
+![Compliance](https://img.shields.io/badge/Compliance-152--%D0%A4%D0%97%20%7C%20149--%D0%A4%D0%97%20%7C%20PIPL-0F766E)
+
+*面向中俄中小企业跨境贸易的端到端 Web 协同管理系统（支持对接 React Native 移动端 REST API）。*  
+*弗拉基米尔国立大学（ВлГУ）ПРИк-223 班《Python Web 应用开发》课程设计（作者：严尧 / Янь Яо）。*
+
+</div>
+
+---
+
+## 📋 项目简介
+
+**SinoRus TradeLite** 覆盖中俄跨境 B2B 贸易的全业务闭环——从商品目录与 HS 编码管理、询报价（RFQ / Offer）多维比价，到事务性成单、六阶段履约追踪、口岸物流轨迹、报关单证 SHA-256 校验与临期预警、中俄双语沟通以及多币种（CNY / RUB）结算对账。
+
+### 核心特性
+- **端到端跨境交易闭环**：商品目录（HS 编码、MOQ）→ RFQ 询价与供应商多维比价 → 原子化生成订单与 6 阶段履约节点 → 口岸物流追踪与异常上报 → 报关单证合规库（SHA-256 校验、≤30 天临期预警）→ 财务结算与对账单（CNY / RUB）。
+- **细粒度 RBAC 权限与防 IDOR 越权**：6 类业务角色（`R1–R6`），全站基于服务端 `RoleRequiredMixin` 与 `_scoped_orders` 数据隔离，并内置数据库级防自买自卖约束（`buyer_company ≠ supplier_company`）。
+- **平台中立监管与中/俄分域治理（CN / RU）**：平台管理员严格禁止代发询价、代报价或代下单；超级管理员与中方（CN）/俄方（RU）区域运营管理员分域负责企业 KYB 审核、角色管理与密码重置。
+- **三语界面切换（`RU / 中文 / EN`）**：顶栏一键无刷新切换俄语、简体中文与英语，订单内嵌双语沟通中心并同步留存原文与译文（符合 `149-ФЗ` 要求）。
+- **合规与审计**：内置个人数据同意书（`152-ФЗ` / `PIPL`）、全表单 CSRF/XSS 防护、敏感操作二次确认（`data-confirm`）及不可篡改审计日志（`AuditLog`）。
+- **移动端 REST API 与离线同步**：提供 DRF + SimpleJWT `/api/v1/` 接口及基于 `operation_uid` 幂等保障的 `/api/v1/sync/` 批量离线同步能力，直接对接 React Native 客户端。
+
+---
+
+## 🖼 系统实机截图
+
+### 工作台概览（`P-03`）与 RFQ 报价对比（`P-09`）
+| 采购商工作台概览（中文界面） | RFQ 供应商报价多维对比 |
+| :---: | :---: |
+| ![工作台概览](docs/images/screen_dashboard_zh.png) | ![RFQ 报价对比](docs/images/screen_rfq_zh.png) |
+
+### 订单六阶段履约（`P-11`）与 RBAC 管理控制台（`P-23`）
+| 订单详情与六阶段履约进度 | 用户与角色管理（CN / RU 分域治理） |
+| :---: | :---: |
+| ![订单详情](docs/images/screen_order_zh.png) | ![RBAC 用户权限管理](docs/images/screen_admin_zh.png) |
+
+---
+
+## 🏗 系统架构
+
+项目包含 **10 个 Django 应用**、**23 个 ORM 数据模型**、**11 项数据库完整性约束**、**15 个复合查询索引**、**24 个核心网页**与 **32 个 HTML 模板**。
+
+| Django 应用 | 核心职责与 ORM 模型 | 对应页面 |
+| :--- | :--- | :--- |
+| `core` | 基础模板 `base.html`、导航上下文处理器、RBAC 混入（`RoleRequiredMixin`）、`_scoped_orders`、工作台、全局检索、`seed_demo_data` | `P-01`（工作台）、`P-05`（全局检索） |
+| `accounts` | `Role`、`Company`、`User`（自定义认证模型）、`Consent`（152-ФЗ 同意书）、`Device`（推送/同步设备） | `P-02`–`P-04`（登录、企业注册、个人中心） |
+| `catalog` | `Category`（多级分类）、`Product`（HS 编码、MOQ、计量单位） | `P-06`、`P-07`（商品目录与详情） |
+| `procurement` | `Request`（RFQ 询价、`qty_min`/`qty_max`、`title_translated`）、`Offer`（供应商报价） | `P-08`–`P-10`（询价列表与报价对比） |
+| `orders` | `Order`、`OrderStage`（6 阶段履约）、`Incident`（异常事件） | `P-11`–`P-13`（订单列表、详情、异常处理） |
+| `logistics` | `Shipment`（运单）、`TrackingEvent`（口岸轨迹节点） | `P-14`、`P-15`（物流运单与轨迹追踪） |
+| `documents` | `DocumentType`、`Document`（SHA-256 校验、有效期监控、审核状态） | `P-16`、`P-17`（单证库与合规清单） |
+| `comms` | `MessageThread`、`ThreadParticipant`、`Message`（RU↔ZH 双语）、`Notification` | `P-18`、`P-19`（双语消息与待办通知） |
+| `finance` | `Payment`（结算单、银行水单号、财务核销） | `P-20`–`P-22`（统计报表、付款、对账单） |
+| `admin_panel` | `AuditLog`（不可篡改审计日志）、`SyncLog`（移动端离线同步日志） | `P-23`、`P-24`（用户权限、字典与审计） |
+
+### 架构与 UML 图表
+
+<details>
+<summary><b>📐 数据库广义 ER 图（23 张表，9 个业务应用）</b></summary>
+<br>
+<img src="docs/images/fig6_er_zh.png" alt="SinoRus TradeLite ER 图" width="100%">
+</details>
+
+<details>
+<summary><b>👤 UML 用例图（6 类角色与核心功能边界）</b></summary>
+<br>
+<img src="docs/images/usecase_zh.png" alt="SinoRus TradeLite UML 用例图" width="100%">
+</details>
+
+<details>
+<summary><b>🔄 跨境交易端到端时序图与订单状态流转</b></summary>
+<br>
+<img src="docs/images/sequence_zh.png" alt="跨境交易时序图" width="100%">
+</details>
+
+---
+
+## 👥 角色权限模型（RBAC）与演示账号
+
+运行 `python manage.py seed_demo_data` 后将自动初始化全套演示账号（统一密码：**`TradeLite2026!`**）：
+
+| 编号 | 角色名称 | 登录账号 | 所属企业 / 权限范围 |
+| :---: | :--- | :--- | :--- |
+| `R1` | 俄罗斯采购商 | `buyer_ivan` | 弗拉基米尔纺织进口有限公司 — 发询价、比价选标、下单、付款签收 |
+| `R2` | 中国供应商 | `supplier_li` | 黑龙江纺织有限公司 — 维护目录、参与报价、排产发货 |
+| `R3` | 物流专员 | `logistics_sergey` | 欧亚跨境物流公司 — 创建运单、录入满洲里等口岸轨迹、上报异常 |
+| `R4` | 报关代理 | `customs_elena` | 欧亚跨境物流公司 — 审核报关单证、校验 SHA-256 与清关放行 |
+| `R5` | 财务 / 业务经理 | `finance_olga` | 弗拉基米尔纺织进口有限公司 — 统计分析、财务核销、对账导出 |
+| `R6` | 平台管理员（CN / RU） | `admin_yao` / `admin_ru` | 平台运营方 — 企业 KYB 认证、分域账号治理、字典维护、全局审计 |
+
+---
+
+## 🚀 快速启动
+
+### 1. 克隆仓库并创建虚拟环境
+```bash
+git clone https://github.com/202195808yy-bot/sinorus_tradelite_web.git
+cd sinorus_tradelite_web
+
+python -m venv .venv
+# Windows (PowerShell):
+.venv\Scripts\Activate.ps1
+# Linux / macOS:
+source .venv/bin/activate
+```
+
+### 2. 安装依赖与初始化数据库
+```bash
+pip install -r requirements.txt
+cp .env.example .env          # Windows: copy .env.example .env
+python manage.py migrate
+python manage.py seed_demo_data
+```
+
+### 3. 启动本地开发服务器
+```bash
+python manage.py runserver
+```
+浏览器访问：**http://127.0.0.1:8000/**
+
+### 4. 运行自动化测试
+```bash
+python manage.py test
+```
+
+---
+
+## 🔌 React Native 移动端 REST API（`/api/v1/`）
+
+| 方法 | 路径 | 功能说明 |
+| :---: | :--- | :--- |
+| `POST` | `/api/v1/token/` | 获取 JWT `access` / `refresh` 令牌 |
+| `POST` | `/api/v1/token/refresh/` | 刷新 `access` 令牌 |
+| `GET` | `/api/v1/me/` | 获取当前用户资料、角色及企业信息 |
+| `GET / POST` | `/api/v1/rfq/` | 询价列表与发布（支持 `qty`、`qty_min`、`qty_max`） |
+| `GET / POST` | `/api/v1/offers/` | 供应商报价查询与提交 |
+| `GET / POST` | `/api/v1/orders/` | 订单列表及六阶段状态更新 |
+| `GET / POST` | `/api/v1/shipments/` | 物流运单与口岸追踪事件 |
+| `GET / POST` | `/api/v1/documents/` | 报关单证上传与 SHA-256 合规核验 |
+| `GET / POST` | `/api/v1/messages/` | 订单中俄双语沟通消息 |
+| `GET / POST` | `/api/v1/payments/` | 账单查询与付款核销确认 |
+| `POST` | `/api/v1/sync/` | 离线队列批量同步（基于 `SyncLog` 与 `operation_uid` 幂等去重） |
+
+---
+
+## 📁 目录结构
+
+```text
+sinorus_tradelite_web/
+├── sinorus_tradelite/   # Django 项目配置（settings, urls, wsgi/asgi）
+├── core/                # 工作台、全局检索、RBAC 混入、上下文处理器、演示数据脚本
+├── accounts/            # 用户、角色、企业、152-ФЗ 同意书、移动设备
+├── catalog/             # 商品分类与产品目录（HS 编码）
+├── procurement/         # RFQ 询价与 Offer 报价对比
+├── orders/              # 订单、6 阶段履约与异常事件
+├── logistics/           # 运单与边境口岸追踪节点
+├── documents/           # 报关单证库、SHA-256 校验与临期监控
+├── comms/               # 中俄双语聊天与待办通知
+├── finance/             # 支付核销、数据报表与对账单
+├── admin_panel/         # CN/RU 分域用户管理、数据字典、AuditLog 与 SyncLog
+├── api/                 # 面向 React Native 的 DRF + JWT REST API
+├── templates/           # 32 个 HTML 模板（base.html + 各模块页面）
+├── static/              # tradelite.css、tradelite.js（三语切换与 Chart.js 图表）
+├── docs/images/         # 实机界面截图与系统架构图
+├── manage.py
+└── requirements.txt
+```
+
+---
+
+## 📄 作者信息
+
+- **作者**：严尧（Янь Яо），弗拉基米尔国立大学（ВлГУ），ПРИк-223 班
+- **课程**：《Python Web 应用开发》（Разработка веб-приложений на Python）
+- **仓库地址**：[github.com/202195808yy-bot/sinorus_tradelite_web](https://github.com/202195808yy-bot/sinorus_tradelite_web)
