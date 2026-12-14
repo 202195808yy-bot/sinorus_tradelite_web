@@ -4,66 +4,84 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h4 class="fw-bold mb-0">Двуязычные диалоги сделок (RU↔ZH) / 订单双语沟通中心</h4>
-    <div class="small text-muted">Активных диалогов / 进行中会话: {{ threads|length }}</div>
+    <div class="small text-muted">
+      {% if current_lang == 'zh-hans' %}进行中会话：{{ threads|length }}{% elif current_lang == 'en' %}Active conversations: {{ threads|length }}{% else %}Активных диалогов: {{ threads|length }}{% endif %}
+    </div>
   </div>
-  <a href="{% url 'comms:tasks' %}" class="btn btn-outline-secondary btn-sm">Задачи и уведомления / 待办通知</a>
+  <div class="d-flex flex-wrap gap-2">
+    {% if orders_without_chat %}
+    <button type="button" class="btn btn-primary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#newChatModal">
+      {% if current_lang == 'zh-hans' %}+ 发起新订单沟通 ({{ orders_without_chat|length }}){% elif current_lang == 'en' %}+ Start New Chat ({{ orders_without_chat|length }}){% else %}+ Начать диалог ({{ orders_without_chat|length }}){% endif %}
+    </button>
+    {% endif %}
+    <a href="{% url 'comms:tasks' %}" class="btn btn-outline-secondary btn-sm text-nowrap">Задачи и уведомления / 待办通知</a>
+  </div>
 </div>
 
 <div class="tl-card p-3 mb-3">
-  <form method="get" class="d-flex gap-2">
+  <form method="get" class="d-flex align-items-center gap-2">
     <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по номеру заказа или компании / 搜索订单号或企业名...">
-    <button type="submit" class="btn btn-sm btn-primary px-3">Найти / 搜索</button>
-    {% if q %}<a href="{% url 'comms:chats' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>{% endif %}
+    <button type="submit" class="btn btn-sm btn-primary px-4 text-nowrap flex-shrink-0">Найти / 搜索</button>
+    {% if q %}<a href="{% url 'comms:chats' %}" class="btn btn-sm btn-outline-secondary text-nowrap flex-shrink-0">Сброс</a>{% endif %}
   </form>
 </div>
 
-<div class="row g-4">
-  <div class="col-lg-8">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold mb-3">Диалоги по заказам / 订单对话列表</h6>
-      <div class="list-group list-group-flush">
-        {% for th in threads %}
-        <a href="{% url 'orders:chat' th.order.pk %}" class="list-group-item list-group-item-action px-0">
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <div>
-              <span class="fw-bold">{{ th.order.number }}</span>
-              <span class="small text-muted ms-2">{% if current_lang == 'zh-hans' %}{{ th.order.buyer_company.name_cn|default:th.order.buyer_company.name_ru }} ↔ {{ th.order.supplier_company.name_cn|default:th.order.supplier_company.name_ru }}{% else %}{{ th.order.buyer_company.name_ru }} ↔ {{ th.order.supplier_company.name_ru }}{% endif %}</span>
-            </div>
-            <span class="badge bg-primary-subtle text-primary rounded-pill">{{ th.msg_count }} сообщ.</span>
-          </div>
-          {% if th.last_msg %}
-          <div class="small text-muted text-truncate">
-            <strong>{{ th.last_msg.sender.full_name|default:th.last_msg.sender.username }}:</strong>
-            {{ th.last_msg.body_original }}
-          </div>
-          {% else %}
-          <div class="small text-muted">Сообщений пока нет / 暂无消息</div>
-          {% endif %}
-        </a>
-        {% empty %}
-        <div class="text-muted small py-3 text-center">Активных диалогов пока нет. / 暂无订单会话。</div>
-        {% endfor %}
-      </div>
-    </div>
-  </div>
-
-  <div class="col-lg-4">
-    <div class="tl-card p-3">
-      <h6 class="fw-bold mb-3">Начать диалог по заказу / 发起新订单沟通</h6>
-      <div class="list-group list-group-flush">
-        {% for o in orders_without_chat %}
-        <div class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
-          <div class="small">
-            <div class="fw-semibold">{{ o.number }}</div>
-            <div class="text-muted">{% if current_lang == 'zh-hans' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_ru }}{% endif %}</div>
-          </div>
-          <a href="{% url 'orders:chat' o.pk %}" class="btn btn-sm btn-outline-primary text-nowrap">Открыть чат</a>
+<div class="tl-card p-3">
+  <div class="list-group list-group-flush">
+    {% for th in threads %}
+    <a href="{% url 'orders:chat' th.order.pk %}" class="list-group-item list-group-item-action px-2 py-3 rounded">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="fw-bold text-primary">{{ th.order.number }}</span>
+          <span class="small text-muted">
+            {% if current_lang == 'zh-hans' %}{{ th.order.buyer_company.name_cn|default:th.order.buyer_company.name_ru }} ↔ {{ th.order.supplier_company.name_cn|default:th.order.supplier_company.name_ru }}{% else %}{{ th.order.buyer_company.name_ru }} ↔ {{ th.order.supplier_company.name_ru }}{% endif %}
+          </span>
         </div>
-        {% empty %}
-        <div class="text-muted small">Все ваши заказы уже имеют диалоги. / 所有订单均已建立会话。</div>
-        {% endfor %}
+        <div class="d-flex align-items-center gap-2 small">
+          {% if th.last_msg %}
+          <span class="text-muted text-nowrap">{{ th.last_msg.created_at|date:"Y-m-d H:i" }}</span>
+          {% endif %}
+          <span class="badge bg-primary-subtle text-primary rounded-pill">{{ th.msg_count }} сообщ.</span>
+        </div>
+      </div>
+      {% if th.last_msg %}
+      <div class="small text-muted text-truncate">
+        <strong class="text-dark">{{ th.last_msg.sender.full_name|default:th.last_msg.sender.username }}:</strong>
+        {{ th.last_msg.body_original }}
+      </div>
+      {% else %}
+      <div class="small text-muted">Сообщений пока нет / 暂无消息</div>
+      {% endif %}
+    </a>
+    {% empty %}
+    <div class="text-muted small py-4 text-center">Активных диалогов пока нет. / 暂无订单会话。</div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if orders_without_chat %}
+<div class="modal fade" id="newChatModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Начать диалог по заказу / 发起新订单沟通</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="list-group list-group-flush">
+          {% for o in orders_without_chat %}
+          <div class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+            <div class="small">
+              <div class="fw-semibold">{{ o.number }}</div>
+              <div class="text-muted">{% if current_lang == 'zh-hans' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_ru }}{% endif %}</div>
+            </div>
+            <a href="{% url 'orders:chat' o.pk %}" class="btn btn-sm btn-primary text-nowrap">Открыть чат</a>
+          </div>
+          {% endfor %}
+        </div>
       </div>
     </div>
   </div>
 </div>
+{% endif %}
 {% endblock %}
