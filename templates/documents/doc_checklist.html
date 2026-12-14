@@ -86,14 +86,14 @@
                 {% if d.file or d.file_url %}
                 <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл / 下载</a>
                 {% endif %}
-                {% if user_role in "customs admin" and d.status != "verified" %}
+                {% if user_role in "customs admin" and d.status == "uploaded" %}
                 <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
                   {% csrf_token %}
                   <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">
-                  <button type="submit" class="btn btn-sm btn-success">Проверено / 通过</button>
+                  <button type="submit" class="btn btn-sm btn-success"
+                          data-confirm-zh="确认核验通过单证「{{ d.doc_type.name_cn|default:d.doc_type.code }}」吗？核验通过后该单证将锁定归档。"
+                          data-confirm-ru="Подтвердить проверку документа «{{ d.doc_type.name_ru }}»? После проверки документ будет зафиксирован.">Проверено / 通过</button>
                 </form>
-                {% endif %}
-                {% if user_role in "customs admin" and d.status != "rejected" %}
                 <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
                   {% csrf_token %}
                   <input type="hidden" name="reject_doc_id" value="{{ d.pk }}">

@@ -163,7 +163,15 @@ class OfferCompareView(RoleRequiredMixin, View):
     def _build_context(self, request, rfq, offer_form=None):
         today = timezone.localdate()
         sort = request.GET.get("sort", "price")
-        offers = list(rfq.offers.select_related("supplier", "supplier_company").order_by("price", "lead_days"))
+        role = request.user.role_code
+        offers_qs = rfq.offers.select_related("supplier", "supplier_company").order_by("price", "lead_days")
+        sealed_bid_mode = False
+        if role == "supplier":
+            offers_qs = offers_qs.filter(supplier_company_id=request.user.company_id)
+            sealed_bid_mode = True
+        elif role == "buyer" and rfq.company_id != request.user.company_id:
+            offers_qs = offers_qs.none()
+        offers = list(offers_qs)
         best_price, best_lead_days, best_score = _annotate_offers(offers, rfq, today)
 
         if sort == "lead_days":
@@ -174,13 +182,21 @@ class OfferCompareView(RoleRequiredMixin, View):
             offers.sort(key=lambda o: (o.price, o.lead_days))
 
         linked_order = Order.objects.filter(request=rfq).first()
+        rfq_expired = bool(rfq.deadline and rfq.deadline < today)
+        is_rfq_owner = role == "buyer" and rfq.company_id == request.user.company_id
         can_submit_offer = (
-            request.user.role_code in ("supplier", "admin")
+            role == "supplier"
+            and not rfq_expired
             and rfq.status not in (Request.Status.CONFIRMED, Request.Status.CLOSED, Request.Status.CANCELLED)
             and linked_order is None
         )
+        can_accept_offer = (
+            (role == "admin" or is_rfq_owner)
+            and rfq.status not in (Request.Status.CONFIRMED, Request.Status.CANCELLED)
+            and linked_order is None
+        )
         can_cancel_rfq = (
-            (request.user.role_code == "admin" or (request.user.role_code == "buyer" and rfq.company_id == request.user.company_id))
+            (role == "admin" or is_rfq_owner)
             and rfq.status not in (Request.Status.CONFIRMED, Request.Status.CLOSED, Request.Status.CANCELLED)
             and linked_order is None
         )
@@ -192,7 +208,10 @@ class OfferCompareView(RoleRequiredMixin, View):
             "best_score": best_score,
             "sort": sort,
             "linked_order": linked_order,
+            "rfq_expired": rfq_expired,
+            "sealed_bid_mode": sealed_bid_mode,
             "can_submit_offer": can_submit_offer,
+            "can_accept_offer": can_accept_offer,
             "can_cancel_rfq": can_cancel_rfq,
             "offer_form": offer_form or OfferSubmitForm(initial={"currency": rfq.currency, "incoterms": rfq.incoterms}),
         }
@@ -231,6 +250,8 @@ class OfferCompareView(RoleRequiredMixin, View):
         action = request.POST.get("action")
 
         if action == "accept_offer" and request.user.role_code in ("buyer", "admin"):
+            if request.user.role_code == "buyer" and rfq.company_id != request.user.company_id:
+                raise PermissionDenied("Можно утверждать предложения только по запросам своей компании.")
             if rfq.status == Request.Status.CANCELLED:
                 messages.warning(request, "Нельзя подтвердить предложение по отменённому RFQ. / 已取消的询价单无法选定报价。")
                 return redirect("procurement:offers", pk=rfq.pk)
@@ -289,9 +310,15 @@ class OfferCompareView(RoleRequiredMixin, View):
             messages.success(request, f"Предложение подтверждено. Создан заказ {order.number}. / 已确认报价并生成订单 {order.number}。")
             return redirect("orders:detail", pk=order.pk)
 
-        if request.user.role_code in ("supplier", "admin"):
+        if request.user.role_code == "supplier":
+            blocked = check_consent_blocked(request)
+            if blocked:
+                return blocked
             if rfq.status in (Request.Status.CONFIRMED, Request.Status.CLOSED, Request.Status.CANCELLED):
                 messages.warning(request, "Приём предложений по этому RFQ закрыт. / 该询价单已关闭报价。")
+                return redirect("procurement:offers", pk=rfq.pk)
+            if rfq.deadline and rfq.deadline < timezone.localdate():
+                messages.error(request, "Срок приёма предложений по этому RFQ истёк. / 该询价单已超过报价截止日期，无法再提交报价。")
                 return redirect("procurement:offers", pk=rfq.pk)
             form = OfferSubmitForm(request.POST)
             if form.is_valid():
@@ -303,6 +330,13 @@ class OfferCompareView(RoleRequiredMixin, View):
                 if rfq.status in (Request.Status.DRAFT, Request.Status.OPEN):
                     rfq.status = Request.Status.QUOTED
                     rfq.save(update_fields=["status", "updated_at"])
+                if rfq.buyer_id and rfq.buyer_id != request.user.pk:
+                    Notification.objects.create(
+                        user=rfq.buyer,
+                        ntype="new_offer",
+                        title=f"Новое предложение по {rfq.number} / 收到新供应商报价：{rfq.number}",
+                        body=f"{offer.supplier_company.name_ru}: {offer.price} {offer.currency}, {offer.lead_days} дн. / {offer.supplier_company.name_cn or offer.supplier_company.name_ru}：{offer.price} {offer.currency}，交期 {offer.lead_days} 天",
+                    )
                 messages.success(request, "Коммерческое предложение отправлено. / 供应商报价已提交。")
                 return redirect("procurement:offers", pk=rfq.pk)
             return render(request, self.template_name, self._build_context(request, rfq, offer_form=form))

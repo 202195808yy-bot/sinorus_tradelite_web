@@ -206,6 +206,7 @@ document.addEventListener("DOMContentLoaded", () => {
     shipment: ["Логистика", "物流动态"],
     payment_confirmed: ["Оплата", "付款确认"],
     offer_accepted: ["Оферта", "中标通知"],
+    new_offer: ["Новая оферта", "新报价"],
   };
 
   const HAS_CYR = /[А-Яа-яЁё]/;

@@ -5,8 +5,17 @@
   <div>
     <h4 class="fw-bold mb-1">Карточка отгрузки {{ shipment.number }} <span class="badge bg-primary ms-2">{{ shipment.status }}</span></h4>
     <div class="small text-muted">
-      Заказ: <a href="{% url 'orders:detail' shipment.order.pk %}">{{ shipment.order.number }}</a> ·
-      Перевозчик: {% if current_lang == 'zh-hans' %}{{ shipment.carrier.name_cn|default:shipment.carrier.name_ru }}{% else %}{{ shipment.carrier.name_ru }}{% endif %} · ТС: {{ shipment.vehicle_no|default:"—" }} · Трек: <code>{{ shipment.tracking_no|default:"—" }}</code>
+      {% if current_lang == 'zh-hans' %}
+        订单：<a href="{% url 'orders:detail' shipment.order.pk %}">{{ shipment.order.number }}</a> ·
+        承运商：{{ shipment.carrier.name_cn|default:shipment.carrier.name_ru }} ·
+        车牌：{{ shipment.vehicle_no|default:"—" }} ·
+        运单号：<code>{{ shipment.tracking_no|default:"—" }}</code>
+      {% else %}
+        Заказ: <a href="{% url 'orders:detail' shipment.order.pk %}">{{ shipment.order.number }}</a> ·
+        Перевозчик: {{ shipment.carrier.name_ru }} ·
+        ТС: {{ shipment.vehicle_no|default:"—" }} ·
+        Трек: <code>{{ shipment.tracking_no|default:"—" }}</code>
+      {% endif %}
     </div>
   </div>
   <div class="d-flex gap-2">
@@ -45,8 +54,37 @@
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit" class="btn btn-primary w-100">Обновить трекинг / 更新轨迹</button>
+        <datalist id="portLocationSuggestions">
+          {% if current_lang == 'zh-hans' %}
+          <option value="哈尔滨集货仓"></option>
+          <option value="满洲里口岸"></option>
+          <option value="绥芬河口岸"></option>
+          <option value="后贝加尔斯克口岸（俄方）"></option>
+          <option value="新西伯利亚转运中心"></option>
+          <option value="莫斯科物流枢纽"></option>
+          <option value="弗拉基米尔目的地仓"></option>
+          {% else %}
+          <option value="Склад консолидации Харбин"></option>
+          <option value="МАПП Маньчжурия"></option>
+          <option value="МАПП Забайкальск"></option>
+          <option value="Логистический хаб Новосибирск"></option>
+          <option value="Таможенный терминал Москва"></option>
+          <option value="Склад получателя Владимир"></option>
+          {% endif %}
+        </datalist>
+        <button type="submit" class="btn btn-primary w-100"
+                data-confirm-zh="确认上报该跨境物流轨迹节点吗？系统将同步更新关联订单进度并通知采购方。"
+                data-confirm-ru="Подтвердить добавление события маршрута? Статус заказа будет обновлён автоматически.">Обновить трекинг / 更新轨迹</button>
       </form>
+      <script>
+        (function () {
+          var loc = document.getElementById("id_location");
+          if (loc) {
+            loc.setAttribute("list", "portLocationSuggestions");
+            loc.setAttribute("autocomplete", "off");
+          }
+        })();
+      </script>
     </div>
   </div>
   {% endif %}

@@ -7,6 +7,11 @@
     <div class="text-muted small">{{ rfq.title }} · {% if current_lang == 'zh-hans' %}{{ rfq.company.name_cn|default:rfq.company.name_ru }}{% else %}{{ rfq.company.name_ru }}{% endif %}</div>
   </div>
   <div class="d-flex flex-wrap gap-2">
+    {% if can_submit_offer %}
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#submitOfferModal">
+      {% if current_lang == 'zh-hans' %}+ 提交供应商报价{% else %}+ Подать предложение{% endif %}
+    </button>
+    {% endif %}
     {% if offers %}
     <a href="?sort={{ sort }}&export=csv" class="btn btn-outline-primary btn-sm">⬇ Экспорт CSV / 导出对比表</a>
     {% endif %}
@@ -14,9 +19,11 @@
     <a href="{% url 'orders:detail' linked_order.pk %}" class="btn btn-success btn-sm">Открыть заказ {{ linked_order.number }} / 查看订单</a>
     {% endif %}
     {% if can_cancel_rfq %}
-    <form method="post" action="{% url 'procurement:cancel' rfq.pk %}" class="d-inline" onsubmit="return confirm('Отменить запрос {{ rfq.number }}? / 确认取消该询价单？');">
+    <form method="post" action="{% url 'procurement:cancel' rfq.pk %}" class="d-inline">
       {% csrf_token %}
-      <button type="submit" class="btn btn-outline-danger btn-sm">Отменить RFQ / 取消询价</button>
+      <button type="submit" class="btn btn-outline-danger btn-sm"
+              data-confirm-zh="确认取消询价单「{{ rfq.number }}」吗？取消后将不再接收新报价。"
+              data-confirm-ru="Отменить запрос цены «{{ rfq.number }}»? Приём предложений будет закрыт.">Отменить RFQ / 取消询价</button>
     </form>
     {% endif %}
     <a href="{% url 'procurement:list' %}" class="btn btn-outline-secondary btn-sm">← К реестру RFQ / 返回列表</a>
@@ -25,7 +32,7 @@
 
 <div class="row g-3 mb-4">
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Объём / 采购数量</div>
       <div class="fw-bold fs-5">{{ rfq.qty }} {{ rfq.unit }}</div>
       {% if rfq.qty_min or rfq.qty_max %}
@@ -34,21 +41,24 @@
     </div>
   </div>
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Целевая цена / 目标价</div>
       <div class="fw-bold fs-5">{% if rfq.target_price %}{{ rfq.target_price }} {{ rfq.currency }}{% else %}—{% endif %}</div>
-      <div class="small text-muted">Incoterms: {{ rfq.incoterms|default:"—" }}</div>
+      <div class="small text-muted">{% if current_lang == 'zh-hans' %}贸易术语{% else %}Incoterms{% endif %}: {{ rfq.incoterms|default:"—" }}</div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Дедлайн / 截止日期</div>
-      <div class="fw-bold fs-5">{{ rfq.deadline|default:"—" }}</div>
+      <div class="fw-bold fs-5">
+        {{ rfq.deadline|default:"—" }}
+        {% if rfq_expired %}<span class="badge bg-danger ms-1 fs-6">{% if current_lang == 'zh-hans' %}已截止{% else %}Истёк{% endif %}</span>{% endif %}
+      </div>
       <div class="small text-muted">Категория: {{ rfq.category_code }}</div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Статус RFQ / 状态</div>
       <div class="mt-1">
         <span class="badge {% if rfq.status == 'confirmed' %}bg-success{% elif rfq.status == 'cancelled' %}bg-secondary{% else %}bg-primary{% endif %} fs-6">
@@ -60,6 +70,15 @@
 </div>
 
 <div class="tl-card p-3 mb-4">
+  {% if sealed_bid_mode %}
+  <div class="alert alert-info py-2 px-3 small mb-3">
+    {% if current_lang == 'zh-hans' %}
+      <strong>暗标保密模式：</strong>当前仅展示贵司提交的报价记录，其他竞争供应商的报价已自动保密隐藏。
+    {% else %}
+      <strong>Режим закрытых торгов:</strong> отображаются только предложения вашей компании; оферты других поставщиков скрыты.
+    {% endif %}
+  </div>
+  {% endif %}
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h6 class="fw-bold mb-0">Коммерческие предложения поставщиков / 供应商报价表 ({{ offers|length }})</h6>
     <div class="btn-group btn-group-sm">
@@ -77,7 +96,7 @@
           <th>MOQ</th>
           <th>Срок (дн.)</th>
           <th>Рейтинг</th>
-          <th>Incoterms</th>
+          <th>{% if current_lang == 'zh-hans' %}贸易术语{% else %}Incoterms{% endif %}</th>
           <th>Действительно до</th>
           <th>Статус</th>
           <th class="text-end">Действие</th>
@@ -127,7 +146,7 @@
             </span>
           </td>
           <td class="text-end">
-            {% if user_role in "buyer admin" and rfq.status != "confirmed" and rfq.status != "cancelled" and not linked_order and not off.is_expired %}
+            {% if can_accept_offer and not off.is_expired %}
             <form method="post" class="d-inline">
               {% csrf_token %}
               <input type="hidden" name="action" value="accept_offer">
@@ -148,13 +167,36 @@
 </div>
 
 {% if can_submit_offer %}
-<div class="tl-card p-4" style="max-width: 600px;">
-  <h6 class="fw-bold mb-3">Подать коммерческое предложение / 提交供应商报价</h6>
-  <form method="post">
-    {% csrf_token %}
-    {{ offer_form.as_p }}
-    <button type="submit" class="btn btn-primary">Отправить предложение / 提交报价</button>
-  </form>
+<div class="modal fade" id="submitOfferModal" tabindex="-1" aria-labelledby="submitOfferModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="submitOfferModalLabel">Подать коммерческое предложение / 提交供应商报价</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        <div class="modal-body">
+          {{ offer_form.as_p }}
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
+          <button type="submit" class="btn btn-primary">Отправить предложение / 提交报价</button>
+        </div>
+      </form>
+    </div>
+  </div>
 </div>
+
+{% if offer_form.errors %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var modalEl = document.getElementById("submitOfferModal");
+    if (modalEl && window.bootstrap) {
+      new window.bootstrap.Modal(modalEl).show();
+    }
+  });
+</script>
+{% endif %}
 {% endif %}
 {% endblock %}

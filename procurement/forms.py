@@ -97,9 +97,9 @@ class OfferSubmitForm(forms.ModelForm):
         labels = {
             "price": "Цена предложения / 报价金额",
             "currency": "Валюта / 币种",
-            "moq": "MOQ / 最小起订量",
+            "moq": "Мин. партия (MOQ) / 最小起订量",
             "lead_days": "Срок поставки (дн.) / 交货周期（天）",
-            "incoterms": "Incoterms / 贸易术语",
+            "incoterms": "Базис поставки (Incoterms) / 贸易术语",
             "valid_until": "Действительно до / 报价有效期至",
         }
         widgets = {
