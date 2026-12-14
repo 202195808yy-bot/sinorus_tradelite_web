@@ -19,6 +19,7 @@ class Request(models.Model):
     buyer = models.ForeignKey(User, on_delete=models.PROTECT, related_name="requests")
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="requests")
     title = models.CharField(max_length=200)
+    title_translated = models.CharField(max_length=240, blank=True, default="")
     category_code = models.CharField(max_length=32)
     qty = models.DecimalField(max_digits=12, decimal_places=3)
     qty_min = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)

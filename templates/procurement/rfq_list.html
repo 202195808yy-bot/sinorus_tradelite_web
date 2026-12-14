@@ -60,10 +60,11 @@
         <tr>
           <td class="fw-semibold">{{ r.number }}</td>
           <td>
-            {{ r.title }}
+            <div class="fw-semibold">{{ r.display_title }}</div>
+            {% if r.original_title_hint %}<div class="small text-muted">{{ r.original_title_hint }}</div>{% endif %}
             <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ r.company.name_cn|default:r.company.name_ru }}{% else %}{{ r.company.name_ru }}{% endif %} · {{ r.category_code }}</div>
           </td>
-          <td>{{ r.qty }} {{ r.unit }}</td>
+          <td class="text-nowrap">{{ r.qty|floatformat:"-3" }} {{ r.display_unit }}</td>
           <td>{% if r.target_price %}{{ r.target_price }} {{ r.currency }}{% else %}—{% endif %}</td>
           <td>{{ r.incoterms|default:"—" }}</td>
           <td>{{ r.deadline|default:"—" }}</td>

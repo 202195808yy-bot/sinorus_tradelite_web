@@ -1,5 +1,7 @@
 import csv
+import re
 from datetime import timedelta
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -7,16 +9,109 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.views import View
 
 from accounts.models import User
 from catalog.models import Product
 from comms.models import Notification
+from comms.translator import translate_trade_message
 from core.permissions import RoleRequiredMixin, check_consent_blocked
 from orders.models import Order, OrderStage
 from .forms import OfferSubmitForm, RFQCreateForm
 from .models import Offer, Request
+
+_HAS_CYR_RE = re.compile(r"[А-Яа-яЁё]")
+_HAS_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+UNIT_RU_TO_ZH = {
+    "шт.": "件",
+    "шт": "件",
+    "компл.": "套",
+    "компл": "套",
+    "кг": "公斤",
+    "kg": "公斤",
+    "т": "吨",
+    "м": "米",
+    "м²": "平方米",
+    "м³": "立方米",
+    "рул.": "卷",
+    "кор.": "箱",
+    "уп.": "包",
+    "боч.": "桶",
+    "пал.": "托盘",
+}
+UNIT_ZH_TO_RU = {
+    "件": "шт.",
+    "个": "шт.",
+    "台": "шт.",
+    "套": "компл.",
+    "公斤": "кг",
+    "千克": "кг",
+    "kg": "кг",
+    "吨": "т",
+    "米": "м",
+    "平方米": "м²",
+    "立方米": "м³",
+    "卷": "рул.",
+    "箱": "кор.",
+    "包": "уп.",
+    "桶": "боч.",
+    "托盘": "пал.",
+}
+
+
+def _is_zh_request(request) -> bool:
+    cookie_lang = request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME)
+    lang = cookie_lang if cookie_lang in ("ru", "zh-hans", "en") else (translation.get_language() or "ru")
+    return lang == "zh-hans"
+
+
+def _localize_unit(unit: str, is_zh: bool) -> str:
+    raw = (unit or "").strip()
+    if not raw:
+        return "件" if is_zh else "шт."
+    low = raw.lower()
+    if is_zh:
+        return UNIT_RU_TO_ZH.get(low, raw)
+    return UNIT_ZH_TO_RU.get(raw, UNIT_ZH_TO_RU.get(low, raw))
+
+
+def _auto_translate_rfq_title(title: str, src_prod=None) -> str:
+    raw = (title or "").strip()
+    if not raw:
+        return ""
+    if src_prod:
+        if raw == src_prod.title_ru and src_prod.title_cn:
+            return src_prod.title_cn
+        if raw == src_prod.title_cn and src_prod.title_ru:
+            return src_prod.title_ru
+    has_cjk = bool(_HAS_CJK_RE.search(raw))
+    has_cyr = bool(_HAS_CYR_RE.search(raw))
+    if has_cjk and not has_cyr:
+        res = translate_trade_message(raw, "zh-CN", "ru-RU")
+        return "" if res.startswith("[Auto ") else res
+    if has_cyr and not has_cjk:
+        res = translate_trade_message(raw, "ru-RU", "zh-CN")
+        return "" if res.startswith("[Auto ") else res
+    return ""
+
+
+def _attach_rfq_i18n(rfq: Request, is_zh: bool) -> None:
+    raw = rfq.title or ""
+    trans = (rfq.title_translated or "").strip()
+    has_cjk = bool(_HAS_CJK_RE.search(raw))
+    has_cyr = bool(_HAS_CYR_RE.search(raw))
+    rfq.display_title = raw
+    rfq.original_title_hint = ""
+    if trans and trans != raw:
+        if is_zh and has_cyr and not has_cjk:
+            rfq.display_title = trans
+            rfq.original_title_hint = raw
+        elif (not is_zh) and has_cjk and not has_cyr:
+            rfq.display_title = trans
+            rfq.original_title_hint = raw
+    rfq.display_unit = _localize_unit(rfq.unit, is_zh)
 
 
 def _next_unique_number(model_cls, prefix: str) -> str:
@@ -79,6 +174,9 @@ class RFQListView(RoleRequiredMixin, View):
 
         paginator = Paginator(qs, 15)
         page_obj = paginator.get_page(request.GET.get("page"))
+        is_zh = _is_zh_request(request)
+        for r in page_obj:
+            _attach_rfq_i18n(r, is_zh)
 
         return render(
             request,
@@ -130,28 +228,28 @@ class RFQCreateView(RoleRequiredMixin, View):
         form = RFQCreateForm(request.POST)
         source_product_id = (request.POST.get("source_product_id") or request.GET.get("product") or "").strip()
         if form.is_valid():
+            src_prod = Product.objects.filter(pk=int(source_product_id)).first() if source_product_id.isdigit() else None
             obj = form.save(commit=False)
             obj.buyer = request.user
             obj.company = request.user.company
             obj.number = _next_unique_number(Request, "TR")
+            obj.title_translated = _auto_translate_rfq_title(obj.title, src_prod=src_prod)
             obj.save()
 
             # Notify target supplier company when initiated from M2 catalog product
-            if source_product_id.isdigit():
-                src_prod = Product.objects.filter(pk=int(source_product_id)).first()
-                if src_prod and src_prod.supplier_company_id != request.user.company_id:
-                    sup_users = User.objects.filter(
-                        company_id=src_prod.supplier_company_id,
-                        role__code="supplier",
-                        is_active=True,
+            if src_prod and src_prod.supplier_company_id != request.user.company_id:
+                sup_users = User.objects.filter(
+                    company_id=src_prod.supplier_company_id,
+                    role__code="supplier",
+                    is_active=True,
+                )
+                for su in sup_users:
+                    Notification.objects.create(
+                        user=su,
+                        ntype="new_rfq",
+                        title=f"Новый запрос RFQ {obj.number} / 收到新询价单：{obj.number}",
+                        body=f"{obj.title} ({obj.qty} {obj.unit}) — {obj.company.name_ru} / {obj.company.name_cn or obj.company.name_ru}",
                     )
-                    for su in sup_users:
-                        Notification.objects.create(
-                            user=su,
-                            ntype="new_rfq",
-                            title=f"Новый запрос RFQ {obj.number} / 收到新询价单：{obj.number}",
-                            body=f"{obj.title} ({obj.qty} {obj.unit}) — {obj.company.name_ru} / {obj.company.name_cn or obj.company.name_ru}",
-                        )
 
             messages.success(request, f"Запрос цены {obj.number} создан. / 询价单 {obj.number} 已发布。")
             return redirect("procurement:offers", pk=obj.pk)
@@ -185,6 +283,7 @@ class OfferCompareView(RoleRequiredMixin, View):
     template_name = "procurement/offer_compare.html"
 
     def _build_context(self, request, rfq, offer_form=None):
+        _attach_rfq_i18n(rfq, _is_zh_request(request))
         today = timezone.localdate()
         sort = request.GET.get("sort", "price")
         role = request.user.role_code

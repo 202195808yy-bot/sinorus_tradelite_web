@@ -4,7 +4,10 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h4 class="fw-bold mb-1">Сравнение предложений по {{ rfq.number }} / 报价对比</h4>
-    <div class="text-muted small">{{ rfq.title }} · {% if current_lang == 'zh-hans' %}{{ rfq.company.name_cn|default:rfq.company.name_ru }}{% else %}{{ rfq.company.name_ru }}{% endif %}</div>
+    <div class="text-muted small">
+      {{ rfq.display_title }}{% if rfq.original_title_hint %} ({{ rfq.original_title_hint }}){% endif %} ·
+      {% if current_lang == 'zh-hans' %}{{ rfq.company.name_cn|default:rfq.company.name_ru }}{% else %}{{ rfq.company.name_ru }}{% endif %}
+    </div>
   </div>
   <div class="d-flex flex-wrap gap-2">
     {% if can_submit_offer %}
@@ -34,7 +37,7 @@
   <div class="col-md-3">
     <div class="tl-card p-3 h-100">
       <div class="small text-muted">Объём / 采购数量</div>
-      <div class="fw-bold fs-5">{{ rfq.qty }} {{ rfq.unit }}</div>
+      <div class="fw-bold fs-5">{{ rfq.qty|floatformat:"-3" }} {{ rfq.display_unit }}</div>
       {% if rfq.qty_min or rfq.qty_max %}
       <div class="small text-muted">Диапазон: {{ rfq.qty_min|default:"—" }} – {{ rfq.qty_max|default:"—" }}</div>
       {% endif %}
