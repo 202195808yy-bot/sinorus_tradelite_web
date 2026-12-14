@@ -7,7 +7,9 @@
     <div class="small text-muted">Всего счетов / 共计账单: {{ total_payments }}</div>
   </div>
   <div class="d-flex flex-wrap gap-2">
+    {% if user_role in "supplier finance" %}
     <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createPaymentModal">+ Выставить счёт / 创建新账单</button>
+    {% endif %}
     <a href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&export=csv" class="btn btn-outline-secondary btn-sm">⬇ {% if current_lang == 'zh-hans' %}导出 CSV{% else %}Экспорт CSV{% endif %}</a>
     <a href="{% url 'finance:analytics' %}" class="btn btn-outline-primary btn-sm">К аналитике / 经营图表</a>
   </div>
@@ -77,7 +79,7 @@
           </td>
           <td class="text-end text-nowrap">
             <a href="{% url 'finance:invoice_print' p.pk %}" class="btn btn-sm btn-outline-secondary">🖨 {% if current_lang == 'zh-hans' %}打印发票{% else %}Счёт PDF{% endif %}</a>
-            {% if p.status != "confirmed" and user_role in "buyer finance admin" %}
+            {% if p.status != "confirmed" and user_role in "buyer finance" %}
             <form method="post" class="d-inline">
               {% csrf_token %}
               <input type="hidden" name="confirm_id" value="{{ p.pk }}">

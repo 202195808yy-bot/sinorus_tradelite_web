@@ -13,7 +13,7 @@
     {% if user_role == "buyer" %}
     <a href="{% url 'procurement:create' %}" class="btn btn-primary btn-sm">+ Создать запрос RFQ / 新建询价</a>
     {% endif %}
-    {% if user_role in "supplier logistics admin" %}
+    {% if user_role in "supplier logistics" %}
     <a href="{% url 'logistics:create' %}" class="btn btn-outline-primary btn-sm">+ Новая отгрузка / 新增运单</a>
     {% endif %}
     {% if user_role in "finance admin" %}

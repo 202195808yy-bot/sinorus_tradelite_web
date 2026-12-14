@@ -47,7 +47,7 @@
     </div>
   </div>
 
-  {% if user_role in "supplier logistics customs admin" %}
+  {% if user_role in "supplier logistics customs" and shipment.status != "delivered" %}
   <div class="col-lg-5">
     <div class="tl-card p-4">
       <h6 class="fw-bold mb-3">Добавить событие маршрута / 新增轨迹节点</h6>

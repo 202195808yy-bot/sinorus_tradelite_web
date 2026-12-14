@@ -3,7 +3,7 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="fw-bold mb-0">Реестр партий отгрузки / 发运批次列表</h4>
-  {% if user_role in "supplier logistics admin" %}
+  {% if user_role in "supplier logistics" %}
   <a href="{% url 'logistics:create' %}" class="btn btn-primary">+ Новая отгрузка / 新增运单</a>
   {% endif %}
 </div>

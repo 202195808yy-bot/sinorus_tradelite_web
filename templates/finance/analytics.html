@@ -8,25 +8,26 @@
 
 <div class="row g-3 mb-4">
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Объём заказов / 订单总额</div>
-      <div class="tl-kpi-value">{{ summary.total_volume|default:0 }}</div>
+      <div class="tl-kpi-value">{{ summary.total_volume|default:0|floatformat:2 }} <span class="fs-6 fw-normal text-muted">CNY</span></div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Подтверждённые оплаты / 已确认回款</div>
-      <div class="tl-kpi-value text-success">{{ confirmed_paid }}</div>
+      <div class="tl-kpi-value text-success">{{ confirmed_paid|floatformat:2 }} <span class="fs-6 fw-normal text-muted">CNY</span></div>
+      <div class="small text-muted">{% if current_lang == 'zh-hans' %}回款率：{{ collection_rate }}%{% else %}Оплачено: {{ collection_rate }}%{% endif %}</div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Всего заказов / 订单总数</div>
       <div class="tl-kpi-value">{{ summary.total_count|default:0 }}</div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="tl-card p-3">
+    <div class="tl-card p-3 h-100">
       <div class="small text-muted">Инциденты / 异常总数</div>
       <div class="tl-kpi-value text-danger">{{ incidents_count }}</div>
     </div>
@@ -37,13 +38,17 @@
   <div class="col-lg-7">
     <div class="tl-card p-4 h-100">
       <h6 class="fw-bold mb-3">Объём заказов по статусам / 各状态订单金额分布</h6>
-      <canvas id="ordersStatusChart" height="140"></canvas>
+      <div style="position: relative; height: 260px;">
+        <canvas id="ordersStatusChart"></canvas>
+      </div>
     </div>
   </div>
   <div class="col-lg-5">
     <div class="tl-card p-4 h-100">
       <h6 class="fw-bold mb-3">Структура платежей / 付款状态分布</h6>
-      <canvas id="paymentsStatusChart" height="140"></canvas>
+      <div style="position: relative; height: 260px;">
+        <canvas id="paymentsStatusChart"></canvas>
+      </div>
     </div>
   </div>
 </div>
@@ -51,14 +56,14 @@
 <div class="tl-card p-3">
   <h6 class="fw-bold mb-3">Сводная таблица по статусам заказов / 订单状态汇总表</h6>
   <div class="table-responsive">
-    <table class="table table-hover mb-0">
+    <table class="table table-hover mb-0 small">
       <thead><tr><th>Статус</th><th>Кол-во заказов</th><th>Сумма</th></tr></thead>
       <tbody>
         {% for row in by_status %}
         <tr>
-          <td><span class="badge bg-primary">{{ row.status }}</span></td>
+          <td><span class="badge bg-primary">{{ row.status_label }}</span></td>
           <td>{{ row.cnt }}</td>
-          <td class="fw-semibold">{{ row.amt|default:0 }}</td>
+          <td class="fw-semibold">{{ row.amt|default:0|floatformat:2 }} CNY</td>
         </tr>
         {% empty %}
         <tr><td colspan="3" class="text-muted text-center py-3">Нет данных. / 暂无数据。</td></tr>
@@ -86,13 +91,14 @@ document.addEventListener("DOMContentLoaded", () => {
       data: {
         labels: data.order_labels,
         datasets: [{
-          label: "Сумма заказов / 订单金额",
+          label: data.order_dataset_label || "订单金额",
           data: data.order_amounts,
           backgroundColor: "#1565C0",
-          borderRadius: 6
+          borderRadius: 6,
+          maxBarThickness: 64
         }]
       },
-      options: { responsive: true, plugins: { legend: { display: false } } }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
   }
 
@@ -107,7 +113,7 @@ document.addEventListener("DOMContentLoaded", () => {
           backgroundColor: ["#2E7D32", "#ED6C02", "#1565C0", "#C62828", "#64748B"]
         }]
       },
-      options: { responsive: true }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
     });
   }
 });

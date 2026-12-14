@@ -142,6 +142,16 @@ class OrderListView(LoginRequiredMixin, View):
         )
 
 
+STAGE_ALLOWED_ROLES = {
+    "RFQ_CONFIRMED": ("supplier",),
+    "PRODUCTION": ("supplier",),
+    "PACKAGING": ("supplier",),
+    "DISPATCHED": ("supplier", "logistics"),
+    "CUSTOMS": ("customs",),
+    "DELIVERED": ("logistics",),
+}
+
+
 class OrderDetailView(LoginRequiredMixin, View):
     """P-12: Order detail card with 6 fulfillment stages, status sync, and linked tabs."""
     template_name = "orders/order_detail.html"
@@ -154,12 +164,20 @@ class OrderDetailView(LoginRequiredMixin, View):
             pk=pk,
         )
         stages = list(order.stages.all().order_by("planned_date", "id"))
+        role = request.user.role_code
+        is_order_open = order.status not in (Order.Status.COMPLETED, Order.Status.CANCELLED)
         for st in stages:
             st.display_label = STAGE_LABELS.get(st.stage_code, st.stage_code)
+            st.can_update = is_order_open and st.status != OrderStage.Status.COMPLETED and role in STAGE_ALLOWED_ROLES.get(st.stage_code, ())
         total_stages = len(stages)
         done_stages = sum(1 for st in stages if st.status == OrderStage.Status.COMPLETED)
         progress_pct = int((done_stages / total_stages) * 100) if total_stages else 0
         open_incidents_count = sum(1 for inc in order.incidents.all() if inc.status == "open")
+        can_complete_order = (
+            order.status == Order.Status.DELIVERED
+            and role == "buyer"
+            and order.buyer_company_id == request.user.company_id
+        )
         return render(
             request,
             self.template_name,
@@ -170,7 +188,8 @@ class OrderDetailView(LoginRequiredMixin, View):
                 "done_stages": done_stages,
                 "progress_pct": progress_pct,
                 "open_incidents_count": open_incidents_count,
-                "can_commercial": request.user.role_code in COMMERCIAL_ROLES,
+                "can_commercial": role in COMMERCIAL_ROLES,
+                "can_complete_order": can_complete_order,
             },
         )
 
@@ -180,10 +199,8 @@ class OrderDetailView(LoginRequiredMixin, View):
         action = request.POST.get("action", "update_stage")
 
         if action == "complete_order":
-            if request.user.role_code not in ("buyer", "admin"):
-                raise PermissionDenied("Только покупатель или администратор может закрыть заказ.")
-            if request.user.role_code == "buyer" and order.buyer_company_id != request.user.company_id:
-                raise PermissionDenied("Можно завершать только заказы своей компании.")
+            if request.user.role_code != "buyer" or order.buyer_company_id != request.user.company_id:
+                raise PermissionDenied("Подтвердить завершение заказа может только компания-покупатель.")
             if order.status != Order.Status.DELIVERED:
                 messages.warning(request, "Завершить заказ можно после этапа доставки (DELIVERED). / 订单送达后方可确认结清。")
                 return redirect("orders:detail", pk=order.pk)
@@ -202,9 +219,9 @@ class OrderDetailView(LoginRequiredMixin, View):
             return redirect("orders:detail", pk=order.pk)
 
         stage = get_object_or_404(OrderStage, pk=stage_id, order=order)
-        allowed_stage_roles = ("supplier", "logistics", "customs", "admin")
-        if request.user.role_code not in allowed_stage_roles:
-            raise PermissionDenied("Недостаточно прав для обновления этапа заказа.")
+        allowed_for_stage = STAGE_ALLOWED_ROLES.get(stage.stage_code, ())
+        if request.user.role_code not in allowed_for_stage:
+            raise PermissionDenied("Недостаточно прав для обновления этого этапа заказа.")
 
         new_status = request.POST.get("stage_status", OrderStage.Status.COMPLETED)
         valid_statuses = {c[0] for c in OrderStage.Status.choices}

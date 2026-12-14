@@ -2,7 +2,7 @@
 {% block title %}Инциденты {{ order.number }} — SinoRus TradeLite{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Инциденты по заказу {{ order.number }} / 订单异常管理</h4>
+  <h4 class="fw-bold mb-0">{% if current_lang == 'zh-hans' %}订单 {{ order.number }} 异常管理{% else %}Инциденты по заказу {{ order.number }}{% endif %}</h4>
   <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
 </div>
 
@@ -26,18 +26,38 @@
       <div class="border-bottom py-3 d-flex justify-content-between align-items-start gap-3">
         <div>
           <div class="d-flex align-items-center gap-2 mb-1">
-            <strong>#{{ inc.pk }} · {{ inc.incident_type }}</strong>
+            <strong>
+              {% if inc.incident_type == 'damage' %}
+                {% if current_lang == 'zh-hans' %}货物受损{% else %}Повреждение груза{% endif %}
+              {% elif inc.incident_type == 'delay' %}
+                {% if current_lang == 'zh-hans' %}口岸延误{% else %}Задержка на границе{% endif %}
+              {% elif inc.incident_type == 'doc_mismatch' %}
+                {% if current_lang == 'zh-hans' %}单证不符{% else %}Расхождение в документах{% endif %}
+              {% elif inc.incident_type == 'packaging_check' %}
+                {% if current_lang == 'zh-hans' %}包装复核{% else %}Проверка упаковки{% endif %}
+              {% elif inc.incident_type == 'other' %}
+                {% if current_lang == 'zh-hans' %}其他异常{% else %}Прочее{% endif %}
+              {% else %}
+                {{ inc.incident_type }}
+              {% endif %}
+            </strong>
             <span class="badge {% if inc.status == 'resolved' %}bg-success{% else %}bg-warning text-dark{% endif %}">
               {% if inc.status == 'resolved' %}Закрыт / 已处理{% else %}Открыт / 待处理{% endif %}
             </span>
           </div>
-          <div class="small mb-1">{{ inc.description }}</div>
+          <div class="small mb-1 js-inc-desc">{{ inc.description }}</div>
+          <div class="small text-primary mb-1 d-none js-inc-trans"></div>
           {% if inc.photo_url %}
           <div class="small"><a href="{{ inc.photo_url }}" target="_blank" rel="noopener">Фото / 现场照片</a></div>
           {% endif %}
-          <div class="small text-muted">
-            Автор: {{ inc.reporter.full_name|default:inc.reporter.username }} · {{ inc.created_at|date:"Y-m-d H:i" }}
-            {% if inc.resolved_at %} · Закрыт: {{ inc.resolved_at|date:"Y-m-d H:i" }}{% endif %}
+          <div class="small text-muted d-flex flex-wrap align-items-center gap-2">
+            <span>
+              Автор: {{ inc.reporter.full_name|default:inc.reporter.username }} · {{ inc.created_at|date:"Y-m-d H:i" }}
+              {% if inc.resolved_at %} · Закрыт: {{ inc.resolved_at|date:"Y-m-d H:i" }}{% endif %}
+            </span>
+            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none js-translate-inc">
+              {% if current_lang == 'zh-hans' %}🌐 翻译为中文{% else %}🌐 Перевести на RU{% endif %}
+            </button>
           </div>
         </div>
         {% if inc.status != 'resolved' %}
@@ -45,7 +65,9 @@
           {% csrf_token %}
           <input type="hidden" name="action" value="resolve">
           <input type="hidden" name="incident_id" value="{{ inc.pk }}">
-          <button type="submit" class="btn btn-sm btn-outline-success">Закрыть / 标记已解决</button>
+          <button type="submit" class="btn btn-sm btn-outline-success"
+                  data-confirm-zh="确认将该异常记录标记为已处理关闭吗？"
+                  data-confirm-ru="Отметить этот инцидент как закрытый?">Закрыть / 标记已解决</button>
         </form>
         {% endif %}
       </div>
@@ -55,4 +77,47 @@
     </div>
   </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  document.querySelectorAll(".js-translate-inc").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const card = btn.closest(".border-bottom");
+      const descEl = card && card.querySelector(".js-inc-desc");
+      const transEl = card && card.querySelector(".js-inc-trans");
+      const csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
+      if (!descEl || !transEl) return;
+      const text = descEl.textContent.trim();
+      if (!text) return;
+      const hasCyr = /[А-Яа-яЁё]/.test(text);
+      const isZhUI = document.body.dataset.lang === "zh-hans";
+      const srcLang = hasCyr ? "ru-RU" : "zh-CN";
+      const dstLang = isZhUI ? "zh-CN" : "ru-RU";
+      if (srcLang === dstLang) {
+        transEl.textContent = text;
+        transEl.classList.remove("d-none");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append("text", text);
+        fd.append("src_lang", srcLang);
+        fd.append("dst_lang", dstLang);
+        const resp = await fetch("{% url 'comms:translate_preview' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": csrf ? csrf.value : "" },
+          body: fd,
+        });
+        const data = await resp.json();
+        if (data.translated) {
+          transEl.textContent = data.translated;
+          transEl.classList.remove("d-none");
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+</script>
 {% endblock %}

@@ -1,5 +1,6 @@
 import csv
 from decimal import Decimal
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -7,7 +8,7 @@ from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.views import View
 
 from comms.models import Notification
@@ -42,12 +43,34 @@ class AnalyticsView(RoleRequiredMixin, View):
         confirmed_paid = payments_qs.filter(status=Payment.Status.CONFIRMED).aggregate(s=Sum("amount"))["s"] or Decimal("0")
         incidents_count = Incident.objects.filter(order__in=orders_qs).count()
 
+        cookie_lang = request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME)
+        current_lang = cookie_lang if cookie_lang in ("ru", "zh-hans", "en") else (translation.get_language() or "ru")
+        is_zh = current_lang == "zh-hans"
+
+        def _pick(pair_label):
+            if " / " in pair_label:
+                ru, cn = pair_label.split(" / ", 1)
+                return cn.strip() if is_zh else ru.strip()
+            return pair_label
+
+        order_status_map = {code: _pick(lbl) for code, lbl in Order.Status.choices}
+        pay_status_map = {code: _pick(lbl) for code, lbl in Payment.Status.choices}
+
+        for row in by_status:
+            row["status_label"] = order_status_map.get(row["status"], row["status"])
+        for row in pay_by_status:
+            row["status_label"] = pay_status_map.get(row["status"], row["status"])
+
+        total_volume = summary.get("total_volume") or Decimal("0")
+        collection_rate = round(float(confirmed_paid) * 100 / float(total_volume), 1) if total_volume > 0 else 0
+
         chart_data = {
-            "order_labels": [row["status"] for row in by_status],
+            "order_labels": [row["status_label"] for row in by_status],
             "order_amounts": [float(row["amt"] or 0) for row in by_status],
             "order_counts": [row["cnt"] for row in by_status],
-            "pay_labels": [row["status"] for row in pay_by_status],
+            "pay_labels": [row["status_label"] for row in pay_by_status],
             "pay_amounts": [float(row["amt"] or 0) for row in pay_by_status],
+            "order_dataset_label": "订单金额 (CNY)" if is_zh else "Сумма заказов (CNY)",
         }
 
         return render(
@@ -58,6 +81,7 @@ class AnalyticsView(RoleRequiredMixin, View):
                 "by_status": by_status,
                 "pay_by_status": pay_by_status,
                 "confirmed_paid": confirmed_paid,
+                "collection_rate": collection_rate,
                 "incidents_count": incidents_count,
                 "chart_data": chart_data,
             },
@@ -124,8 +148,8 @@ class PaymentListView(RoleRequiredMixin, View):
     def post(self, request):
         confirm_id = request.POST.get("confirm_id")
         if confirm_id:
-            if request.user.role_code not in ("buyer", "finance", "admin"):
-                raise PermissionDenied("Недостаточно прав для подтверждения оплаты.")
+            if request.user.role_code not in ("buyer", "finance"):
+                raise PermissionDenied("Подтверждать оплату может только финансовый специалист или покупатель.")
             pay = get_object_or_404(
                 Payment.objects.filter(order__in=_scoped_orders(request.user)).select_related("order__supplier"),
                 pk=confirm_id,
@@ -147,6 +171,8 @@ class PaymentListView(RoleRequiredMixin, View):
                 messages.success(request, f"Платёж {pay.number} подтверждён. / 付款 {pay.number} 已确认。")
             return redirect("finance:payments")
 
+        if request.user.role_code not in ("supplier", "finance"):
+            raise PermissionDenied("Выставлять счета может только поставщик или финансовый специалист.")
         form = PaymentConfirmForm(request.POST)
         form.fields["order"].queryset = _scoped_orders(request.user).exclude(status=Order.Status.CANCELLED)
         if form.is_valid():

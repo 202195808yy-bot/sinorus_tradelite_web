@@ -16,11 +16,13 @@
       Инциденты {% if open_incidents_count %}<span class="badge bg-danger ms-1">{{ open_incidents_count }}</span>{% endif %}
     </a>
     <a href="{% url 'finance:reconciliation' order.pk %}" class="btn btn-outline-success btn-sm">Сверка</a>
-    {% if order.status == "delivered" and user_role in "buyer admin" %}
+    {% if can_complete_order %}
     <form method="post" class="d-inline">
       {% csrf_token %}
       <input type="hidden" name="action" value="complete_order">
-      <button type="submit" class="btn btn-success btn-sm">Подтвердить завершение / 确认结清</button>
+      <button type="submit" class="btn btn-success btn-sm"
+              data-confirm-zh="确认收货并结清订单「{{ order.number }}」吗？结清后履约阶段将锁定归档。"
+              data-confirm-ru="Подтвердить завершение заказа «{{ order.number }}»? После закрытия этапы будут заблокированы.">Подтвердить завершение / 确认结清</button>
     </form>
     {% endif %}
   </div>
@@ -86,7 +88,7 @@
             </span>
           </td>
           <td class="text-end text-nowrap">
-            {% if st.status != 'completed' and user_role in "supplier logistics customs admin" %}
+            {% if st.can_update %}
             <form method="post" class="d-inline">
               {% csrf_token %}
               <input type="hidden" name="action" value="update_stage">

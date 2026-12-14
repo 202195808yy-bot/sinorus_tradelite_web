@@ -69,8 +69,8 @@ class ShipmentListView(RoleRequiredMixin, View):
 
 
 class ShipmentCreateView(RoleRequiredMixin, View):
-    """Create a new cross-border shipment batch for an order."""
-    allowed_roles = ("supplier", "logistics", "admin")
+    """Create a new cross-border shipment batch for an order (Supplier / Logistics only)."""
+    allowed_roles = ("supplier", "logistics")
     template_name = "logistics/shipment_form.html"
 
     def get(self, request):
@@ -120,8 +120,8 @@ class ShipmentDetailView(RoleRequiredMixin, View):
             Shipment.objects.filter(order__in=_scoped_orders(request.user)).select_related("order", "order__buyer"),
             pk=pk,
         )
-        if request.user.role_code not in ("supplier", "logistics", "customs", "admin"):
-            raise PermissionDenied("Недостаточно прав для обновления трекинга.")
+        if request.user.role_code not in ("supplier", "logistics", "customs"):
+            raise PermissionDenied("Обновлять трекинг могут только логистический оператор, поставщик или таможенный представитель.")
         if shipment.status == "delivered":
             messages.warning(request, "Отгрузка уже доставлена и закрыта для новых событий. / 该运单已签收完成，不可再回退或追加轨迹。")
             return redirect("logistics:detail", pk=shipment.pk)

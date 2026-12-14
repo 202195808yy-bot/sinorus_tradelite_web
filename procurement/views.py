@@ -217,7 +217,7 @@ class OfferCompareView(RoleRequiredMixin, View):
             and linked_order is None
         )
         can_accept_offer = (
-            (role == "admin" or is_rfq_owner)
+            is_rfq_owner
             and rfq.status not in (Request.Status.CONFIRMED, Request.Status.CANCELLED)
             and linked_order is None
         )
@@ -276,9 +276,9 @@ class OfferCompareView(RoleRequiredMixin, View):
         rfq = get_object_or_404(Request.objects.select_related("buyer", "company"), pk=pk)
         action = request.POST.get("action")
 
-        if action == "accept_offer" and request.user.role_code in ("buyer", "admin"):
-            if request.user.role_code == "buyer" and rfq.company_id != request.user.company_id:
-                raise PermissionDenied("Можно утверждать предложения только по запросам своей компании.")
+        if action == "accept_offer":
+            if request.user.role_code != "buyer" or rfq.company_id != request.user.company_id:
+                raise PermissionDenied("Утверждать предложения может только компания-покупатель, создавшая RFQ.")
             if rfq.status == Request.Status.CANCELLED:
                 messages.warning(request, "Нельзя подтвердить предложение по отменённому RFQ. / 已取消的询价单无法选定报价。")
                 return redirect("procurement:offers", pk=rfq.pk)

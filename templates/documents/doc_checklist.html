@@ -8,7 +8,7 @@
   </div>
   <div class="d-flex gap-2">
     <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
-    {% if user_role in "buyer supplier logistics customs admin" %}
+    {% if user_role in "buyer supplier logistics customs" %}
     <a href="{% url 'orders:documents_upload' order.pk %}" class="btn btn-primary btn-sm">+ Загрузить документ / 上传单证</a>
     {% endif %}
   </div>
@@ -86,7 +86,7 @@
                 {% if d.file or d.file_url %}
                 <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл / 下载</a>
                 {% endif %}
-                {% if user_role in "customs admin" and d.status == "uploaded" %}
+                {% if user_role == "customs" and d.status == "uploaded" %}
                 <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
                   {% csrf_token %}
                   <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">

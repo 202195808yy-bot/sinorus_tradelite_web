@@ -113,7 +113,7 @@ class DocumentChecklistView(LoginRequiredMixin, View):
 
 class DocumentUploadView(RoleRequiredMixin, View):
     """P-17: Upload trade document with SHA-256 deduplication and customs verify/reject."""
-    allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
+    allowed_roles = ("buyer", "supplier", "logistics", "customs")
     template_name = "documents/doc_upload.html"
 
     def get(self, request, pk):
@@ -130,8 +130,8 @@ class DocumentUploadView(RoleRequiredMixin, View):
             if blocked:
                 return blocked
         if verify_id or reject_id:
-            if request.user.role_code not in ("customs", "admin"):
-                raise PermissionDenied("Только таможенный представитель или администратор может проверять документы.")
+            if request.user.role_code != "customs":
+                raise PermissionDenied("Проверять и отклонять документы может только таможенный представитель.")
             target_id = verify_id or reject_id
             doc = get_object_or_404(Document.objects.select_related("doc_type", "uploaded_by"), pk=target_id, order=order)
             if doc.status != "uploaded":

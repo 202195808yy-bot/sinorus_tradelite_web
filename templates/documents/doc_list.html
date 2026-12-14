@@ -73,7 +73,7 @@
             {% if d.file or d.file_url %}
             <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл / 下载</a>
             {% endif %}
-            {% if user_role in "customs admin" and d.status == "uploaded" %}
+            {% if user_role == "customs" and d.status == "uploaded" %}
             <form method="post" action="{% url 'orders:documents_upload' d.order.pk %}" class="d-inline">
               {% csrf_token %}
               <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">
