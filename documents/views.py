@@ -73,7 +73,7 @@ class DocumentChecklistView(LoginRequiredMixin, View):
     template_name = "documents/doc_checklist.html"
 
     def get(self, request, pk):
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         today = timezone.localdate()
         expiring_cutoff = today + timedelta(days=30)
 
@@ -117,11 +117,11 @@ class DocumentUploadView(RoleRequiredMixin, View):
     template_name = "documents/doc_upload.html"
 
     def get(self, request, pk):
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         return render(request, self.template_name, {"order": order, "form": DocumentUploadForm(order=order)})
 
     def post(self, request, pk):
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
 
         verify_id = request.POST.get("verify_doc_id")
         reject_id = request.POST.get("reject_doc_id")
@@ -134,6 +134,9 @@ class DocumentUploadView(RoleRequiredMixin, View):
                 raise PermissionDenied("Только таможенный представитель или администратор может проверять документы.")
             target_id = verify_id or reject_id
             doc = get_object_or_404(Document.objects.select_related("doc_type", "uploaded_by"), pk=target_id, order=order)
+            if doc.status != "uploaded":
+                messages.warning(request, "Статус этого документа уже зафиксирован. / 该单证已完成审核归档，不可重复变更状态。")
+                return redirect("orders:documents", pk=order.pk)
             doc.status = "verified" if verify_id else "rejected"
             doc.verified_by = request.user
             doc.verified_at = timezone.now()
@@ -187,7 +190,7 @@ class DocumentDownloadView(LoginRequiredMixin, View):
     """Authenticated document download endpoint."""
 
     def get(self, request, pk):
-        doc = get_object_or_404(Document, pk=pk)
+        doc = get_object_or_404(Document.objects.filter(order__in=_scoped_orders(request.user)), pk=pk)
         if doc.file:
             try:
                 return FileResponse(doc.file.open("rb"), as_attachment=True, filename=doc.file.name.split("/")[-1])

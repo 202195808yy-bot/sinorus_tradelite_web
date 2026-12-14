@@ -78,10 +78,13 @@ class ShipmentCreateView(RoleRequiredMixin, View):
         order_id = request.GET.get("order")
         if order_id:
             initial["order"] = order_id
-        return render(request, self.template_name, {"form": ShipmentCreateForm(initial=initial)})
+        form = ShipmentCreateForm(initial=initial)
+        form.fields["order"].queryset = _scoped_orders(request.user).exclude(status="cancelled")
+        return render(request, self.template_name, {"form": form})
 
     def post(self, request):
         form = ShipmentCreateForm(request.POST)
+        form.fields["order"].queryset = _scoped_orders(request.user).exclude(status="cancelled")
         if form.is_valid():
             sh = form.save(commit=False)
             sh.number = _next_shipment_number()
@@ -100,7 +103,10 @@ class ShipmentDetailView(RoleRequiredMixin, View):
     template_name = "logistics/shipment_detail.html"
 
     def get(self, request, pk):
-        shipment = get_object_or_404(Shipment.objects.select_related("order", "carrier"), pk=pk)
+        shipment = get_object_or_404(
+            Shipment.objects.filter(order__in=_scoped_orders(request.user)).select_related("order", "carrier"),
+            pk=pk,
+        )
         events = shipment.events.select_related("created_by").order_by("-event_at")
         return render(
             request,
@@ -110,9 +116,15 @@ class ShipmentDetailView(RoleRequiredMixin, View):
 
     @transaction.atomic
     def post(self, request, pk):
-        shipment = get_object_or_404(Shipment.objects.select_related("order", "order__buyer"), pk=pk)
+        shipment = get_object_or_404(
+            Shipment.objects.filter(order__in=_scoped_orders(request.user)).select_related("order", "order__buyer"),
+            pk=pk,
+        )
         if request.user.role_code not in ("supplier", "logistics", "customs", "admin"):
             raise PermissionDenied("Недостаточно прав для обновления трекинга.")
+        if shipment.status == "delivered":
+            messages.warning(request, "Отгрузка уже доставлена и закрыта для новых событий. / 该运单已签收完成，不可再回退或追加轨迹。")
+            return redirect("logistics:detail", pk=shipment.pk)
 
         form = TrackingEventForm(request.POST)
         if form.is_valid():

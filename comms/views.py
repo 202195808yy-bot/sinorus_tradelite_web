@@ -91,7 +91,7 @@ class DealChatView(LoginRequiredMixin, View):
         return thread
 
     def get(self, request, pk):
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         thread = self._get_or_create_thread(order, request.user)
         q = request.GET.get("q", "").strip()
         msgs = thread.messages.select_related("sender").order_by("created_at")
@@ -121,7 +121,7 @@ class DealChatView(LoginRequiredMixin, View):
         blocked = check_consent_blocked(request)
         if blocked:
             return blocked
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         thread = self._get_or_create_thread(order, request.user)
         form = MessageForm(request.POST)
         if form.is_valid():

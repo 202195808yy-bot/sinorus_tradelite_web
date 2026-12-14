@@ -148,7 +148,8 @@ class OrderDetailView(LoginRequiredMixin, View):
 
     def get(self, request, pk):
         order = get_object_or_404(
-            Order.objects.select_related("buyer_company", "supplier_company", "request", "offer")
+            _scoped_orders(request.user)
+            .select_related("buyer_company", "supplier_company", "request", "offer")
             .prefetch_related("stages__actor", "shipments", "documents", "payments", "incidents"),
             pk=pk,
         )
@@ -175,12 +176,14 @@ class OrderDetailView(LoginRequiredMixin, View):
 
     @transaction.atomic
     def post(self, request, pk):
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         action = request.POST.get("action", "update_stage")
 
         if action == "complete_order":
             if request.user.role_code not in ("buyer", "admin"):
                 raise PermissionDenied("Только покупатель или администратор может закрыть заказ.")
+            if request.user.role_code == "buyer" and order.buyer_company_id != request.user.company_id:
+                raise PermissionDenied("Можно завершать только заказы своей компании.")
             if order.status != Order.Status.DELIVERED:
                 messages.warning(request, "Завершить заказ можно после этапа доставки (DELIVERED). / 订单送达后方可确认结清。")
                 return redirect("orders:detail", pk=order.pk)
@@ -188,6 +191,10 @@ class OrderDetailView(LoginRequiredMixin, View):
             order.version = F("version") + 1
             order.save(update_fields=["status", "version", "updated_at"])
             messages.success(request, f"Заказ {order.number} успешно завершён. / 订单 {order.number} 已结清完成。")
+            return redirect("orders:detail", pk=order.pk)
+
+        if order.status in (Order.Status.COMPLETED, Order.Status.CANCELLED):
+            messages.warning(request, "Завершённый или отменённый заказ заблокирован для изменения этапов. / 已结清或已取消的订单不可再修改履约阶段。")
             return redirect("orders:detail", pk=order.pk)
 
         stage_id = request.POST.get("stage_id")
@@ -226,7 +233,7 @@ class IncidentView(RoleRequiredMixin, View):
     template_name = "orders/incident_form.html"
 
     def get(self, request, pk):
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         incidents = order.incidents.select_related("reporter").order_by("-created_at")
         return render(
             request,
@@ -236,7 +243,7 @@ class IncidentView(RoleRequiredMixin, View):
 
     @transaction.atomic
     def post(self, request, pk):
-        order = get_object_or_404(Order, pk=pk)
+        order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         action = request.POST.get("action", "create")
 
         if action == "resolve":

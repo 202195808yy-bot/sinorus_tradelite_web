@@ -65,7 +65,7 @@ class DashboardView(LoginRequiredMixin, View):
         active_shipments_qs = shipments_qs.exclude(status="delivered")
         active_shipments = active_shipments_qs.count()
 
-        docs_qs = Document.objects.filter(order__in=orders_qs)
+        docs_qs = Document.objects.filter(order__in=orders_qs).exclude(status="rejected")
         expiring_docs_qs = docs_qs.filter(expires_at__isnull=False, expires_at__lte=expiring_cutoff)
         expiring_docs = expiring_docs_qs.count()
 

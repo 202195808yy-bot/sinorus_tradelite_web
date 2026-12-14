@@ -104,6 +104,8 @@ class PaymentListView(RoleRequiredMixin, View):
             return self._export_csv(qs)
         paginator = Paginator(qs, 15)
         page_obj = paginator.get_page(request.GET.get("page"))
+        form = PaymentConfirmForm()
+        form.fields["order"].queryset = _scoped_orders(request.user).exclude(status=Order.Status.CANCELLED)
         return render(
             request,
             self.template_name,
@@ -111,7 +113,7 @@ class PaymentListView(RoleRequiredMixin, View):
                 "payments": page_obj,
                 "page_obj": page_obj,
                 "total_payments": paginator.count,
-                "form": PaymentConfirmForm(),
+                "form": form,
                 "status_choices": Payment.Status.choices,
                 "active_status": active_status,
                 "q": q,
@@ -124,7 +126,10 @@ class PaymentListView(RoleRequiredMixin, View):
         if confirm_id:
             if request.user.role_code not in ("buyer", "finance", "admin"):
                 raise PermissionDenied("Недостаточно прав для подтверждения оплаты.")
-            pay = get_object_or_404(Payment.objects.select_related("order__supplier"), pk=confirm_id)
+            pay = get_object_or_404(
+                Payment.objects.filter(order__in=_scoped_orders(request.user)).select_related("order__supplier"),
+                pk=confirm_id,
+            )
             if pay.status != Payment.Status.CONFIRMED:
                 pay.status = Payment.Status.CONFIRMED
                 pay.paid_at = timezone.now()
@@ -143,6 +148,7 @@ class PaymentListView(RoleRequiredMixin, View):
             return redirect("finance:payments")
 
         form = PaymentConfirmForm(request.POST)
+        form.fields["order"].queryset = _scoped_orders(request.user).exclude(status=Order.Status.CANCELLED)
         if form.is_valid():
             pay = form.save()
             messages.success(request, f"Счёт {pay.number} создан. / 账单 {pay.number} 已创建。")
@@ -172,7 +178,10 @@ class ReconciliationView(RoleRequiredMixin, View):
     template_name = "finance/reconciliation.html"
 
     def get(self, request, pk):
-        order = get_object_or_404(Order.objects.select_related("buyer_company", "supplier_company"), pk=pk)
+        order = get_object_or_404(
+            _scoped_orders(request.user).select_related("buyer_company", "supplier_company"),
+            pk=pk,
+        )
         payments = order.payments.select_related("confirmed_by").order_by("-updated_at")
         paid_total = payments.filter(status=Payment.Status.CONFIRMED).aggregate(s=Sum("amount"))["s"] or Decimal("0")
         pending_total = payments.filter(status__in=[Payment.Status.PENDING, Payment.Status.PARTIAL]).aggregate(s=Sum("amount"))["s"] or Decimal("0")
@@ -199,7 +208,9 @@ class InvoicePrintView(RoleRequiredMixin, View):
 
     def get(self, request, pk):
         payment = get_object_or_404(
-            Payment.objects.select_related("order", "order__buyer_company", "order__supplier_company", "confirmed_by"),
+            Payment.objects.filter(order__in=_scoped_orders(request.user)).select_related(
+                "order", "order__buyer_company", "order__supplier_company", "confirmed_by"
+            ),
             pk=pk,
         )
         return render(
