@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
@@ -181,11 +182,14 @@ class TasksCenterView(LoginRequiredMixin, View):
             qs = qs.filter(is_read=False)
         if ntype:
             qs = qs.filter(ntype=ntype)
+        paginator = Paginator(qs, 10)
+        page_obj = paginator.get_page(request.GET.get("page"))
         return render(
             request,
             self.template_name,
             {
-                "notifications": qs[:100],
+                "notifications": page_obj,
+                "page_obj": page_obj,
                 "active_filter": flt,
                 "active_ntype": ntype,
                 "unread_count": unread_count,
