@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 
+from accounts.models import User
 from comms.models import Notification
 from core.permissions import RoleRequiredMixin, check_consent_blocked
 from core.views import _scoped_orders
@@ -96,7 +97,7 @@ class DocumentListView(LoginRequiredMixin, View):
                 "active_status": status_filter,
                 "q": q,
                 "incomplete_orders": incomplete_orders,
-                "can_upload_docs": request.user.role_code in ("buyer", "supplier", "logistics", "customs"),
+                "can_upload_docs": request.user.role_code in ("buyer", "supplier", "logistics"),
             },
         )
 
@@ -150,6 +151,8 @@ class DocumentUploadView(RoleRequiredMixin, View):
     template_name = "documents/doc_upload.html"
 
     def get(self, request, pk):
+        if request.user.role_code == "customs":
+            raise PermissionDenied("Таможенный представитель проверяет документы, а не загружает их. / 报关代理专职审核单证，不直接上传商业单证。")
         order = get_object_or_404(_scoped_orders(request.user), pk=pk)
         return render(request, self.template_name, {"order": order, "form": DocumentUploadForm(order=order)})
 
@@ -159,6 +162,8 @@ class DocumentUploadView(RoleRequiredMixin, View):
         verify_id = request.POST.get("verify_doc_id")
         reject_id = request.POST.get("reject_doc_id")
         if not verify_id and not reject_id:
+            if request.user.role_code == "customs":
+                raise PermissionDenied("Таможенный представитель проверяет документы, а не загружает их. / 报关代理专职审核单证，不直接上传商业单证。")
             blocked = check_consent_blocked(request)
             if blocked:
                 return blocked
@@ -167,8 +172,18 @@ class DocumentUploadView(RoleRequiredMixin, View):
                 raise PermissionDenied("Проверять и отклонять документы может только таможенный представитель.")
             target_id = verify_id or reject_id
             doc = get_object_or_404(Document.objects.select_related("doc_type", "uploaded_by"), pk=target_id, order=order)
+            if doc.uploaded_by_id == request.user.pk:
+                messages.warning(request, "Нельзя проверять собственный документ (принцип разделения ролей). / 禁止审核自己上传的单证（职责分离原则）。")
+                return redirect("orders:documents", pk=order.pk)
             if doc.status != "uploaded":
                 messages.warning(request, "Статус этого документа уже зафиксирован. / 该单证已完成审核归档，不可重复变更状态。")
+                return redirect("orders:documents", pk=order.pk)
+            if verify_id and doc.expires_at and doc.expires_at < timezone.localdate():
+                messages.warning(
+                    request,
+                    "Просроченный документ не может быть подтверждён — отклоните его и запросите обновлённую версию. / "
+                    "该单证已过期，无法核验通过，请驳回并要求上传方提交有效版本。",
+                )
                 return redirect("orders:documents", pk=order.pk)
             doc.status = "verified" if verify_id else "rejected"
             doc.verified_by = request.user
@@ -213,7 +228,15 @@ class DocumentUploadView(RoleRequiredMixin, View):
                 return redirect("orders:documents", pk=order.pk)
 
             doc.save()
-            messages.success(request, "Документ успешно загружен (SHA-256 проверен). / 单证上传成功。")
+            for broker in User.objects.filter(role__code="customs", is_active=True).exclude(pk=request.user.pk):
+                Notification.objects.create(
+                    user=broker,
+                    order=order,
+                    ntype="doc_uploaded",
+                    title=f"Новый документ {doc.doc_type.code} на проверку / 新单证待审核 ({doc.doc_type.code})",
+                    body=f"Заказ {order.number} — {doc.doc_type.name_ru}",
+                )
+            messages.success(request, "Документ успешно загружен (SHA-256 проверен). / 单证上传成功，已通知报关代理审核。")
             return redirect("orders:documents", pk=order.pk)
 
         return render(request, self.template_name, {"order": order, "form": form})

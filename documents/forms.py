@@ -23,4 +23,9 @@ class DocumentUploadForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["shipment"].required = False
         if order is not None:
-            self.fields["shipment"].queryset = order.shipments.all().order_by("-updated_at")
+            qs = order.shipments.all().order_by("-updated_at")
+            self.fields["shipment"].queryset = qs
+            if qs.exists():
+                self.fields["shipment"].empty_label = "— Не привязывать к отгрузке / 不关联运单（留空） —"
+            else:
+                self.fields["shipment"].empty_label = "Нет отгрузок по заказу (можно оставить пустым) / 当前订单暂无运单（可留空直接上传）"

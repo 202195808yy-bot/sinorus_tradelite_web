@@ -8,7 +8,7 @@
   </div>
   <div class="d-flex gap-2">
     <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
-    {% if user_role in "buyer supplier logistics customs" %}
+    {% if user_role in "buyer supplier logistics" %}
     <a href="{% url 'orders:documents_upload' order.pk %}" class="btn btn-primary btn-sm">+ Загрузить документ / 上传单证</a>
     {% endif %}
   </div>
@@ -86,7 +86,8 @@
                 {% if d.file or d.file_url %}
                 <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл / 下载</a>
                 {% endif %}
-                {% if user_role == "customs" and d.status == "uploaded" %}
+                {% if user_role == "customs" and d.status == "uploaded" and d.uploaded_by_id != user.pk %}
+                {% if not d.is_expired %}
                 <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
                   {% csrf_token %}
                   <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">
@@ -94,6 +95,7 @@
                           data-confirm-zh="确认核验通过单证「{{ d.doc_type.name_cn|default:d.doc_type.code }}」吗？核验通过后该单证将锁定归档。"
                           data-confirm-ru="Подтвердить проверку документа «{{ d.doc_type.name_ru }}»? После проверки документ будет зафиксирован.">Проверено / 通过</button>
                 </form>
+                {% endif %}
                 <form method="post" action="{% url 'orders:documents_upload' order.pk %}" class="d-inline">
                   {% csrf_token %}
                   <input type="hidden" name="reject_doc_id" value="{{ d.pk }}">
