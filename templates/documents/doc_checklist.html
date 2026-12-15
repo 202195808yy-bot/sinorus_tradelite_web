@@ -8,7 +8,7 @@
   </div>
   <div class="d-flex gap-2">
     <a href="{% url 'orders:detail' order.pk %}" class="btn btn-outline-secondary btn-sm">← К заказу / 返回订单</a>
-    {% if user_role in "buyer supplier logistics" %}
+    {% if can_upload_any %}
     <a href="{% url 'orders:documents_upload' order.pk %}" class="btn btn-primary btn-sm">+ Загрузить документ / 上传单证</a>
     {% endif %}
   </div>
@@ -29,7 +29,13 @@
         <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
           <div>
             <div class="fw-semibold small">{% if current_lang == 'zh-hans' %}{{ item.type.name_cn }}{% else %}{{ item.type.name_ru }}{% endif %}</div>
-            <div class="text-muted small"><code>{{ item.type.code }}</code></div>
+            <div class="text-muted small">
+              <code>{{ item.type.code }}</code>
+              <span class="ms-1">· {{ item.owner_label }}</span>
+              {% if item.can_upload and not item.present %}
+              <span class="badge bg-primary-subtle text-primary ms-1">{% if current_lang == 'zh-hans' %}需我方上传{% elif current_lang == 'en' %}Your upload{% else %}Загрузка от вас{% endif %}</span>
+              {% endif %}
+            </div>
           </div>
           {% if item.verified %}
           <span class="badge bg-success">Проверено / 已核验</span>
@@ -63,7 +69,10 @@
             <tr>
               <td>
                 <strong>{% if current_lang == 'zh-hans' %}{{ d.doc_type.name_cn }}{% else %}{{ d.doc_type.name_ru }}{% endif %}</strong>
-                <div class="small text-muted"><code>{{ d.doc_type.code }}</code>{% if d.shipment %} · {{ d.shipment.number }}{% endif %}</div>
+                <div class="small text-muted">
+                  <code>{{ d.doc_type.code }}</code>{% if d.shipment %} · {{ d.shipment.number }}{% endif %}
+                  {% if d.uploaded_by %} · {{ d.uploaded_by.get_full_name|default:d.uploaded_by.username }}{% endif %}
+                </div>
               </td>
               <td class="small">
                 <code>{{ d.file_hash|slice:":12" }}...</code>

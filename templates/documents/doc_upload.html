@@ -3,6 +3,11 @@
 {% block content %}
 <div class="tl-card p-4 mx-auto" style="max-width: 620px;">
   <h4 class="fw-bold mb-3">Загрузка документа по заказу {{ order.number }} / 单证上传</h4>
+  {% if upload_hint %}
+  <div class="alert alert-info py-2 px-3 small mb-3">
+    {{ upload_hint }}
+  </div>
+  {% endif %}
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {{ form.as_p }}

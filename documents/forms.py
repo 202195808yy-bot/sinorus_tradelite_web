@@ -1,5 +1,6 @@
 from django import forms
 from .models import Document
+from .rules import allowed_doc_types_for_role
 
 
 class DocumentUploadForm(forms.ModelForm):
@@ -19,9 +20,11 @@ class DocumentUploadForm(forms.ModelForm):
             "expires_at": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
         }
 
-    def __init__(self, *args, order=None, **kwargs):
+    def __init__(self, *args, order=None, role_code=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["shipment"].required = False
+        if role_code is not None:
+            self.fields["doc_type"].queryset = allowed_doc_types_for_role(role_code)
         if order is not None:
             qs = order.shipments.all().order_by("-updated_at")
             self.fields["shipment"].queryset = qs

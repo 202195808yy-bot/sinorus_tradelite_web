@@ -17,6 +17,12 @@ from core.views import _scoped_orders
 from orders.models import Order
 from .forms import DocumentUploadForm
 from .models import Document, DocumentType
+from .rules import (
+    allowed_doc_types_for_role,
+    can_role_upload_doc_type,
+    owner_label_for_doc_type,
+    upload_hint_for_role,
+)
 
 
 class DocumentListView(RoleRequiredMixin, View):
@@ -172,11 +178,15 @@ class DocumentChecklistView(RoleRequiredMixin, View):
         uploaded_ids = {d.doc_type_id for d in docs if d.status != "rejected"}
         verified_ids = {d.doc_type_id for d in docs if d.status == "verified"}
         required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))
+        lang = getattr(request, "LANGUAGE_CODE", "ru")
+        role_code = request.user.role_code
         checklist = [
             {
                 "type": dt,
                 "present": dt.id in uploaded_ids,
                 "verified": dt.id in verified_ids,
+                "owner_label": owner_label_for_doc_type(dt.code, lang),
+                "can_upload": can_role_upload_doc_type(role_code, dt.code),
             }
             for dt in required_types
         ]
@@ -194,6 +204,7 @@ class DocumentChecklistView(RoleRequiredMixin, View):
                 "present_count": present_count,
                 "required_count": required_count,
                 "completeness_pct": completeness_pct,
+                "can_upload_any": allowed_doc_types_for_role(role_code).exists(),
             },
         )
 
@@ -207,7 +218,16 @@ class DocumentUploadView(RoleRequiredMixin, View):
         if request.user.role_code == "customs":
             raise PermissionDenied("Таможенный представитель проверяет документы, а не загружает их. / 报关代理专职审核单证，不直接上传商业单证。")
         order = get_object_or_404(_scoped_orders(request.user), pk=pk)
-        return render(request, self.template_name, {"order": order, "form": DocumentUploadForm(order=order)})
+        lang = getattr(request, "LANGUAGE_CODE", "ru")
+        return render(
+            request,
+            self.template_name,
+            {
+                "order": order,
+                "form": DocumentUploadForm(order=order, role_code=request.user.role_code),
+                "upload_hint": upload_hint_for_role(request.user.role_code, lang),
+            },
+        )
 
     def post(self, request, pk):
         order = get_object_or_404(_scoped_orders(request.user), pk=pk)
@@ -258,9 +278,11 @@ class DocumentUploadView(RoleRequiredMixin, View):
                 messages.warning(request, f"Документ {doc.doc_type.code} отклонён — требуется повторная загрузка. / 单证已驳回。")
             return redirect("orders:documents", pk=order.pk)
 
-        form = DocumentUploadForm(request.POST, request.FILES, order=order)
+        form = DocumentUploadForm(request.POST, request.FILES, order=order, role_code=request.user.role_code)
         if form.is_valid():
             doc = form.save(commit=False)
+            if not can_role_upload_doc_type(request.user.role_code, doc.doc_type.code):
+                raise PermissionDenied("Ваша роль не уполномочена загружать данный тип документа. / 当前角色无权上传该类型单证。")
             doc.order = order
             doc.uploaded_by = request.user
             fobj = request.FILES.get("file")
@@ -292,7 +314,16 @@ class DocumentUploadView(RoleRequiredMixin, View):
             messages.success(request, "Документ успешно загружен (SHA-256 проверен). / 单证上传成功，已通知报关代理审核。")
             return redirect("orders:documents", pk=order.pk)
 
-        return render(request, self.template_name, {"order": order, "form": form})
+        lang = getattr(request, "LANGUAGE_CODE", "ru")
+        return render(
+            request,
+            self.template_name,
+            {
+                "order": order,
+                "form": form,
+                "upload_hint": upload_hint_for_role(request.user.role_code, lang),
+            },
+        )
 
 
 class DocumentDownloadView(RoleRequiredMixin, View):

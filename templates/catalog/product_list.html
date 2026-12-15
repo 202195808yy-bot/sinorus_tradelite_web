@@ -8,6 +8,10 @@
   </div>
   {% if user_role == "supplier" %}
   <a href="{% url 'catalog:create' %}" class="btn btn-primary">+ Добавить товар / 新增商品</a>
+  {% elif user_role == "buyer" %}
+  <a href="{% url 'procurement:create' %}" class="btn btn-primary">
+    {% if current_lang == 'zh-hans' %}+ 没找到商品？直接发布询价单 (RFQ){% elif current_lang == 'en' %}+ Not listed? Post Custom RFQ{% else %}+ Нет нужного товара? Создать RFQ{% endif %}
+  </a>
   {% endif %}
 </div>
 
@@ -93,7 +97,18 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">Товары не найдены. / 暂无符合条件的商品。</td></tr>
+        <tr>
+          <td colspan="6" class="text-center text-muted py-4">
+            <div class="mb-2">
+              {% if current_lang == 'zh-hans' %}暂无符合条件的商品。{% elif current_lang == 'en' %}No matching products found.{% else %}Товары не найдены.{% endif %}
+            </div>
+            {% if user_role == "buyer" %}
+            <a href="{% url 'procurement:create' %}" class="btn btn-sm btn-outline-primary">
+              {% if current_lang == 'zh-hans' %}+ 直接发布自由询价单 (RFQ){% elif current_lang == 'en' %}+ Post a Custom RFQ{% else %}+ Разместить произвольный запрос RFQ{% endif %}
+            </a>
+            {% endif %}
+          </td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>
