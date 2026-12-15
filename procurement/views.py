@@ -152,7 +152,7 @@ def _annotate_offers(offers, rfq, today):
 
 class RFQListView(RoleRequiredMixin, View):
     """P-08: List of Requests for Quotation (RFQ) with status filter, search, and pagination."""
-    allowed_roles = ("buyer", "supplier", "finance", "admin")
+    allowed_roles = ("buyer", "supplier", "admin")
     template_name = "procurement/rfq_list.html"
 
     def get(self, request):

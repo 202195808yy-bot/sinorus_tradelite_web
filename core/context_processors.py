@@ -30,8 +30,11 @@ def navigation_context(request):
     unread = Notification.objects.filter(user=user, is_read=False).count()
 
     orders_qs = Order.objects.exclude(status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED])
-    if user.company_id and role in ("buyer", "supplier"):
-        orders_qs = orders_qs.filter(Q(buyer_company_id=user.company_id) | Q(supplier_company_id=user.company_id))
+    if role in ("buyer", "supplier", "finance"):
+        if user.company_id:
+            orders_qs = orders_qs.filter(Q(buyer_company_id=user.company_id) | Q(supplier_company_id=user.company_id))
+        else:
+            orders_qs = orders_qs.none()
 
     pending_companies_count = Company.objects.filter(verified_at__isnull=True).count() if role == "admin" else 0
     company_unverified = bool(user.company_id and role != "admin" and not user.company.verified_at)

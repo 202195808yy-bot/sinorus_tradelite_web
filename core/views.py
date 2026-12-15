@@ -37,11 +37,13 @@ DJANGO_LANG_TO_USER_LOCALE = {
 
 
 def _scoped_orders(user):
-    """Scope orders to the user's company for buyer/supplier roles; full visibility for ops/finance/admin."""
+    """Scope orders to the user's company for buyer/supplier/finance roles; full visibility for logistics/customs/admin."""
     qs = Order.objects.all()
     role = getattr(user, "role_code", "")
     company_id = getattr(user, "company_id", None)
-    if company_id and role in ("buyer", "supplier"):
+    if role in ("buyer", "supplier", "finance"):
+        if not company_id:
+            return Order.objects.none()
         qs = qs.filter(Q(buyer_company_id=company_id) | Q(supplier_company_id=company_id))
     return qs
 
@@ -142,7 +144,13 @@ class GlobalSearchView(LoginRequiredMixin, View):
 
         role = request.user.role_code
         can_commercial = role in COMMERCIAL_ROLES
-        if not can_commercial and scope in ("rfqs", "products", "payments"):
+        can_trade_catalog = role in ("buyer", "supplier", "admin")
+        can_ops_docs = role in ("buyer", "supplier", "logistics", "customs", "admin")
+        if not can_trade_catalog and scope in ("rfqs", "products"):
+            scope = "all"
+        if not can_commercial and scope == "payments":
+            scope = "all"
+        if not can_ops_docs and scope in ("shipments", "documents"):
             scope = "all"
 
         orders_base = _scoped_orders(request.user)
@@ -164,7 +172,7 @@ class GlobalSearchView(LoginRequiredMixin, View):
                     | Q(supplier_company__name_cn__icontains=q)
                 ).select_related("buyer_company", "supplier_company")[:20]
 
-            if scope in ("all", "shipments"):
+            if can_ops_docs and scope in ("all", "shipments"):
                 shipments = Shipment.objects.filter(order__in=orders_base).filter(
                     Q(number__icontains=q)
                     | Q(tracking_no__icontains=q)
@@ -172,7 +180,7 @@ class GlobalSearchView(LoginRequiredMixin, View):
                     | Q(order__number__icontains=q)
                 ).select_related("order", "carrier")[:20]
 
-            if scope in ("all", "documents"):
+            if can_ops_docs and scope in ("all", "documents"):
                 documents = Document.objects.filter(order__in=orders_base).filter(
                     Q(doc_type__code__icontains=q)
                     | Q(doc_type__name_ru__icontains=q)
@@ -181,19 +189,23 @@ class GlobalSearchView(LoginRequiredMixin, View):
                     | Q(order__number__icontains=q)
                 ).select_related("order", "doc_type")[:20]
 
-            if can_commercial:
+            if can_trade_catalog:
                 if scope in ("all", "rfqs"):
-                    rfqs = Request.objects.filter(
+                    rfq_qs = Request.objects.all()
+                    if role == "buyer" and request.user.company_id:
+                        rfq_qs = rfq_qs.filter(company_id=request.user.company_id)
+                    rfqs = rfq_qs.filter(
                         Q(number__icontains=q) | Q(title__icontains=q) | Q(category_code__icontains=q)
                     )[:20]
                 if scope in ("all", "products"):
                     products = Product.objects.filter(
                         Q(title_ru__icontains=q) | Q(title_cn__icontains=q) | Q(hs_code__icontains=q)
                     ).select_related("category")[:20]
-                if scope in ("all", "payments"):
-                    payments = Payment.objects.filter(order__in=orders_base).filter(
-                        Q(number__icontains=q) | Q(bank_ref__icontains=q) | Q(order__number__icontains=q)
-                    ).select_related("order")[:20]
+
+            if can_commercial and scope in ("all", "payments"):
+                payments = Payment.objects.filter(order__in=orders_base).filter(
+                    Q(number__icontains=q) | Q(bank_ref__icontains=q) | Q(order__number__icontains=q)
+                ).select_related("order")[:20]
 
         total_hits = (
             orders.count()

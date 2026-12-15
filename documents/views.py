@@ -19,13 +19,17 @@ from .forms import DocumentUploadForm
 from .models import Document, DocumentType
 
 
-class DocumentListView(LoginRequiredMixin, View):
-    """M6 Global Document Center: filter by status/expiring, search across orders, paginated."""
+class DocumentListView(RoleRequiredMixin, View):
+    """M6 Global Document Center: grouped by order (collapsible) with optional flat list, filter & search."""
+    allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
     template_name = "documents/doc_list.html"
 
     def get(self, request):
         q = request.GET.get("q", "").strip()
         status_filter = request.GET.get("status", "").strip()
+        view_mode = request.GET.get("view", "grouped").strip()
+        if view_mode not in ("grouped", "flat"):
+            view_mode = "grouped"
         today = timezone.localdate()
         expiring_cutoff = today + timedelta(days=30)
 
@@ -50,60 +54,109 @@ class DocumentListView(LoginRequiredMixin, View):
                 | Q(file_hash__icontains=q)
             )
 
-        paginator = Paginator(qs, 15)
-        page_obj = paginator.get_page(request.GET.get("page"))
-        for d in page_obj:
-            d.is_expired = bool(d.expires_at and d.expires_at < today)
-            d.is_expiring_soon = bool(d.expires_at and today <= d.expires_at <= expiring_cutoff)
-
-        # Surface active orders that still lack required customs documents
+        total_docs = qs.count()
         required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))
         required_count = len(required_types)
-        incomplete_orders = []
-        if required_count:
-            active_orders = list(
-                scoped_orders.exclude(status=Order.Status.CANCELLED)
-                .select_related("buyer_company", "supplier_company")
-                .order_by("-created_at")[:20]
+        can_upload_docs = request.user.role_code in ("buyer", "supplier", "logistics")
+
+        if view_mode == "flat":
+            paginator = Paginator(qs, 15)
+            page_obj = paginator.get_page(request.GET.get("page"))
+            for d in page_obj:
+                d.is_expired = bool(d.expires_at and d.expires_at < today)
+                d.is_expiring_soon = bool(d.expires_at and today <= d.expires_at <= expiring_cutoff)
+            return render(
+                request,
+                self.template_name,
+                {
+                    "view_mode": "flat",
+                    "docs": page_obj,
+                    "page_obj": page_obj,
+                    "total_docs": total_docs,
+                    "active_status": status_filter,
+                    "q": q,
+                    "can_upload_docs": can_upload_docs,
+                },
             )
-            if active_orders:
-                present_by_order = {}
-                for oid, dt_id in (
-                    Document.objects.filter(order__in=active_orders)
-                    .exclude(status="rejected")
-                    .values_list("order_id", "doc_type_id")
-                ):
-                    present_by_order.setdefault(oid, set()).add(dt_id)
-                for o in active_orders:
-                    present_ids = present_by_order.get(o.id, set())
-                    missing = [dt for dt in required_types if dt.id not in present_ids]
-                    if missing:
-                        incomplete_orders.append(
-                            {
-                                "order": o,
-                                "present_count": required_count - len(missing),
-                                "required_count": required_count,
-                                "missing_types": missing,
-                            }
-                        )
+
+        # Grouped-by-order view (compact 1-row-per-order accordion)
+        orders_qs = scoped_orders.exclude(status=Order.Status.CANCELLED).select_related(
+            "buyer_company", "supplier_company"
+        ).order_by("-created_at")
+
+        if q or status_filter:
+            matching_order_ids = set(qs.values_list("order_id", flat=True))
+            if q and not status_filter:
+                # Also match orders by order number even if they have 0 docs yet
+                matching_order_ids |= set(
+                    orders_qs.filter(number__icontains=q).values_list("id", flat=True)
+                )
+            orders_qs = orders_qs.filter(id__in=matching_order_ids)
+
+        order_paginator = Paginator(orders_qs, 10)
+        order_page = order_paginator.get_page(request.GET.get("page"))
+        page_orders = list(order_page)
+
+        # Fetch filtered docs for display + all non-rejected docs for completeness check
+        docs_by_order = {}
+        for d in qs.filter(order__in=page_orders):
+            d.is_expired = bool(d.expires_at and d.expires_at < today)
+            d.is_expiring_soon = bool(d.expires_at and today <= d.expires_at <= expiring_cutoff)
+            docs_by_order.setdefault(d.order_id, []).append(d)
+
+        present_by_order = {}
+        for oid, dt_id in (
+            Document.objects.filter(order__in=page_orders)
+            .exclude(status="rejected")
+            .values_list("order_id", "doc_type_id")
+        ):
+            present_by_order.setdefault(oid, set()).add(dt_id)
+
+        order_groups = []
+        auto_expanded_any = False
+        for o in page_orders:
+            o_docs = docs_by_order.get(o.id, [])
+            present_ids = present_by_order.get(o.id, set())
+            missing_types = [dt for dt in required_types if dt.id not in present_ids]
+            pending_cnt = sum(1 for d in o_docs if d.status == "uploaded")
+            alert_cnt = sum(1 for d in o_docs if d.is_expired or d.is_expiring_soon)
+            should_expand = bool(q or status_filter)
+            if not should_expand and not auto_expanded_any and (pending_cnt > 0 or missing_types):
+                should_expand = True
+                auto_expanded_any = True
+            order_groups.append(
+                {
+                    "order": o,
+                    "docs": o_docs,
+                    "doc_count": len(o_docs),
+                    "present_count": required_count - len(missing_types),
+                    "required_count": required_count,
+                    "missing_types": missing_types,
+                    "pending_count": pending_cnt,
+                    "alert_count": alert_cnt,
+                    "expanded": should_expand,
+                }
+            )
 
         return render(
             request,
             self.template_name,
             {
-                "docs": page_obj,
-                "page_obj": page_obj,
-                "total_docs": paginator.count,
+                "view_mode": "grouped",
+                "order_groups": order_groups,
+                "page_obj": order_page,
+                "total_docs": total_docs,
+                "total_orders": order_paginator.count,
                 "active_status": status_filter,
                 "q": q,
-                "incomplete_orders": incomplete_orders,
-                "can_upload_docs": request.user.role_code in ("buyer", "supplier", "logistics"),
+                "can_upload_docs": can_upload_docs,
             },
         )
 
 
-class DocumentChecklistView(LoginRequiredMixin, View):
+class DocumentChecklistView(RoleRequiredMixin, View):
     """P-16: Order document package, completeness checklist & expiry alerts."""
+    allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
     template_name = "documents/doc_checklist.html"
 
     def get(self, request, pk):
@@ -242,8 +295,9 @@ class DocumentUploadView(RoleRequiredMixin, View):
         return render(request, self.template_name, {"order": order, "form": form})
 
 
-class DocumentDownloadView(LoginRequiredMixin, View):
+class DocumentDownloadView(RoleRequiredMixin, View):
     """Authenticated document download endpoint."""
+    allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
 
     def get(self, request, pk):
         doc = get_object_or_404(Document.objects.filter(order__in=_scoped_orders(request.user)), pk=pk)

@@ -5,17 +5,23 @@
   <div>
     <h4 class="fw-bold mb-1">Заказ {{ order.number }} <span class="badge bg-primary ms-2">{{ order.get_status_display }}</span></h4>
     <div class="small text-muted">
-      RFQ: <a href="{% url 'procurement:offers' order.request.pk %}">{{ order.request.number }}</a> ·
+      RFQ: {% if user_role in "buyer supplier admin" %}<a href="{% url 'procurement:offers' order.request.pk %}">{{ order.request.number }}</a>{% else %}{{ order.request.number }}{% endif %} ·
       {% if current_lang == 'zh-hans' %}{{ order.buyer_company.name_cn|default:order.buyer_company.name_ru }} ↔ {{ order.supplier_company.name_cn|default:order.supplier_company.name_ru }}{% else %}{{ order.buyer_company.name_ru }} ↔ {{ order.supplier_company.name_ru }}{% endif %}
     </div>
   </div>
   <div class="d-flex flex-wrap gap-2">
+    {% if user_role in "buyer supplier logistics customs admin" %}
     <a href="{% url 'orders:documents' order.pk %}" class="btn btn-outline-primary btn-sm">Документы ({{ order.documents.count }})</a>
+    {% endif %}
     <a href="{% url 'orders:chat' order.pk %}" class="btn btn-outline-primary btn-sm">Чат RU↔ZH</a>
+    {% if user_role in "buyer supplier logistics customs admin" %}
     <a href="{% url 'orders:incidents' order.pk %}" class="btn btn-outline-warning btn-sm">
       Инциденты {% if open_incidents_count %}<span class="badge bg-danger ms-1">{{ open_incidents_count }}</span>{% endif %}
     </a>
+    {% endif %}
+    {% if can_commercial %}
     <a href="{% url 'finance:reconciliation' order.pk %}" class="btn btn-outline-success btn-sm">Сверка</a>
+    {% endif %}
     {% if can_complete_order %}
     <form method="post" class="d-inline">
       {% csrf_token %}
@@ -29,12 +35,14 @@
 </div>
 
 <div class="row g-3 mb-4">
+  {% if can_commercial %}
   <div class="col-md-3">
     <div class="tl-card p-3">
       <div class="small text-muted">Сумма контракта / 合同金额</div>
       <div class="fw-bold fs-5">{{ order.total_amount }} {{ order.currency }}</div>
     </div>
   </div>
+  {% endif %}
   <div class="col-md-3">
     <div class="tl-card p-3">
       <div class="small text-muted">Прогресс этапов / 履约进度</div>

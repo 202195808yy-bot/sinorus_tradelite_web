@@ -35,7 +35,7 @@ def _next_shipment_number() -> str:
 
 class ShipmentListView(RoleRequiredMixin, View):
     """P-14: Company-scoped, paginated registry of shipments and border crossings."""
-    allowed_roles = ("buyer", "supplier", "logistics", "customs", "finance", "admin")
+    allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
     template_name = "logistics/shipment_list.html"
 
     def get(self, request):

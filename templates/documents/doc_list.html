@@ -4,46 +4,28 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h4 class="fw-bold mb-0">Реестр документов и соответствия / 报关单证中心</h4>
-    <div class="small text-muted">{% if current_lang == 'zh-hans' %}共计单证：{{ total_docs }}{% elif current_lang == 'en' %}Total documents: {{ total_docs }}{% else %}Всего документов: {{ total_docs }}{% endif %}</div>
-  </div>
-  <a href="{% url 'orders:list' %}" class="btn btn-outline-primary btn-sm">К заказам / 按订单查看</a>
-</div>
-
-{% if incomplete_orders %}
-<div class="tl-card p-3 mb-3 border-warning" style="border-left: 4px solid #f59e0b; background: #fffbeb;">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-    <div class="fw-bold small text-dark">
-      {% if current_lang == 'zh-hans' %}待补齐必填报关单证的订单（{{ incomplete_orders|length }}）{% elif current_lang == 'en' %}Orders Missing Required Customs Documents ({{ incomplete_orders|length }}){% else %}Заказы без полного пакета обязательных документов ({{ incomplete_orders|length }}){% endif %}
+    <div class="small text-muted">
+      {% if current_lang == 'zh-hans' %}共计单证：{{ total_docs }}{% elif current_lang == 'en' %}Total documents: {{ total_docs }}{% else %}Всего документов: {{ total_docs }}{% endif %}
     </div>
   </div>
-  <div class="d-flex flex-column gap-2">
-    {% for item in incomplete_orders %}
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white border rounded px-3 py-2">
-      <div class="d-flex flex-wrap align-items-center gap-2 small">
-        <a href="{% url 'orders:detail' item.order.pk %}" class="fw-bold">{{ item.order.number }}</a>
-        <span class="badge bg-warning text-dark">{{ item.present_count }}/{{ item.required_count }}</span>
-        <span class="text-muted">
-          {% if current_lang == 'zh-hans' %}缺少：{% elif current_lang == 'en' %}Missing: {% else %}Не хватает: {% endif %}{% for dt in item.missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}
-        </span>
-      </div>
-      <div class="d-flex gap-2">
-        <a href="{% url 'orders:documents' item.order.pk %}" class="btn btn-sm btn-outline-primary">
-          {% if current_lang == 'zh-hans' %}单证清单{% elif current_lang == 'en' %}Checklist{% else %}Чек-лист{% endif %}
-        </a>
-        {% if can_upload_docs %}
-        <a href="{% url 'orders:documents_upload' item.order.pk %}" class="btn btn-sm btn-primary">
-          {% if current_lang == 'zh-hans' %}+ 上传单证{% elif current_lang == 'en' %}+ Upload{% else %}+ Загрузить{% endif %}
-        </a>
-        {% endif %}
-      </div>
+  <div class="d-flex align-items-center gap-2">
+    <div class="btn-group btn-group-sm" role="group">
+      <a href="?view=grouped{% if q %}&q={{ q|urlencode }}{% endif %}{% if active_status %}&status={{ active_status|urlencode }}{% endif %}"
+         class="btn {% if view_mode == 'grouped' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        {% if current_lang == 'zh-hans' %}按订单分组{% elif current_lang == 'en' %}By Order{% else %}По заказам{% endif %}
+      </a>
+      <a href="?view=flat{% if q %}&q={{ q|urlencode }}{% endif %}{% if active_status %}&status={{ active_status|urlencode }}{% endif %}"
+         class="btn {% if view_mode == 'flat' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        {% if current_lang == 'zh-hans' %}平铺明细{% elif current_lang == 'en' %}Flat List{% else %}Списком{% endif %}
+      </a>
     </div>
-    {% endfor %}
+    <a href="{% url 'orders:list' %}" class="btn btn-outline-primary btn-sm">К заказам / 按订单查看</a>
   </div>
 </div>
-{% endif %}
 
 <div class="tl-card p-3 mb-3">
   <form method="get" class="row g-2 align-items-center">
+    <input type="hidden" name="view" value="{{ view_mode }}">
     <div class="col-md-5">
       <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по номеру заказа, типу документа, SHA-256 / 搜索订单号、单证类型、哈希...">
     </div>
@@ -59,12 +41,129 @@
     <div class="col-md-3 d-flex gap-2">
       <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
       {% if q or active_status %}
-      <a href="{% url 'documents:list' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      <a href="{% url 'documents:list' %}?view={{ view_mode }}" class="btn btn-sm btn-outline-secondary">Сброс</a>
       {% endif %}
     </div>
   </form>
 </div>
 
+{% if view_mode == "grouped" %}
+<div class="d-flex flex-column gap-2">
+  {% for g in order_groups %}
+  <div class="tl-card overflow-hidden">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 {% if g.missing_types %}bg-warning-subtle{% else %}bg-light{% endif %} border-bottom">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <button class="btn btn-sm btn-light border px-2 py-0" type="button"
+                data-bs-toggle="collapse" data-bs-target="#docOrder{{ g.order.pk }}"
+                aria-expanded="{{ g.expanded|yesno:'true,false' }}">
+          ▾
+        </button>
+        <a href="{% url 'orders:detail' g.order.pk %}" class="fw-bold text-decoration-none">{{ g.order.number }}</a>
+        <span class="small text-muted d-none d-md-inline">
+          {% if current_lang == 'zh-hans' %}{{ g.order.buyer_company.name_cn|default:g.order.buyer_company.name_ru }} ↔ {{ g.order.supplier_company.name_cn|default:g.order.supplier_company.name_ru }}{% else %}{{ g.order.buyer_company.name_ru }} ↔ {{ g.order.supplier_company.name_ru }}{% endif %}
+        </span>
+        {% if g.missing_types %}
+        <span class="badge bg-warning text-dark">
+          {{ g.present_count }}/{{ g.required_count }} · {% if current_lang == 'zh-hans' %}缺 {% elif current_lang == 'en' %}Missing {% else %}Нет {% endif %}{% for dt in g.missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        </span>
+        {% else %}
+        <span class="badge bg-success">{{ g.present_count }}/{{ g.required_count }} {% if current_lang == 'zh-hans' %}齐套{% elif current_lang == 'en' %}Complete{% else %}Комплект{% endif %}</span>
+        {% endif %}
+        {% if g.pending_count %}
+        <span class="badge bg-primary">{{ g.pending_count }} {% if current_lang == 'zh-hans' %}待审核{% elif current_lang == 'en' %}Pending{% else %}На проверке{% endif %}</span>
+        {% endif %}
+        {% if g.alert_count %}
+        <span class="badge bg-danger">{{ g.alert_count }} {% if current_lang == 'zh-hans' %}临期/过期{% elif current_lang == 'en' %}Expiring{% else %}Срок{% endif %}</span>
+        {% endif %}
+        <span class="badge bg-secondary-subtle text-dark">{{ g.doc_count }} {% if current_lang == 'zh-hans' %}份{% elif current_lang == 'en' %}docs{% else %}док.{% endif %}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'orders:documents' g.order.pk %}" class="btn btn-sm btn-outline-primary py-0 px-2">
+          {% if current_lang == 'zh-hans' %}单证清单{% elif current_lang == 'en' %}Checklist{% else %}Чек-лист{% endif %}
+        </a>
+        {% if can_upload_docs %}
+        <a href="{% url 'orders:documents_upload' g.order.pk %}" class="btn btn-sm btn-primary py-0 px-2">
+          {% if current_lang == 'zh-hans' %}+ 上传{% elif current_lang == 'en' %}+ Upload{% else %}+ Загрузить{% endif %}
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div id="docOrder{{ g.order.pk }}" class="collapse {% if g.expanded %}show{% endif %}">
+      {% if g.docs %}
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light small text-muted">
+            <tr>
+              <th class="ps-3">Тип документа</th>
+              <th>SHA-256 / Размер</th>
+              <th>Срок действия</th>
+              <th>Статус</th>
+              <th class="text-end pe-3">Действия</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in g.docs %}
+            <tr>
+              <td class="ps-3">
+                <strong>{{ d.doc_type.code }} — {% if current_lang == 'zh-hans' %}{{ d.doc_type.name_cn }}{% else %}{{ d.doc_type.name_ru }}{% endif %}</strong>
+              </td>
+              <td class="small">
+                <code>{{ d.file_hash|slice:":12" }}…</code> <span class="text-muted">({{ d.size_kb }} KB)</span>
+              </td>
+              <td class="small">
+                {{ d.expires_at|default:"—" }}
+                {% if d.is_expired %}
+                <span class="badge bg-danger ms-1">Просрочен / 已过期</span>
+                {% elif d.is_expiring_soon %}
+                <span class="badge bg-warning text-dark ms-1">≤30 дн. / 临期</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge {% if d.status == 'verified' %}bg-success{% elif d.status == 'rejected' %}bg-danger{% else %}bg-secondary{% endif %}">
+                  {{ d.status }}
+                </span>
+              </td>
+              <td class="text-end text-nowrap pe-3">
+                {% if d.file or d.file_url %}
+                <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary py-0">⬇ Файл / 下载</a>
+                {% endif %}
+                {% if user_role == "customs" and d.status == "uploaded" and d.uploaded_by_id != user.pk %}
+                {% if not d.is_expired %}
+                <form method="post" action="{% url 'orders:documents_upload' d.order.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="verify_doc_id" value="{{ d.pk }}">
+                  <button type="submit" class="btn btn-sm btn-success py-0"
+                          data-confirm-zh="确认核验通过单证「{{ d.doc_type.name_cn|default:d.doc_type.code }}」吗？核验通过后该单证将锁定归档。"
+                          data-confirm-ru="Подтвердить проверку документа «{{ d.doc_type.name_ru }}»? После проверки документ будет зафиксирован.">Проверено / 通过</button>
+                </form>
+                {% endif %}
+                <form method="post" action="{% url 'orders:documents_upload' d.order.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="reject_doc_id" value="{{ d.pk }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger py-0"
+                          data-confirm-zh="确认驳回单证「{{ d.doc_type.name_cn|default:d.doc_type.code }}」吗？驳回后将通知上传方重新提交。"
+                          data-confirm-ru="Отклонить документ «{{ d.doc_type.name_ru }}»? Отправитель получит уведомление.">Отклонить / 驳回</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="px-3 py-2 small text-muted">
+        {% if current_lang == 'zh-hans' %}该订单暂未上传任何报关单证。{% elif current_lang == 'en' %}No documents uploaded for this order yet.{% else %}Для этого заказа документы ещё не загружены.{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% empty %}
+  <div class="tl-card p-4 text-center text-muted">Документы не найдены. / 暂无单证记录。</div>
+  {% endfor %}
+</div>
+{% else %}
 <div class="tl-card p-3">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
@@ -133,19 +232,20 @@
       </tbody>
     </table>
   </div>
-
-  {% if page_obj.has_other_pages %}
-  <nav class="mt-3 d-flex justify-content-between align-items-center small">
-    <span class="text-muted">Стр. {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
-    <ul class="pagination pagination-sm mb-0">
-      {% if page_obj.has_previous %}
-      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&page={{ page_obj.previous_page_number }}">←</a></li>
-      {% endif %}
-      {% if page_obj.has_next %}
-      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&status={{ active_status|urlencode }}&page={{ page_obj.next_page_number }}">→</a></li>
-      {% endif %}
-    </ul>
-  </nav>
-  {% endif %}
 </div>
+{% endif %}
+
+{% if page_obj.has_other_pages %}
+<nav class="mt-3 d-flex justify-content-between align-items-center small">
+  <span class="text-muted">Стр. {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+  <ul class="pagination pagination-sm mb-0">
+    {% if page_obj.has_previous %}
+    <li class="page-item"><a class="page-link" href="?view={{ view_mode }}&q={{ q|urlencode }}&status={{ active_status|urlencode }}&page={{ page_obj.previous_page_number }}">←</a></li>
+    {% endif %}
+    {% if page_obj.has_next %}
+    <li class="page-item"><a class="page-link" href="?view={{ view_mode }}&q={{ q|urlencode }}&status={{ active_status|urlencode }}&page={{ page_obj.next_page_number }}">→</a></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
 {% endblock %}

@@ -12,7 +12,7 @@ from .models import Category, Product
 
 class ProductListView(RoleRequiredMixin, View):
     """P-06: Bilingual product catalog with category filter, sort, ownership filter, and pagination."""
-    allowed_roles = ("buyer", "supplier", "finance", "admin")
+    allowed_roles = ("buyer", "supplier", "admin")
     template_name = "catalog/product_list.html"
 
     SORT_MAP = {
