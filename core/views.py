@@ -5,6 +5,7 @@ from django.db import connection
 from django.db.models import Count, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
@@ -17,6 +18,7 @@ from finance.models import Payment
 from logistics.models import Shipment
 from orders.models import Incident, Order
 from procurement.models import Request
+from procurement.views import _attach_rfq_i18n
 
 COMMERCIAL_ROLES = ("buyer", "supplier", "finance", "admin")
 
@@ -86,11 +88,61 @@ class DashboardView(LoginRequiredMixin, View):
         recent_orders = orders_qs.select_related("buyer_company", "supplier_company").order_by("-created_at")[:6]
         active_shipment_list = active_shipments_qs.select_related("order", "carrier").order_by("-updated_at")[:5]
         expiring_doc_list = expiring_docs_qs.select_related("order", "doc_type").order_by("expires_at")[:5]
-        recent_notifications = (
+        recent_notifications = list(
             Notification.objects.filter(user=user)
             .select_related("order")
-            .order_by("is_read", "-created_at")[:6]
+            .order_by("is_read", "-created_at")[:8]
         )
+        lang = getattr(request, "LANGUAGE_CODE", "ru")
+        _ntype_meta = {
+            "new_offer": ("bg-success-subtle text-success", {"zh-hans": "报价", "en": "Offer", "ru": "Оффер"}),
+            "new_rfq": ("bg-success-subtle text-success", {"zh-hans": "询价", "en": "RFQ", "ru": "RFQ"}),
+            "offer_accepted": ("bg-success-subtle text-success", {"zh-hans": "中标", "en": "Awarded", "ru": "Выбор"}),
+            "new_message": ("bg-primary-subtle text-primary", {"zh-hans": "消息", "en": "Chat", "ru": "Чат"}),
+            "doc_uploaded": ("bg-info-subtle text-dark", {"zh-hans": "单证", "en": "Doc", "ru": "Док."}),
+            "doc_verified": ("bg-success-subtle text-success", {"zh-hans": "单证", "en": "Doc", "ru": "Док."}),
+            "doc_rejected": ("bg-danger-subtle text-danger", {"zh-hans": "驳回", "en": "Doc", "ru": "Док."}),
+            "shipment": ("bg-info-subtle text-dark", {"zh-hans": "物流", "en": "Ship", "ru": "Логист."}),
+            "incident": ("bg-danger-subtle text-danger", {"zh-hans": "异常", "en": "Alert", "ru": "Инцид."}),
+            "payment_confirmed": ("bg-success-subtle text-success", {"zh-hans": "财务", "en": "Pay", "ru": "Оплата"}),
+            "company_review": ("bg-warning-subtle text-dark", {"zh-hans": "审核", "en": "Review", "ru": "Проверка"}),
+            "company_verified": ("bg-secondary-subtle text-dark", {"zh-hans": "认证", "en": "KYC", "ru": "Статус"}),
+        }
+        for n in recent_notifications:
+            badge_cls, labels = _ntype_meta.get(
+                n.ntype, ("bg-secondary-subtle text-dark", {"zh-hans": "通知", "en": "Info", "ru": "Инфо"})
+            )
+            n.badge_cls = badge_cls
+            n.type_label = labels.get(lang, labels["ru"])
+            if n.order_id:
+                if n.ntype == "new_message":
+                    n.action_url = reverse("orders:chat", args=[n.order_id])
+                    n.action_label = {"zh-hans": "去沟通", "en": "Open Chat", "ru": "В чат"}.get(lang, "В чат")
+                elif n.ntype in ("doc_uploaded", "doc_verified", "doc_rejected"):
+                    n.action_url = reverse("orders:documents", args=[n.order_id])
+                    n.action_label = {"zh-hans": "看单证", "en": "Docs", "ru": "Документы"}.get(lang, "Документы")
+                elif n.ntype == "incident":
+                    n.action_url = reverse("orders:incidents", args=[n.order_id])
+                    n.action_label = {"zh-hans": "看异常", "en": "Incidents", "ru": "Инциденты"}.get(lang, "Инциденты")
+                else:
+                    n.action_url = reverse("orders:detail", args=[n.order_id])
+                    n.action_label = f"{n.order.number}"
+            elif n.ntype in ("new_offer", "new_rfq"):
+                n.action_url = reverse("procurement:list")
+                n.action_label = {"zh-hans": "去比价", "en": "View RFQ", "ru": "К RFQ"}.get(lang, "К RFQ")
+            elif n.ntype == "company_review":
+                n.action_url = reverse("admin_panel:users") + "?tab=companies"
+                n.action_label = {"zh-hans": "去审核", "en": "Review", "ru": "Проверить"}.get(lang, "Проверить")
+            elif n.ntype == "company_verified":
+                n.action_url = reverse("accounts:profile")
+                n.action_label = {"zh-hans": "看资质", "en": "Profile", "ru": "Профиль"}.get(lang, "Профиль")
+            else:
+                n.action_url = ""
+                n.action_label = ""
+
+        active_tab = request.GET.get("tab", "orders")
+        if active_tab not in ("orders", "tasks", "shipments", "docs"):
+            active_tab = "orders"
 
         # Compact order status breakdown for M0 visual progress strip
         status_counts = {
@@ -124,6 +176,7 @@ class DashboardView(LoginRequiredMixin, View):
                 "active_shipment_list": active_shipment_list,
                 "expiring_doc_list": expiring_doc_list,
                 "recent_notifications": recent_notifications,
+                "active_tab": active_tab,
                 "order_status_breakdown": order_status_breakdown,
                 "today": today,
             },
@@ -155,66 +208,78 @@ class GlobalSearchView(LoginRequiredMixin, View):
 
         orders_base = _scoped_orders(request.user)
 
-        orders = Order.objects.none()
-        shipments = Shipment.objects.none()
-        documents = Document.objects.none()
-        rfqs = Request.objects.none()
-        products = Product.objects.none()
-        payments = Payment.objects.none()
+        orders_qs = Order.objects.none()
+        shipments_qs = Shipment.objects.none()
+        documents_qs = Document.objects.none()
+        rfqs_qs = Request.objects.none()
+        products_qs = Product.objects.none()
+        payments_qs = Payment.objects.none()
 
         if q:
-            if scope in ("all", "orders"):
-                orders = orders_base.filter(
-                    Q(number__icontains=q)
-                    | Q(buyer_company__name_ru__icontains=q)
-                    | Q(buyer_company__name_cn__icontains=q)
-                    | Q(supplier_company__name_ru__icontains=q)
-                    | Q(supplier_company__name_cn__icontains=q)
-                ).select_related("buyer_company", "supplier_company")[:20]
+            orders_qs = orders_base.filter(
+                Q(number__icontains=q)
+                | Q(buyer_company__name_ru__icontains=q)
+                | Q(buyer_company__name_cn__icontains=q)
+                | Q(supplier_company__name_ru__icontains=q)
+                | Q(supplier_company__name_cn__icontains=q)
+            ).select_related("buyer_company", "supplier_company")
 
-            if can_ops_docs and scope in ("all", "shipments"):
-                shipments = Shipment.objects.filter(order__in=orders_base).filter(
+            if can_ops_docs:
+                shipments_qs = Shipment.objects.filter(order__in=orders_base).filter(
                     Q(number__icontains=q)
                     | Q(tracking_no__icontains=q)
                     | Q(vehicle_no__icontains=q)
                     | Q(order__number__icontains=q)
-                ).select_related("order", "carrier")[:20]
+                ).select_related("order", "carrier")
 
-            if can_ops_docs and scope in ("all", "documents"):
-                documents = Document.objects.filter(order__in=orders_base).filter(
+                documents_qs = Document.objects.filter(order__in=orders_base).filter(
                     Q(doc_type__code__icontains=q)
                     | Q(doc_type__name_ru__icontains=q)
                     | Q(doc_type__name_cn__icontains=q)
                     | Q(file_hash__icontains=q)
                     | Q(order__number__icontains=q)
-                ).select_related("order", "doc_type")[:20]
+                ).select_related("order", "doc_type")
 
             if can_trade_catalog:
-                if scope in ("all", "rfqs"):
-                    rfq_qs = Request.objects.all()
-                    if role == "buyer" and request.user.company_id:
-                        rfq_qs = rfq_qs.filter(company_id=request.user.company_id)
-                    rfqs = rfq_qs.filter(
-                        Q(number__icontains=q) | Q(title__icontains=q) | Q(category_code__icontains=q)
-                    )[:20]
-                if scope in ("all", "products"):
-                    products = Product.objects.filter(
-                        Q(title_ru__icontains=q) | Q(title_cn__icontains=q) | Q(hs_code__icontains=q)
-                    ).select_related("category")[:20]
+                rfq_base = Request.objects.all()
+                if role == "buyer" and request.user.company_id:
+                    rfq_base = rfq_base.filter(company_id=request.user.company_id)
+                rfqs_qs = rfq_base.filter(
+                    Q(number__icontains=q)
+                    | Q(title__icontains=q)
+                    | Q(title_translated__icontains=q)
+                    | Q(category_code__icontains=q)
+                )
+                products_qs = Product.objects.filter(
+                    Q(title_ru__icontains=q) | Q(title_cn__icontains=q) | Q(hs_code__icontains=q)
+                ).select_related("category")
 
-            if can_commercial and scope in ("all", "payments"):
-                payments = Payment.objects.filter(order__in=orders_base).filter(
+            if can_commercial:
+                payments_qs = Payment.objects.filter(order__in=orders_base).filter(
                     Q(number__icontains=q) | Q(bank_ref__icontains=q) | Q(order__number__icontains=q)
-                ).select_related("order")[:20]
+                ).select_related("order")
 
-        total_hits = (
-            orders.count()
-            + shipments.count()
-            + documents.count()
-            + rfqs.count()
-            + products.count()
-            + payments.count()
-        )
+        counts = {
+            "orders": orders_qs.count() if q else 0,
+            "shipments": shipments_qs.count() if (q and can_ops_docs) else 0,
+            "documents": documents_qs.count() if (q and can_ops_docs) else 0,
+            "rfqs": rfqs_qs.count() if (q and can_trade_catalog) else 0,
+            "products": products_qs.count() if (q and can_trade_catalog) else 0,
+            "payments": payments_qs.count() if (q and can_commercial) else 0,
+        }
+        total_hits = sum(counts.values())
+        limit = 5 if scope == "all" else 30
+
+        orders = list(orders_qs[:limit]) if (q and scope in ("all", "orders")) else []
+        shipments = list(shipments_qs[:limit]) if (q and can_ops_docs and scope in ("all", "shipments")) else []
+        documents = list(documents_qs[:limit]) if (q and can_ops_docs and scope in ("all", "documents")) else []
+        rfqs = list(rfqs_qs[:limit]) if (q and can_trade_catalog and scope in ("all", "rfqs")) else []
+        is_zh = getattr(request, "LANGUAGE_CODE", "ru") == "zh-hans"
+        for r in rfqs:
+            _attach_rfq_i18n(r, is_zh)
+        products = list(products_qs[:limit]) if (q and can_trade_catalog and scope in ("all", "products")) else []
+        payments = list(payments_qs[:limit]) if (q and can_commercial and scope in ("all", "payments")) else []
+
         return render(
             request,
             self.template_name,
@@ -222,12 +287,15 @@ class GlobalSearchView(LoginRequiredMixin, View):
                 "q": q,
                 "scope": scope,
                 "can_commercial": can_commercial,
+                "can_trade_catalog": can_trade_catalog,
+                "can_ops_docs": can_ops_docs,
                 "orders": orders,
                 "shipments": shipments,
                 "documents": documents,
                 "rfqs": rfqs,
                 "products": products,
                 "payments": payments,
+                "counts": counts,
                 "total_hits": total_hits,
             },
         )

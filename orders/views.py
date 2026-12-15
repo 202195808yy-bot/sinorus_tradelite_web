@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 
+from accounts.models import User
 from comms.models import Notification
 from core.permissions import RoleRequiredMixin
 from core.views import COMMERCIAL_ROLES, _scoped_orders
@@ -282,11 +283,19 @@ class IncidentView(RoleRequiredMixin, View):
         action = request.POST.get("action", "create")
 
         if action == "resolve":
-            incident = get_object_or_404(Incident, pk=request.POST.get("incident_id"), order=order)
+            incident = get_object_or_404(Incident.objects.select_related("reporter"), pk=request.POST.get("incident_id"), order=order)
             if incident.status != "resolved":
                 incident.status = "resolved"
                 incident.resolved_at = timezone.now()
                 incident.save(update_fields=["status", "resolved_at"])
+                if incident.reporter_id and incident.reporter_id != request.user.pk:
+                    Notification.objects.create(
+                        user=incident.reporter,
+                        order=order,
+                        ntype="incident",
+                        title=f"Инцидент #{incident.pk} по заказу {order.number} закрыт / 订单 {order.number} 异常 #{incident.pk} 已处理关闭",
+                        body=f"[{incident.incident_type}] {incident.description[:140]}",
+                    )
                 messages.success(request, f"Инцидент #{incident.pk} закрыт. / 异常 #{incident.pk} 已处理关闭。")
             return redirect("orders:incidents", pk=order.pk)
 
@@ -298,14 +307,30 @@ class IncidentView(RoleRequiredMixin, View):
             inc.save()
 
             recipients = {u for u in (order.buyer, order.supplier) if u and u.pk != request.user.pk}
-            for recipient in recipients:
-                Notification.objects.create(
-                    user=recipient,
-                    order=order,
-                    ntype="incident",
-                    title=f"Инцидент по заказу {order.number} / 订单异常预警",
-                    body=f"[{inc.incident_type}] {inc.description[:140]}",
+            carrier_ids = list(order.shipments.values_list("carrier_id", flat=True).distinct())
+            if carrier_ids:
+                logistics_users = User.objects.filter(
+                    role__code="logistics", is_active=True, company_id__in=carrier_ids
                 )
+            else:
+                logistics_users = User.objects.filter(role__code="logistics", is_active=True)
+            customs_users = User.objects.filter(role__code="customs", is_active=True)
+            for u in list(logistics_users) + list(customs_users):
+                if u.pk != request.user.pk:
+                    recipients.add(u)
+
+            Notification.objects.bulk_create(
+                [
+                    Notification(
+                        user=recipient,
+                        order=order,
+                        ntype="incident",
+                        title=f"Инцидент по заказу {order.number} / 订单异常预警",
+                        body=f"[{inc.incident_type}] {inc.description[:140]}",
+                    )
+                    for recipient in recipients
+                ]
+            )
 
             messages.warning(request, "Инцидент по заказу зарегистрирован. / 订单异常已登记。")
             return redirect("orders:incidents", pk=order.pk)

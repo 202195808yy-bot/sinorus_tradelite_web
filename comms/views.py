@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 
 from core.permissions import check_consent_blocked
@@ -168,8 +169,18 @@ class DealChatView(LoginRequiredMixin, View):
 
 
 class TasksCenterView(LoginRequiredMixin, View):
-    """P-19 (M8): Personal tasks, deadlines, type-filtered notifications, and cleanup."""
+    """P-19 (M8): Personal tasks, deadlines, grouped type-filtered notifications, and cleanup."""
     template_name = "comms/tasks.html"
+
+    CATEGORY_NTYPES = {
+        "new_message": ("new_message",),
+        "rfq": ("new_rfq", "new_offer", "offer_accepted"),
+        "docs": ("doc_uploaded", "doc_verified", "doc_rejected"),
+        "shipment": ("shipment",),
+        "payment": ("payment_due", "payment_confirmed"),
+        "incident": ("incident",),
+        "company": ("company_review", "company_verified"),
+    }
 
     def get(self, request):
         flt = request.GET.get("filter", "all")
@@ -177,11 +188,19 @@ class TasksCenterView(LoginRequiredMixin, View):
         base_qs = Notification.objects.filter(user=request.user).select_related("order").order_by("is_read", "-created_at")
         unread_count = base_qs.filter(is_read=False).count()
         read_count = base_qs.filter(is_read=True).count()
-        qs = base_qs
-        if flt == "unread":
-            qs = qs.filter(is_read=False)
+        filtered_base = base_qs.filter(is_read=False) if flt == "unread" else base_qs
+
+        cat_counts = {
+            "all": filtered_base.count(),
+            **{cat: filtered_base.filter(ntype__in=codes).count() for cat, codes in self.CATEGORY_NTYPES.items()},
+        }
+
+        qs = filtered_base
         if ntype:
-            qs = qs.filter(ntype=ntype)
+            if ntype in self.CATEGORY_NTYPES:
+                qs = qs.filter(ntype__in=self.CATEGORY_NTYPES[ntype])
+            else:
+                qs = qs.filter(ntype=ntype)
         paginator = Paginator(qs, 10)
         page_obj = paginator.get_page(request.GET.get("page"))
         return render(
@@ -194,22 +213,29 @@ class TasksCenterView(LoginRequiredMixin, View):
                 "active_ntype": ntype,
                 "unread_count": unread_count,
                 "read_count": read_count,
+                "cat_counts": cat_counts,
             },
         )
 
     def post(self, request):
+        next_url = request.POST.get("next", "").strip()
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            target = next_url
+        else:
+            target = "comms:tasks"
+
         action = request.POST.get("action")
         if action == "mark_all_read":
             Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
             messages.success(request, "Все уведомления отмечены как прочитанные. / 已全部标为已读。")
-            return redirect("comms:tasks")
+            return redirect(target)
 
         if action == "clear_read":
             deleted, _ = Notification.objects.filter(user=request.user, is_read=True).delete()
             messages.info(request, f"Удалено прочитанных уведомлений: {deleted}. / 已清理 {deleted} 条已读通知。")
-            return redirect("comms:tasks")
+            return redirect(target)
 
         nid = request.POST.get("mark_read_id")
         if nid:
             Notification.objects.filter(pk=nid, user=request.user).update(is_read=True)
-        return redirect("comms:tasks")
+        return redirect(target)

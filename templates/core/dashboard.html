@@ -99,26 +99,26 @@
 <div class="tl-card p-3">
   <ul class="nav nav-tabs mb-3" id="dashboardFeedTabs" role="tablist">
     <li class="nav-item" role="presentation">
-      <button class="nav-link active fw-semibold" id="tab-orders-btn" data-bs-toggle="tab" data-bs-target="#tab-orders" type="button" role="tab">
-        {% if current_lang == 'zh-hans' %}近期订单{% else %}Последние заказы{% endif %}
+      <button class="nav-link {% if active_tab == 'orders' %}active{% endif %} fw-semibold" id="tab-orders-btn" data-bs-toggle="tab" data-bs-target="#tab-orders" type="button" role="tab">
+        {% if current_lang == 'zh-hans' %}近期订单{% elif current_lang == 'en' %}Recent Orders{% else %}Последние заказы{% endif %}
         <span class="badge bg-secondary-subtle text-secondary ms-1">{{ recent_orders|length }}</span>
       </button>
     </li>
     <li class="nav-item" role="presentation">
-      <button class="nav-link fw-semibold" id="tab-tasks-btn" data-bs-toggle="tab" data-bs-target="#tab-tasks" type="button" role="tab">
-        {% if current_lang == 'zh-hans' %}通知与待办{% else %}Уведомления и задачи{% endif %}
+      <button class="nav-link {% if active_tab == 'tasks' %}active{% endif %} fw-semibold" id="tab-tasks-btn" data-bs-toggle="tab" data-bs-target="#tab-tasks" type="button" role="tab">
+        {% if current_lang == 'zh-hans' %}通知与待办{% elif current_lang == 'en' %}Tasks &amp; Alerts{% else %}Уведомления и задачи{% endif %}
         {% if unread_tasks %}<span class="badge bg-warning text-dark ms-1">{{ unread_tasks }}</span>{% endif %}
       </button>
     </li>
     <li class="nav-item" role="presentation">
-      <button class="nav-link fw-semibold" id="tab-shipments-btn" data-bs-toggle="tab" data-bs-target="#tab-shipments" type="button" role="tab">
-        {% if current_lang == 'zh-hans' %}在途运单追踪{% else %}Активные отгрузки{% endif %}
+      <button class="nav-link {% if active_tab == 'shipments' %}active{% endif %} fw-semibold" id="tab-shipments-btn" data-bs-toggle="tab" data-bs-target="#tab-shipments" type="button" role="tab">
+        {% if current_lang == 'zh-hans' %}在途运单追踪{% elif current_lang == 'en' %}Active Shipments{% else %}Активные отгрузки{% endif %}
         {% if active_shipments %}<span class="badge bg-info text-dark ms-1">{{ active_shipments }}</span>{% endif %}
       </button>
     </li>
     <li class="nav-item" role="presentation">
-      <button class="nav-link fw-semibold" id="tab-docs-btn" data-bs-toggle="tab" data-bs-target="#tab-docs" type="button" role="tab">
-        {% if current_lang == 'zh-hans' %}临期单证预警{% else %}Сроки документов (≤30 дн.){% endif %}
+      <button class="nav-link {% if active_tab == 'docs' %}active{% endif %} fw-semibold" id="tab-docs-btn" data-bs-toggle="tab" data-bs-target="#tab-docs" type="button" role="tab">
+        {% if current_lang == 'zh-hans' %}临期单证预警{% elif current_lang == 'en' %}Expiring Docs{% else %}Сроки документов (≤30 дн.){% endif %}
         {% if expiring_docs %}<span class="badge bg-danger ms-1">{{ expiring_docs }}</span>{% endif %}
       </button>
     </li>
@@ -126,7 +126,7 @@
 
   <div class="tab-content">
     <!-- Tab 1: Recent Orders -->
-    <div class="tab-pane fade show active" id="tab-orders" role="tabpanel">
+    <div class="tab-pane fade {% if active_tab == 'orders' %}show active{% endif %}" id="tab-orders" role="tabpanel">
       <div class="d-flex justify-content-end mb-2">
         <a href="{% url 'orders:list' %}" class="small">Все заказы →</a>
       </div>
@@ -151,23 +151,62 @@
     </div>
 
     <!-- Tab 2: Notifications & Tasks -->
-    <div class="tab-pane fade" id="tab-tasks" role="tabpanel">
-      <div class="d-flex justify-content-end mb-2">
-        <a href="{% url 'comms:tasks' %}" class="small">Все задачи →</a>
+    <div class="tab-pane fade {% if active_tab == 'tasks' %}show active{% endif %}" id="tab-tasks" role="tabpanel">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
+        <div class="small text-muted">
+          {% if unread_tasks %}
+            {% if current_lang == 'zh-hans' %}共 <strong>{{ unread_tasks }}</strong> 条未读待办（展示最新 {{ recent_notifications|length }} 条）{% elif current_lang == 'en' %}<strong>{{ unread_tasks }}</strong> unread notifications (showing latest {{ recent_notifications|length }}){% else %}Непрочитанных: <strong>{{ unread_tasks }}</strong> (показаны последние {{ recent_notifications|length }}){% endif %}
+          {% else %}
+            {% if current_lang == 'zh-hans' %}当前所有通知均已处理{% elif current_lang == 'en' %}All caught up{% else %}Все уведомления прочитаны{% endif %}
+          {% endif %}
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          {% if unread_tasks %}
+          <form method="post" action="{% url 'comms:tasks' %}" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="mark_all_read">
+            <input type="hidden" name="next" value="/?tab=tasks">
+            <button type="submit" class="btn btn-sm btn-outline-success py-0 px-2">
+              {% if current_lang == 'zh-hans' %}✓ 全部标为已读{% elif current_lang == 'en' %}✓ Mark all read{% else %}✓ Прочитать все{% endif %}
+            </button>
+          </form>
+          {% endif %}
+          <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-secondary py-0 px-2">
+            {% if current_lang == 'zh-hans' %}全部待办 →{% elif current_lang == 'en' %}All tasks →{% else %}Все задачи →{% endif %}
+          </a>
+        </div>
       </div>
+
       <ul class="list-group list-group-flush">
         {% for n in recent_notifications %}
-        <li class="list-group-item px-0">
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="fw-semibold small">{{ n.title }}</span>
-            {% if not n.is_read %}<span class="badge bg-warning text-dark">Новое</span>{% endif %}
+        <li class="list-group-item px-2 py-2 d-flex justify-content-between align-items-center gap-3 {% if not n.is_read %}bg-light-subtle{% endif %}"
+            style="{% if not n.is_read %}border-left: 3px solid #0d6efd;{% endif %}">
+          <div class="min-w-0 flex-grow-1">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <span class="badge {{ n.badge_cls }} fw-medium">{{ n.type_label }}</span>
+              <span class="fw-semibold small text-truncate">{{ n.title }}</span>
+              <span class="text-muted" style="font-size: 0.75rem;">{{ n.created_at|date:"m-d H:i" }}</span>
+            </div>
+            {% if n.body %}
+            <div class="small text-muted text-truncate mt-1">{{ n.body }}</div>
+            {% endif %}
           </div>
-          <div class="small text-muted">{{ n.body }}</div>
-          {% if n.order %}
-          <div class="small mt-1"><a href="{% url 'orders:detail' n.order.pk %}">Заказ {{ n.order.number }} →</a></div>
-          {% elif n.ntype == 'company_review' %}
-          <div class="small mt-1"><a href="{% url 'admin_panel:users' %}?tab=companies">{% if current_lang == 'zh-hans' %}前往审核企业 →{% else %}К верификации →{% endif %}</a></div>
-          {% endif %}
+          <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            {% if n.action_url %}
+            <a href="{{ n.action_url }}" class="btn btn-sm btn-outline-primary py-0 px-2 text-nowrap">{{ n.action_label }} →</a>
+            {% endif %}
+            {% if not n.is_read %}
+            <form method="post" action="{% url 'comms:tasks' %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="mark_read_id" value="{{ n.pk }}">
+              <input type="hidden" name="next" value="/?tab=tasks">
+              <button type="submit" class="btn btn-sm btn-light border py-0 px-2 text-nowrap"
+                      title="{% if current_lang == 'zh-hans' %}标为已读{% elif current_lang == 'en' %}Mark as read{% else %}Отметить прочитанным{% endif %}">
+                {% if current_lang == 'zh-hans' %}✓ 已读{% elif current_lang == 'en' %}✓ Read{% else %}✓{% endif %}
+              </button>
+            </form>
+            {% endif %}
+          </div>
         </li>
         {% empty %}
         <li class="list-group-item px-0 text-muted small text-center py-4">Нет новых уведомлений. / 暂无待办通知。</li>
@@ -176,7 +215,7 @@
     </div>
 
     <!-- Tab 3: Active Shipments -->
-    <div class="tab-pane fade" id="tab-shipments" role="tabpanel">
+    <div class="tab-pane fade {% if active_tab == 'shipments' %}show active{% endif %}" id="tab-shipments" role="tabpanel">
       <div class="d-flex justify-content-end mb-2">
         <a href="{% url 'logistics:list' %}" class="small">Все отгрузки →</a>
       </div>
@@ -201,7 +240,7 @@
     </div>
 
     <!-- Tab 4: Expiring Documents -->
-    <div class="tab-pane fade" id="tab-docs" role="tabpanel">
+    <div class="tab-pane fade {% if active_tab == 'docs' %}show active{% endif %}" id="tab-docs" role="tabpanel">
       <div class="d-flex justify-content-end mb-2">
         <a href="{% url 'documents:list' %}" class="small">{% if current_lang == 'zh-hans' %}报关单证中心 →{% else %}Все документы →{% endif %}</a>
       </div>

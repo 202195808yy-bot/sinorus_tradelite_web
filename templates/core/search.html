@@ -19,14 +19,32 @@
 
     <div class="d-flex flex-wrap align-items-center gap-2 small">
       <span class="text-muted">Раздел / 范围:</span>
-      <a href="?q={{ q|urlencode }}&scope=all" class="btn btn-sm {% if scope == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Все / 全部</a>
-      <a href="?q={{ q|urlencode }}&scope=orders" class="btn btn-sm {% if scope == 'orders' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Заказы / 订单</a>
-      <a href="?q={{ q|urlencode }}&scope=shipments" class="btn btn-sm {% if scope == 'shipments' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Логистика / 运单</a>
-      <a href="?q={{ q|urlencode }}&scope=documents" class="btn btn-sm {% if scope == 'documents' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Документы / 单证</a>
+      <a href="?q={{ q|urlencode }}&scope=all" class="btn btn-sm {% if scope == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        Все / 全部{% if q %} <span class="badge {% if scope == 'all' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ total_hits }}</span>{% endif %}
+      </a>
+      <a href="?q={{ q|urlencode }}&scope=orders" class="btn btn-sm {% if scope == 'orders' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        Заказы / 订单{% if q %} <span class="badge {% if scope == 'orders' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ counts.orders }}</span>{% endif %}
+      </a>
+      {% if can_ops_docs %}
+      <a href="?q={{ q|urlencode }}&scope=shipments" class="btn btn-sm {% if scope == 'shipments' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        Логистика / 运单{% if q %} <span class="badge {% if scope == 'shipments' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ counts.shipments }}</span>{% endif %}
+      </a>
+      <a href="?q={{ q|urlencode }}&scope=documents" class="btn btn-sm {% if scope == 'documents' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        Документы / 单证{% if q %} <span class="badge {% if scope == 'documents' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ counts.documents }}</span>{% endif %}
+      </a>
+      {% endif %}
+      {% if can_trade_catalog %}
+      <a href="?q={{ q|urlencode }}&scope=rfqs" class="btn btn-sm {% if scope == 'rfqs' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        {% if current_lang == 'zh-hans' %}询价{% elif current_lang == 'en' %}RFQs{% else %}Запросы RFQ{% endif %}{% if q %} <span class="badge {% if scope == 'rfqs' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ counts.rfqs }}</span>{% endif %}
+      </a>
+      <a href="?q={{ q|urlencode }}&scope=products" class="btn btn-sm {% if scope == 'products' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        Каталог / 商品{% if q %} <span class="badge {% if scope == 'products' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ counts.products }}</span>{% endif %}
+      </a>
+      {% endif %}
       {% if can_commercial %}
-      <a href="?q={{ q|urlencode }}&scope=rfqs" class="btn btn-sm {% if scope == 'rfqs' %}btn-primary{% else %}btn-outline-secondary{% endif %}">{% if current_lang == 'zh-hans' %}询价{% else %}Запросы RFQ{% endif %}</a>
-      <a href="?q={{ q|urlencode }}&scope=products" class="btn btn-sm {% if scope == 'products' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Каталог / 商品</a>
-      <a href="?q={{ q|urlencode }}&scope=payments" class="btn btn-sm {% if scope == 'payments' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Платежи / 账单</a>
+      <a href="?q={{ q|urlencode }}&scope=payments" class="btn btn-sm {% if scope == 'payments' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        Платежи / 账单{% if q %} <span class="badge {% if scope == 'payments' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ counts.payments }}</span>{% endif %}
+      </a>
       {% endif %}
     </div>
   </form>
@@ -40,111 +58,214 @@
     <a href="?q=TR-2026" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}TR-2026（订单与询价）{% else %}TR-2026 (Заказы и RFQ){% endif %}</a>
     <a href="?q=PL" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}PL（物流运单）{% else %}PL (Отгрузки){% endif %}</a>
     <a href="?q=INV" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}INV（商业发票与账单）{% else %}INV (Инвойсы и счета){% endif %}</a>
-    {% if can_commercial %}
+    {% if can_trade_catalog %}
     <a href="?q=CERT" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}CERT（原产地证书）{% else %}CERT (Сертификаты){% endif %}</a>
     <a href="?q=520" class="btn btn-sm btn-outline-primary">{% if current_lang == 'zh-hans' %}HS 520（纺织原料）{% else %}ТН ВЭД 520 (Текстиль){% endif %}</a>
     {% endif %}
   </div>
 </div>
+{% elif total_hits == 0 %}
+<div class="tl-card p-4 text-center text-muted small">
+  {% if current_lang == 'zh-hans' %}未找到与「{{ q }}」匹配的任何记录，请尝试更换关键词。{% elif current_lang == 'en' %}No matching records found for "{{ q }}".{% else %}По запросу «{{ q }}» ничего не найдено.{% endif %}
+</div>
 {% else %}
-<div class="row g-3">
-  {% if scope == 'all' or scope == 'orders' %}
-  <div class="col-md-6 col-lg-4">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Заказы / 订单 ({{ orders|length }})</h6>
-      {% for o in orders %}
-      <div class="border-bottom py-2 small">
-        <a href="{% url 'orders:detail' o.pk %}" class="fw-semibold">{{ o.number }}</a>
-        <div class="text-muted">{% if current_lang == 'zh-hans' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_ru }}{% endif %}</div>
+<div class="d-flex flex-column gap-3">
+  {# 1. Orders #}
+  {% if scope == 'orders' or scope == 'all' and orders %}
+  <div class="tl-card p-3">
+    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+      <div class="d-flex align-items-center gap-2">
+        <h6 class="fw-bold mb-0">Заказы / 订单</h6>
+        <span class="badge bg-primary-subtle text-primary">{{ counts.orders }}</span>
       </div>
-      {% empty %}
-      <div class="text-muted small">Нет совпадений / 无匹配结果</div>
-      {% endfor %}
+      {% if scope == 'all' and counts.orders > 5 %}
+      <a href="?q={{ q|urlencode }}&scope=orders" class="small text-decoration-none">
+        {% if current_lang == 'zh-hans' %}查看全部 {{ counts.orders }} 条 →{% elif current_lang == 'en' %}View all {{ counts.orders }} →{% else %}Все {{ counts.orders }} →{% endif %}
+      </a>
+      {% endif %}
     </div>
+    {% for o in orders %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 {% if not forloop.last %}border-bottom{% endif %} small">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'orders:detail' o.pk %}" class="fw-semibold text-decoration-none">{{ o.number }}</a>
+        <span class="text-muted">{% if current_lang == 'zh-hans' %}{{ o.buyer_company.name_cn|default:o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_cn|default:o.supplier_company.name_ru }}{% else %}{{ o.buyer_company.name_ru }} ↔ {{ o.supplier_company.name_ru }}{% endif %}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-primary-subtle text-primary">{{ o.get_status_display }}</span>
+        <a href="{% url 'orders:detail' o.pk %}" class="btn btn-sm btn-outline-secondary py-0 px-2">{% if current_lang == 'zh-hans' %}查看{% elif current_lang == 'en' %}Open{% else %}Открыть{% endif %}</a>
+      </div>
+    </div>
+    {% empty %}
+    <div class="text-muted small py-2">Нет совпадений / 无匹配结果</div>
+    {% endfor %}
   </div>
   {% endif %}
 
-  {% if scope == 'all' or scope == 'shipments' %}
-  <div class="col-md-6 col-lg-4">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Логистика / 物流运单 ({{ shipments|length }})</h6>
-      {% for s in shipments %}
-      <div class="border-bottom py-2 small">
-        <a href="{% url 'logistics:detail' s.pk %}" class="fw-semibold">{{ s.number }}</a>
-        <div class="text-muted">Заказ {{ s.order.number }} · {{ s.tracking_no|default:s.vehicle_no|default:"—" }}</div>
+  {# 2. RFQs #}
+  {% if can_trade_catalog %}
+  {% if scope == 'rfqs' or scope == 'all' and rfqs %}
+  <div class="tl-card p-3">
+    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+      <div class="d-flex align-items-center gap-2">
+        <h6 class="fw-bold mb-0">Запросы RFQ / 询价单</h6>
+        <span class="badge bg-primary-subtle text-primary">{{ counts.rfqs }}</span>
       </div>
-      {% empty %}
-      <div class="text-muted small">Нет совпадений / 无匹配结果</div>
-      {% endfor %}
+      {% if scope == 'all' and counts.rfqs > 5 %}
+      <a href="?q={{ q|urlencode }}&scope=rfqs" class="small text-decoration-none">
+        {% if current_lang == 'zh-hans' %}查看全部 {{ counts.rfqs }} 条 →{% elif current_lang == 'en' %}View all {{ counts.rfqs }} →{% else %}Все {{ counts.rfqs }} →{% endif %}
+      </a>
+      {% endif %}
     </div>
+    {% for r in rfqs %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 {% if not forloop.last %}border-bottom{% endif %} small">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'procurement:offers' r.pk %}" class="fw-semibold text-decoration-none">{{ r.number }}</a>
+        <span class="text-muted">{{ r.display_title|default:r.title }}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-secondary-subtle text-dark">{{ r.status }}</span>
+        <a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-secondary py-0 px-2">{% if current_lang == 'zh-hans' %}比价{% elif current_lang == 'en' %}Offers{% else %}Офферы{% endif %}</a>
+      </div>
+    </div>
+    {% empty %}
+    <div class="text-muted small py-2">Нет совпадений / 无匹配结果</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {# 3. Shipments #}
+  {% if can_ops_docs %}
+  {% if scope == 'shipments' or scope == 'all' and shipments %}
+  <div class="tl-card p-3">
+    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+      <div class="d-flex align-items-center gap-2">
+        <h6 class="fw-bold mb-0">Логистика / 物流运单</h6>
+        <span class="badge bg-info-subtle text-dark">{{ counts.shipments }}</span>
+      </div>
+      {% if scope == 'all' and counts.shipments > 5 %}
+      <a href="?q={{ q|urlencode }}&scope=shipments" class="small text-decoration-none">
+        {% if current_lang == 'zh-hans' %}查看全部 {{ counts.shipments }} 条 →{% elif current_lang == 'en' %}View all {{ counts.shipments }} →{% else %}Все {{ counts.shipments }} →{% endif %}
+      </a>
+      {% endif %}
+    </div>
+    {% for s in shipments %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 {% if not forloop.last %}border-bottom{% endif %} small">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'logistics:detail' s.pk %}" class="fw-semibold text-decoration-none">{{ s.number }}</a>
+        <span class="text-muted">Заказ {{ s.order.number }} · {{ s.tracking_no|default:s.vehicle_no|default:"—" }}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-info-subtle text-dark">{{ s.status }}</span>
+        <a href="{% url 'logistics:detail' s.pk %}" class="btn btn-sm btn-outline-secondary py-0 px-2">{% if current_lang == 'zh-hans' %}追踪{% elif current_lang == 'en' %}Track{% else %}Трек{% endif %}</a>
+      </div>
+    </div>
+    {% empty %}
+    <div class="text-muted small py-2">Нет совпадений / 无匹配结果</div>
+    {% endfor %}
   </div>
   {% endif %}
 
-  {% if scope == 'all' or scope == 'documents' %}
-  <div class="col-md-6 col-lg-4">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Документы / 报关单证 ({{ documents|length }})</h6>
-      {% for d in documents %}
-      <div class="border-bottom py-2 small">
-        <a href="{% url 'orders:detail' d.order.pk %}" class="fw-semibold">{{ d.doc_type.code }} — {{ d.doc_type.name_ru }}</a>
-        <div class="text-muted">
+  {# 4. Documents #}
+  {% if scope == 'documents' or scope == 'all' and documents %}
+  <div class="tl-card p-3">
+    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+      <div class="d-flex align-items-center gap-2">
+        <h6 class="fw-bold mb-0">Документы / 报关单证</h6>
+        <span class="badge bg-primary-subtle text-primary">{{ counts.documents }}</span>
+      </div>
+      {% if scope == 'all' and counts.documents > 5 %}
+      <a href="?q={{ q|urlencode }}&scope=documents" class="small text-decoration-none">
+        {% if current_lang == 'zh-hans' %}查看全部 {{ counts.documents }} 条 →{% elif current_lang == 'en' %}View all {{ counts.documents }} →{% else %}Все {{ counts.documents }} →{% endif %}
+      </a>
+      {% endif %}
+    </div>
+    {% for d in documents %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 {% if not forloop.last %}border-bottom{% endif %} small">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'orders:documents' d.order.pk %}" class="fw-semibold text-decoration-none">
+          {{ d.doc_type.code }} — {% if current_lang == 'zh-hans' %}{{ d.doc_type.name_cn|default:d.doc_type.name_ru }}{% else %}{{ d.doc_type.name_ru }}{% endif %}
+        </a>
+        <span class="text-muted">
           Заказ {{ d.order.number }} · <code>{{ d.file_hash|slice:":10" }}…</code>
           {% if d.expires_at %}· до {{ d.expires_at|date:"d.m.Y" }}{% endif %}
-        </div>
+        </span>
       </div>
-      {% empty %}
-      <div class="text-muted small">Нет совпадений / 无匹配结果</div>
-      {% endfor %}
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge {% if d.status == 'verified' %}bg-success{% elif d.status == 'rejected' %}bg-danger{% else %}bg-secondary{% endif %}">{{ d.status }}</span>
+        <a href="{% url 'orders:documents' d.order.pk %}" class="btn btn-sm btn-outline-secondary py-0 px-2">{% if current_lang == 'zh-hans' %}清单{% elif current_lang == 'en' %}Docs{% else %}Чек-лист{% endif %}</a>
+      </div>
     </div>
+    {% empty %}
+    <div class="text-muted small py-2">Нет совпадений / 无匹配结果</div>
+    {% endfor %}
   </div>
   {% endif %}
+  {% endif %}
 
+  {# 5. Products #}
+  {% if can_trade_catalog %}
+  {% if scope == 'products' or scope == 'all' and products %}
+  <div class="tl-card p-3">
+    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+      <div class="d-flex align-items-center gap-2">
+        <h6 class="fw-bold mb-0">Каталог / 商品目录</h6>
+        <span class="badge bg-primary-subtle text-primary">{{ counts.products }}</span>
+      </div>
+      {% if scope == 'all' and counts.products > 5 %}
+      <a href="?q={{ q|urlencode }}&scope=products" class="small text-decoration-none">
+        {% if current_lang == 'zh-hans' %}查看全部 {{ counts.products }} 条 →{% elif current_lang == 'en' %}View all {{ counts.products }} →{% else %}Все {{ counts.products }} →{% endif %}
+      </a>
+      {% endif %}
+    </div>
+    {% for p in products %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 {% if not forloop.last %}border-bottom{% endif %} small">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'catalog:list' %}?q={{ p.hs_code|default:p.title_ru }}" class="fw-semibold text-decoration-none">
+          {% if current_lang == 'zh-hans' %}{{ p.title_cn|default:p.title_ru }}{% else %}{{ p.title_ru }}{% endif %}
+        </a>
+        <span class="text-muted">
+          {% if current_lang == 'zh-hans' %}{{ p.title_ru }}{% else %}{{ p.title_cn }}{% endif %} · <code>{{ p.hs_code }}</code>
+        </span>
+      </div>
+      <a href="{% url 'catalog:list' %}?q={{ p.hs_code|default:p.title_ru }}" class="btn btn-sm btn-outline-secondary py-0 px-2">{% if current_lang == 'zh-hans' %}查看{% elif current_lang == 'en' %}Open{% else %}Открыть{% endif %}</a>
+    </div>
+    {% empty %}
+    <div class="text-muted small py-2">Нет совпадений / 无匹配结果</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {# 6. Payments #}
   {% if can_commercial %}
-  {% if scope == 'all' or scope == 'rfqs' %}
-  <div class="col-md-6 col-lg-4">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Запросы RFQ / 询价单 ({{ rfqs|length }})</h6>
-      {% for r in rfqs %}
-      <div class="border-bottom py-2 small">
-        <a href="{% url 'procurement:offers' r.pk %}" class="fw-semibold">{{ r.number }}</a>
-        <div class="text-muted">{{ r.title }}</div>
+  {% if scope == 'payments' or scope == 'all' and payments %}
+  <div class="tl-card p-3">
+    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+      <div class="d-flex align-items-center gap-2">
+        <h6 class="fw-bold mb-0">Платежи / 账单</h6>
+        <span class="badge bg-success-subtle text-success">{{ counts.payments }}</span>
       </div>
-      {% empty %}
-      <div class="text-muted small">Нет совпадений / 无匹配结果</div>
-      {% endfor %}
+      {% if scope == 'all' and counts.payments > 5 %}
+      <a href="?q={{ q|urlencode }}&scope=payments" class="small text-decoration-none">
+        {% if current_lang == 'zh-hans' %}查看全部 {{ counts.payments }} 条 →{% elif current_lang == 'en' %}View all {{ counts.payments }} →{% else %}Все {{ counts.payments }} →{% endif %}
+      </a>
+      {% endif %}
     </div>
-  </div>
-  {% endif %}
-
-  {% if scope == 'all' or scope == 'products' %}
-  <div class="col-md-6 col-lg-4">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Каталог / 商品目录 ({{ products|length }})</h6>
-      {% for p in products %}
-      <div class="border-bottom py-2 small">
-        <a href="{% url 'catalog:list' %}?q={{ p.hs_code|default:p.title_ru }}" class="fw-semibold">{{ p.title_ru }}</a>
-        <div class="text-muted">{{ p.title_cn }} · <code>{{ p.hs_code }}</code></div>
+    {% for p in payments %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 {% if not forloop.last %}border-bottom{% endif %} small">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'finance:reconciliation' p.order.pk %}" class="fw-semibold text-decoration-none">{{ p.number }}</a>
+        <span class="text-muted">{{ p.amount }} {{ p.currency }} · {{ p.order.number }}</span>
       </div>
-      {% empty %}
-      <div class="text-muted small">Нет совпадений / 无匹配结果</div>
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
-
-  {% if scope == 'all' or scope == 'payments' %}
-  <div class="col-md-6 col-lg-4">
-    <div class="tl-card p-3 h-100">
-      <h6 class="fw-bold mb-2">Платежи / 账单 ({{ payments|length }})</h6>
-      {% for p in payments %}
-      <div class="border-bottom py-2 small">
-        <a href="{% url 'finance:reconciliation' p.order.pk %}" class="fw-semibold">{{ p.number }}</a>
-        <div class="text-muted">{{ p.amount }} {{ p.currency }} · {{ p.order.number }}</div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge {% if p.status == 'paid' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ p.status }}</span>
+        <a href="{% url 'finance:reconciliation' p.order.pk %}" class="btn btn-sm btn-outline-secondary py-0 px-2">{% if current_lang == 'zh-hans' %}对账{% elif current_lang == 'en' %}Ledger{% else %}Сверка{% endif %}</a>
       </div>
-      {% empty %}
-      <div class="text-muted small">Нет совпадений / 无匹配结果</div>
-      {% endfor %}
     </div>
+    {% empty %}
+    <div class="text-muted small py-2">Нет совпадений / 无匹配结果</div>
+    {% endfor %}
   </div>
   {% endif %}
   {% endif %}

@@ -30,54 +30,112 @@
 <div class="tl-card p-3 mb-3">
   <div class="d-flex flex-wrap align-items-center gap-2 small">
     <span class="text-muted">Тип / 分类:</span>
-    <a href="?filter={{ active_filter }}" class="btn btn-sm {% if not active_ntype %}btn-primary{% else %}btn-outline-secondary{% endif %}">Все / 全部</a>
-    <a href="?filter={{ active_filter }}&ntype=new_message" class="btn btn-sm {% if active_ntype == 'new_message' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Сообщения / 消息</a>
-    <a href="?filter={{ active_filter }}&ntype=incident" class="btn btn-sm {% if active_ntype == 'incident' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Инциденты / 异常</a>
-    <a href="?filter={{ active_filter }}&ntype=shipment" class="btn btn-sm {% if active_ntype == 'shipment' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Логистика / 物流</a>
-    <a href="?filter={{ active_filter }}&ntype=payment_confirmed" class="btn btn-sm {% if active_ntype == 'payment_confirmed' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Оплата / 付款</a>
-    <a href="?filter={{ active_filter }}&ntype=offer_accepted" class="btn btn-sm {% if active_ntype == 'offer_accepted' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Оферты / 中标</a>
-    <a href="?filter={{ active_filter }}&ntype=company_review" class="btn btn-sm {% if active_ntype == 'company_review' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Верификация / 资质审核</a>
+    <a href="?filter={{ active_filter }}" class="btn btn-sm {% if not active_ntype %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      Все / 全部 <span class="badge {% if not active_ntype %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.all }}</span>
+    </a>
+    <a href="?filter={{ active_filter }}&ntype=new_message" class="btn btn-sm {% if active_ntype == 'new_message' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      Сообщения / 消息 <span class="badge {% if active_ntype == 'new_message' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.new_message }}</span>
+    </a>
+    {% if user_role in "buyer supplier admin" or cat_counts.rfq %}
+    <a href="?filter={{ active_filter }}&ntype=rfq" class="btn btn-sm {% if active_ntype == 'rfq' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      {% if current_lang == 'zh-hans' %}询报价{% elif current_lang == 'en' %}RFQs &amp; Offers{% else %}RFQ и оферты{% endif %}
+      <span class="badge {% if active_ntype == 'rfq' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.rfq }}</span>
+    </a>
+    {% endif %}
+    {% if user_role in "buyer supplier logistics customs admin" or cat_counts.docs %}
+    <a href="?filter={{ active_filter }}&ntype=docs" class="btn btn-sm {% if active_ntype == 'docs' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      {% if current_lang == 'zh-hans' %}报关单证{% elif current_lang == 'en' %}Documents{% else %}Документы{% endif %}
+      <span class="badge {% if active_ntype == 'docs' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.docs }}</span>
+    </a>
+    {% endif %}
+    {% if user_role in "buyer supplier logistics customs admin" or cat_counts.shipment %}
+    <a href="?filter={{ active_filter }}&ntype=shipment" class="btn btn-sm {% if active_ntype == 'shipment' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      Логистика / 物流 <span class="badge {% if active_ntype == 'shipment' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.shipment }}</span>
+    </a>
+    {% endif %}
+    {% if user_role in "buyer supplier finance admin" or cat_counts.payment %}
+    <a href="?filter={{ active_filter }}&ntype=payment" class="btn btn-sm {% if active_ntype == 'payment' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      Оплата / 付款 <span class="badge {% if active_ntype == 'payment' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.payment }}</span>
+    </a>
+    {% endif %}
+    {% if user_role in "buyer supplier logistics customs admin" or cat_counts.incident %}
+    <a href="?filter={{ active_filter }}&ntype=incident" class="btn btn-sm {% if active_ntype == 'incident' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      Инциденты / 异常 <span class="badge {% if active_ntype == 'incident' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.incident }}</span>
+    </a>
+    {% endif %}
+    {% if user_role in "buyer supplier admin" or cat_counts.company %}
+    <a href="?filter={{ active_filter }}&ntype=company" class="btn btn-sm {% if active_ntype == 'company' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      Верификация / 资质审核 <span class="badge {% if active_ntype == 'company' %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %} ms-1">{{ cat_counts.company }}</span>
+    </a>
+    {% endif %}
   </div>
 </div>
 
-<div class="tl-card p-3">
-  <ul class="list-group list-group-flush">
-    {% for n in notifications %}
-    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
-      <div>
-        <div class="d-flex align-items-center gap-2">
-          {% if not n.is_read %}<span class="badge bg-warning text-dark">Новое</span>{% endif %}
-          <span class="badge bg-light text-muted border">{{ n.ntype }}</span>
-          <span class="fw-semibold">{{ n.title }}</span>
-        </div>
-        <div class="small text-muted mt-1">{{ n.body }}</div>
-        <div class="small text-muted mt-1">
-          {{ n.created_at|date:"Y-m-d H:i" }}
-          {% if n.order %}
-          · <a href="{% if n.ntype == 'new_message' %}{% url 'orders:chat' n.order.pk %}{% else %}{% url 'orders:detail' n.order.pk %}{% endif %}">Открыть {{ n.order.number }}</a>
-          {% elif n.ntype == 'company_review' %}
-          · <a href="{% url 'admin_panel:users' %}?tab=companies">{% if current_lang == 'zh-hans' %}前往审核企业{% else %}Перейти к верификации{% endif %}</a>
-          {% elif n.ntype == 'company_verified' %}
-          · <a href="{% url 'accounts:profile' %}">{% if current_lang == 'zh-hans' %}查看企业资料{% else %}Открыть профиль компании{% endif %}</a>
-          {% endif %}
-        </div>
+<div class="d-flex flex-column gap-2">
+  {% for n in notifications %}
+  <div class="tl-card px-3 py-3 {% if not n.is_read %}border-start border-3 border-primary{% else %}opacity-75{% endif %}">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if not n.is_read %}
+        <span class="rounded-circle bg-primary d-inline-block" style="width: 8px; height: 8px;" title="{% if current_lang == 'zh-hans' %}未读{% elif current_lang == 'en' %}Unread{% else %}Непрочитано{% endif %}"></span>
+        {% endif %}
+        <span class="badge {% if n.ntype == 'incident' or n.ntype == 'doc_rejected' %}bg-danger-subtle text-danger{% elif n.ntype == 'new_offer' or n.ntype == 'offer_accepted' or n.ntype == 'payment_confirmed' or n.ntype == 'doc_verified' %}bg-success-subtle text-success{% elif n.ntype == 'doc_uploaded' or n.ntype == 'shipment' %}bg-info-subtle text-dark{% else %}bg-primary-subtle text-primary{% endif %} fw-medium">{{ n.ntype }}</span>
+        <span class="fw-semibold">{{ n.title }}</span>
       </div>
-      {% if not n.is_read %}
-      <form method="post" class="flex-shrink-0">
-        {% csrf_token %}
-        <input type="hidden" name="mark_read_id" value="{{ n.pk }}">
-        <button type="submit" class="btn btn-sm btn-outline-success">Прочитано / 已读</button>
-      </form>
-      {% else %}
-      <span class="badge bg-light text-muted border">Прочитано</span>
-      {% endif %}
-    </li>
-    {% empty %}
-    <li class="list-group-item px-0 text-muted text-center py-4">Задач и уведомлений нет. / 暂无待办与通知。</li>
-    {% endfor %}
-  </ul>
+      <span class="small text-muted text-nowrap">{{ n.created_at|date:"Y-m-d H:i" }}</span>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="small text-secondary flex-grow-1" style="line-height: 1.5;">
+        {{ n.body|default:"—" }}
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        {% if n.order %}
+        <a href="{% if n.ntype == 'new_message' %}{% url 'orders:chat' n.order.pk %}{% elif n.ntype == 'doc_uploaded' or n.ntype == 'doc_verified' or n.ntype == 'doc_rejected' %}{% url 'orders:documents' n.order.pk %}{% elif n.ntype == 'incident' %}{% url 'orders:incidents' n.order.pk %}{% else %}{% url 'orders:detail' n.order.pk %}{% endif %}"
+           class="btn btn-sm btn-outline-primary py-1 px-2 text-nowrap">
+          {% if n.ntype == 'new_message' %}
+            {% if current_lang == 'zh-hans' %}进入沟通{% elif current_lang == 'en' %}Open Chat{% else %}В чат{% endif %}
+          {% elif n.ntype == 'doc_uploaded' or n.ntype == 'doc_verified' or n.ntype == 'doc_rejected' %}
+            {% if current_lang == 'zh-hans' %}去审核单证{% elif current_lang == 'en' %}Review Docs{% else %}Документы{% endif %}
+          {% elif n.ntype == 'incident' %}
+            {% if current_lang == 'zh-hans' %}查看异常{% elif current_lang == 'en' %}View Incident{% else %}К инцидентам{% endif %}
+          {% else %}
+            {% if current_lang == 'zh-hans' %}查看订单{% elif current_lang == 'en' %}View Order{% else %}Заказ{% endif %}
+          {% endif %}
+          ({{ n.order.number }}) →
+        </a>
+        {% elif n.ntype == 'new_offer' or n.ntype == 'new_rfq' %}
+        <a href="{% url 'procurement:list' %}" class="btn btn-sm btn-outline-primary py-1 px-2 text-nowrap">
+          {% if current_lang == 'zh-hans' %}前往询报价 →{% elif current_lang == 'en' %}Open RFQs →{% else %}Перейти к RFQ →{% endif %}
+        </a>
+        {% elif n.ntype == 'company_review' %}
+        <a href="{% url 'admin_panel:users' %}?tab=companies" class="btn btn-sm btn-outline-primary py-1 px-2 text-nowrap">
+          {% if current_lang == 'zh-hans' %}前往审核企业 →{% elif current_lang == 'en' %}Review Company →{% else %}К верификации →{% endif %}
+        </a>
+        {% elif n.ntype == 'company_verified' %}
+        <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-outline-primary py-1 px-2 text-nowrap">
+          {% if current_lang == 'zh-hans' %}查看企业资料 →{% elif current_lang == 'en' %}Company Profile →{% else %}Профиль компании →{% endif %}
+        </a>
+        {% endif %}
+
+        {% if not n.is_read %}
+        <form method="post" class="d-inline">
+          {% csrf_token %}
+          <input type="hidden" name="mark_read_id" value="{{ n.pk }}">
+          <button type="submit" class="btn btn-sm btn-outline-success py-1 px-2 text-nowrap">✓ Прочитано / 已读</button>
+        </form>
+        {% else %}
+        <span class="badge bg-light text-muted border py-1 px-2">Прочитано</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% empty %}
+  <div class="tl-card p-4 text-muted text-center small">Задач и уведомлений нет. / 暂无待办与通知。</div>
+  {% endfor %}
+
   {% if page_obj.paginator.num_pages > 1 %}
-  <nav class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small">
+  <nav class="tl-card px-3 py-2 d-flex justify-content-between align-items-center small">
     <span class="text-muted">Стр. {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
     <div class="btn-group btn-group-sm">
       {% if page_obj.has_previous %}

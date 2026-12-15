@@ -269,7 +269,7 @@ class DocumentUploadView(RoleRequiredMixin, View):
                     order=order,
                     ntype="doc_verified" if verify_id else "doc_rejected",
                     title=f"Документ {doc.doc_type.code}: {'проверен' if verify_id else 'отклонён'} / 单证{'审核通过' if verify_id else '已驳回'}",
-                    body=f"Заказ {order.number} — {doc.doc_type.name_ru}",
+                    body=f"Заказ {order.number} — {doc.doc_type.name_ru} / 订单 {order.number} — {doc.doc_type.name_cn}",
                 )
 
             if verify_id:
@@ -309,7 +309,7 @@ class DocumentUploadView(RoleRequiredMixin, View):
                     order=order,
                     ntype="doc_uploaded",
                     title=f"Новый документ {doc.doc_type.code} на проверку / 新单证待审核 ({doc.doc_type.code})",
-                    body=f"Заказ {order.number} — {doc.doc_type.name_ru}",
+                    body=f"Заказ {order.number} — {doc.doc_type.name_ru} / 订单 {order.number} — {doc.doc_type.name_cn}",
                 )
             messages.success(request, "Документ успешно загружен (SHA-256 проверен). / 单证上传成功，已通知报关代理审核。")
             return redirect("orders:documents", pk=order.pk)
