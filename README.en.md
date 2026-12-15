@@ -23,12 +23,12 @@
 **SinoRus TradeLite** digitizes the end-to-end Russia–China B2B trade lifecycle — from product catalog & HS code management and multi-supplier RFQ comparison to atomic order creation, six-stage fulfillment tracking, border logistics telemetry, SHA-256 customs document verification, bilingual order messaging, and CNY/RUB settlement reconciliation.
 
 ### Key Highlights
-- **End-to-End Trade Workflow**: Catalog (HS Code, MOQ) → RFQ & Multi-Criteria Offer Comparison → Transactional Order (`Order` + 6 fulfillment stages) → Logistics & Border Incidents → Customs Document Registry (`SHA-256`, `≤30d` expiry alerts) → Settlements & Reconciliation (`CNY / RUB`).
-- **Strict RBAC & IDOR Protection**: 6 domain roles (`R1–R6`), server-side `RoleRequiredMixin`, company-scoped order visibility (`_scoped_orders`), and DB-level self-dealing prevention (`buyer_company ≠ supplier_company`).
+- **End-to-End Trade Workflow**: Catalog (HS Code, MOQ, 1-click custom RFQ CTA) → RFQ & Multi-Criteria Offer Comparison → Transactional Order (`Order` + 6 fulfillment stages) → Logistics & Bidirectional Incident Closure → Customs Document Registry (`SHA-256`, `≤30d` expiry alerts) → Settlements & Reconciliation (`CNY / RUB`).
+- **Strict 6-Role RBAC & Tenant Isolation**: Server-side `RoleRequiredMixin` and `_scoped_orders` strictly scope `buyer`/`supplier`/`finance` to their own `company_id`; `finance` is isolated from catalog/RFQ/logistics/documents; commercial pricing is hidden from `logistics`/`customs`; DB-level self-dealing guard (`buyer_company ≠ supplier_company`).
+- **Maker-Checker Document Control & Customs Clearance Gate**: Role-scoped uploads (`CONTRACT` by supplier/buyer, `INVOICE`/`CERT_ORIG` by supplier, `PACKING` by supplier/logistics); `customs` brokers exclusively verify/reject with self-approval and expired-doc blocks; `CUSTOMS` stage completion requires all mandatory docs verified; collapsible grouped-by-order Document Center.
 - **Neutral Platform Oversight & Regional Admin Split (CN / RU)**: Platform admins are strictly barred from creating RFQs, offers, or orders; super-admins and regional CN/RU ops admins govern company KYB verification, role assignments, and password resets within their respective jurisdictions.
-- **Trilingual Interface (`RU / 中文 / EN`)**: Instant navbar language switching across all 24 pages, plus bilingual order messaging storing both original and translated text (`149-FZ` compliant).
-- **Security & Regulatory Compliance**: Personal data consent tracking (`152-FZ` / `PIPL`), CSRF/XSS hardening, two-step confirmation guards (`data-confirm`), and immutable `AuditLog`.
-- **Mobile-Ready REST API & Offline Sync**: Full `/api/v1/` (DRF + SimpleJWT) plus idempotent batch offline sync (`/api/v1/sync/` via `SyncLog` & `operation_uid`) for React Native mobile apps.
+- **Trilingual Interface (`RU / 中文 / EN`) & Actionable Collaboration**: Instant language switching, single-column global search with live scope counts, domain-grouped task notifications with inline mark-read, bidirectional incident alerts across all order parties, and `149-FZ` bilingual order messaging.
+- **Security, Compliance & Mobile REST API**: Personal data consents (`152-FZ` / `PIPL`), CSRF/XSS hardening, two-step confirmation guards (`data-confirm`), immutable `AuditLog`, plus `/api/v1/` (DRF + SimpleJWT) and idempotent `/api/v1/sync/` (`SyncLog`) for React Native mobile apps.
 
 ---
 
@@ -91,11 +91,11 @@ Running `python manage.py seed_demo_data` seeds ready-to-use accounts for every 
 
 | Code | Role | Username | Organization / Scope |
 | :---: | :--- | :--- | :--- |
-| `R1` | Buyer (RU) | `buyer_ivan` | VladimirTextileImport LLC — create RFQs, compare & accept offers, orders, payments |
-| `R2` | Supplier (CN) | `supplier_li` | Heilongjiang Textile Co. — product catalog, submit offers, production & dispatch |
-| `R3` | Logistics Operator | `logistics_sergey` | EurasiaTransLogistics LLC — shipments, border tracking, incident reporting |
-| `R4` | Customs Broker | `customs_elena` | EurasiaTransLogistics LLC — customs document review & SHA-256 verification |
-| `R5` | Finance / Manager | `finance_olga` | VladimirTextileImport LLC — analytics, payment confirmation, reconciliation |
+| `R1` | Buyer (RU) | `buyer_ivan` | VladimirTextileImport LLC — create RFQs, compare & accept offers, own-company orders, upload signed `CONTRACT`, payments |
+| `R2` | Supplier (CN) | `supplier_li` | Heilongjiang Textile Co. — product catalog, submit offers, own-company orders, upload export docs (`CONTRACT`/`INVOICE`/`PACKING`/`CERT_ORIG`) |
+| `R3` | Logistics Operator | `logistics_sergey` | EurasiaTransLogistics LLC — shipments, border tracking, upload `PACKING`, incident reporting (no commercial prices) |
+| `R4` | Customs Broker | `customs_elena` | EurasiaTransLogistics LLC — exclusive doc review & SHA-256 verification (no self-approval/expired approval), `CUSTOMS` clearance gate |
+| `R5` | Finance / Manager | `finance_olga` | VladimirTextileImport LLC — own-company orders, analytics, payment confirmation & reconciliation (isolated from catalog/RFQ/logistics/docs) |
 | `R6` | Platform Admin (CN / RU) | `admin_yao` / `admin_ru` | Platform Operator — KYB verification, regional RBAC governance, dictionaries & audit |
 
 ---
