@@ -228,6 +228,24 @@ class OrderDetailView(LoginRequiredMixin, View):
         if new_status not in valid_statuses:
             new_status = OrderStage.Status.COMPLETED
 
+        # Customs clearance guard: require all mandatory document types to be verified before completing CUSTOMS
+        if stage.stage_code == "CUSTOMS" and new_status == OrderStage.Status.COMPLETED:
+            from documents.models import Document, DocumentType
+
+            required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))
+            verified_type_ids = set(
+                Document.objects.filter(order=order, status="verified").values_list("doc_type_id", flat=True)
+            )
+            missing_codes = [dt.code for dt in required_types if dt.id not in verified_type_ids]
+            if missing_codes:
+                codes_str = ", ".join(missing_codes)
+                messages.warning(
+                    request,
+                    f"Нельзя завершить этап таможенной очистки: не проверены обязательные документы ({codes_str}). / "
+                    f"无法完成口岸清关：以下必填报关单证尚未核验通过（{codes_str}），请先在单证清单中补齐并核验。",
+                )
+                return redirect("orders:detail", pk=order.pk)
+
         stage.status = new_status
         if new_status == OrderStage.Status.COMPLETED:
             stage.actual_date = timezone.localdate()

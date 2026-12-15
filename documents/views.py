@@ -55,6 +55,37 @@ class DocumentListView(LoginRequiredMixin, View):
             d.is_expired = bool(d.expires_at and d.expires_at < today)
             d.is_expiring_soon = bool(d.expires_at and today <= d.expires_at <= expiring_cutoff)
 
+        # Surface active orders that still lack required customs documents
+        required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))
+        required_count = len(required_types)
+        incomplete_orders = []
+        if required_count:
+            active_orders = list(
+                scoped_orders.exclude(status=Order.Status.CANCELLED)
+                .select_related("buyer_company", "supplier_company")
+                .order_by("-created_at")[:20]
+            )
+            if active_orders:
+                present_by_order = {}
+                for oid, dt_id in (
+                    Document.objects.filter(order__in=active_orders)
+                    .exclude(status="rejected")
+                    .values_list("order_id", "doc_type_id")
+                ):
+                    present_by_order.setdefault(oid, set()).add(dt_id)
+                for o in active_orders:
+                    present_ids = present_by_order.get(o.id, set())
+                    missing = [dt for dt in required_types if dt.id not in present_ids]
+                    if missing:
+                        incomplete_orders.append(
+                            {
+                                "order": o,
+                                "present_count": required_count - len(missing),
+                                "required_count": required_count,
+                                "missing_types": missing,
+                            }
+                        )
+
         return render(
             request,
             self.template_name,
@@ -64,6 +95,8 @@ class DocumentListView(LoginRequiredMixin, View):
                 "total_docs": paginator.count,
                 "active_status": status_filter,
                 "q": q,
+                "incomplete_orders": incomplete_orders,
+                "can_upload_docs": request.user.role_code in ("buyer", "supplier", "logistics", "customs"),
             },
         )
 

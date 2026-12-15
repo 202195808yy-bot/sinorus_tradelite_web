@@ -9,6 +9,39 @@
   <a href="{% url 'orders:list' %}" class="btn btn-outline-primary btn-sm">К заказам / 按订单查看</a>
 </div>
 
+{% if incomplete_orders %}
+<div class="tl-card p-3 mb-3 border-warning" style="border-left: 4px solid #f59e0b; background: #fffbeb;">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div class="fw-bold small text-dark">
+      {% if current_lang == 'zh-hans' %}待补齐必填报关单证的订单（{{ incomplete_orders|length }}）{% elif current_lang == 'en' %}Orders Missing Required Customs Documents ({{ incomplete_orders|length }}){% else %}Заказы без полного пакета обязательных документов ({{ incomplete_orders|length }}){% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-column gap-2">
+    {% for item in incomplete_orders %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white border rounded px-3 py-2">
+      <div class="d-flex flex-wrap align-items-center gap-2 small">
+        <a href="{% url 'orders:detail' item.order.pk %}" class="fw-bold">{{ item.order.number }}</a>
+        <span class="badge bg-warning text-dark">{{ item.present_count }}/{{ item.required_count }}</span>
+        <span class="text-muted">
+          {% if current_lang == 'zh-hans' %}缺少：{% elif current_lang == 'en' %}Missing: {% else %}Не хватает: {% endif %}{% for dt in item.missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        </span>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="{% url 'orders:documents' item.order.pk %}" class="btn btn-sm btn-outline-primary">
+          {% if current_lang == 'zh-hans' %}单证清单{% elif current_lang == 'en' %}Checklist{% else %}Чек-лист{% endif %}
+        </a>
+        {% if can_upload_docs %}
+        <a href="{% url 'orders:documents_upload' item.order.pk %}" class="btn btn-sm btn-primary">
+          {% if current_lang == 'zh-hans' %}+ 上传单证{% elif current_lang == 'en' %}+ Upload{% else %}+ Загрузить{% endif %}
+        </a>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <div class="tl-card p-3 mb-3">
   <form method="get" class="row g-2 align-items-center">
     <div class="col-md-5">
