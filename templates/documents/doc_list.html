@@ -64,7 +64,7 @@
         </span>
         {% if g.missing_types %}
         <span class="badge bg-warning text-dark">
-          {{ g.present_count }}/{{ g.required_count }} · {% if current_lang == 'zh-hans' %}缺 {% elif current_lang == 'en' %}Missing {% else %}Нет {% endif %}{% for dt in g.missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}
+          {{ g.present_count }}/{{ g.required_count }} · {% if current_lang == 'zh-hans' %}缺 {% for dt in g.missing_types %}{{ dt.name_cn|default:dt.code }}{% if not forloop.last %}、{% endif %}{% endfor %}{% elif current_lang == 'en' %}Missing {% for dt in g.missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Нет {% for dt in g.missing_types %}{{ dt.name_ru|default:dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
         </span>
         {% else %}
         <span class="badge bg-success">{{ g.present_count }}/{{ g.required_count }} {% if current_lang == 'zh-hans' %}齐套{% elif current_lang == 'en' %}Complete{% else %}Комплект{% endif %}</span>
