@@ -46,7 +46,7 @@
     <div class="tl-card p-4 h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="fw-bold mb-0">Организация и роль / 所属企业与角色</h5>
-        {% if user_role == 'admin' and user.company and user.company.inn == '0000000001' %}
+        {% if user_role == 'admin' and user.company and user.company.inn == '0000000001' or user_role == 'admin' and user.company and user.company.inn == '0000000002' %}
           <span class="badge bg-primary">{% if current_lang == 'zh-hans' %}平台运营方 · 内置已认证{% else %}Оператор платформы{% endif %}</span>
         {% elif user.company and user.company.verified_at %}
           <span class="badge bg-success">{% if current_lang == 'zh-hans' %}已认证（已锁定）{% else %}Подтверждена{% endif %}</span>
@@ -111,7 +111,7 @@
           </button>
         </div>
       </div>
-      {% elif user.company and user.company.inn != '0000000001' and not user.company.verified_at %}
+      {% elif user.company and user.company.inn != '0000000001' and user.company.inn != '0000000002' and not user.company.verified_at %}
       <div class="border-top mt-3 pt-2 small text-muted">
         {% if current_lang == 'zh-hans' %}提示：企业资质通过平台审核后，此处将自动开放「企业同事邀请码」，届时可邀请同公司其他岗位成员加入。{% else %}Подсказка: код приглашения коллег станет доступен сразу после верификации компании администратором.{% endif %}
       </div>

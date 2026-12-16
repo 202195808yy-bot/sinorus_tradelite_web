@@ -41,7 +41,7 @@ def resolve_company_by_invite_code(raw_code: str) -> Optional[Company]:
     if len(parts) != 3 or parts[0] != "SR" or not parts[1].isdigit():
         return None
     comp = Company.objects.filter(pk=int(parts[1])).first()
-    if not comp or comp.inn == "0000000001":
+    if not comp or comp.inn in ("0000000001", "0000000002"):
         return None
     expected = generate_company_invite_code(comp)
     if not hmac.compare_digest(expected, code):

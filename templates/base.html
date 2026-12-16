@@ -69,9 +69,9 @@
         <span class="rounded-circle bg-success d-inline-block flex-shrink-0" style="width: 8px; height: 8px;"></span>
         <span class="text-truncate" style="max-width: 130px;">{{ user.full_name|default:user.username }}</span>
         {% if user.is_superuser %}
-          <span class="badge bg-primary">{% if current_lang == 'zh-hans' %}超管 · {% if user.locale == 'zh-CN' %}CN{% else %}RU{% endif %}{% else %}Суперадмин · {% if user.locale == 'zh-CN' %}CN{% else %}RU{% endif %}{% endif %}</span>
+          <span class="badge bg-primary">{% if current_lang == 'zh-hans' %}超管 · {{ user_jurisdiction }}{% else %}Суперадмин · {{ user_jurisdiction }}{% endif %}</span>
         {% elif user.role and user.role.code == 'admin' %}
-          <span class="badge bg-info text-dark">{% if current_lang == 'zh-hans' %}运营 · {% if user.locale == 'zh-CN' %}CN{% else %}RU{% endif %}{% else %}Оператор · {% if user.locale == 'zh-CN' %}CN{% else %}RU{% endif %}{% endif %}</span>
+          <span class="badge bg-info text-dark">{% if current_lang == 'zh-hans' %}运营 · {{ user_jurisdiction }}{% else %}Оператор · {{ user_jurisdiction }}{% endif %}</span>
         {% elif user.role %}
           <span class="badge bg-primary">{% if current_lang == 'zh-hans' %}{{ user.role.name_cn }}{% else %}{{ user.role.name_ru }}{% endif %}</span>
         {% elif user_role %}

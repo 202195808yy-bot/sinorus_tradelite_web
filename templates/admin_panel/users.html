@@ -103,17 +103,17 @@
             {% if u.is_superuser %}
               <span class="badge bg-dark">
                 {% if current_lang == 'zh-hans' %}
-                  超级管理员 · {% if u.locale == 'zh-CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
+                  超级管理员 · {% if u.jurisdiction == 'CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
                 {% else %}
-                  Суперадмин · {% if u.locale == 'zh-CN' %}КНР (CN){% else %}РФ (RU){% endif %}
+                  Суперадмин · {% if u.jurisdiction == 'CN' %}КНР (CN){% else %}РФ (RU){% endif %}
                 {% endif %}
               </span>
             {% elif u.role and u.role.code == 'admin' %}
               <span class="badge bg-info text-dark">
                 {% if current_lang == 'zh-hans' %}
-                  运营管理员 · {% if u.locale == 'zh-CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
+                  运营管理员 · {% if u.jurisdiction == 'CN' %}中方 (CN){% else %}俄方 (RU){% endif %}
                 {% else %}
-                  Оператор · {% if u.locale == 'zh-CN' %}КНР (CN){% else %}РФ (RU){% endif %}
+                  Оператор · {% if u.jurisdiction == 'CN' %}КНР (CN){% else %}РФ (RU){% endif %}
                 {% endif %}
               </span>
             {% else %}
@@ -410,7 +410,7 @@
                     data-rejection="{{ c.rejection_reason|default:'' }}">
               {% if current_lang == 'zh-hans' %}查看详情{% else %}Подробнее{% endif %}
             </button>
-            {% if c.inn == '0000000001' %}
+            {% if c.inn == '0000000001' or c.inn == '0000000002' %}
             <span class="badge bg-primary-subtle text-primary border">{% if current_lang == 'zh-hans' %}内置主体{% else %}Оператор{% endif %}</span>
             {% elif c.can_manage %}
             <form method="post" class="d-inline">

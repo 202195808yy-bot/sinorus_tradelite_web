@@ -23,6 +23,7 @@ def navigation_context(request):
             "revoked_pdn": False,
             "revoked_crossborder": False,
             "user_role": "",
+            "user_jurisdiction": "",
             "user_organizations": [],
             "active_org_permissions": [],
             "current_lang": current_lang,
@@ -39,7 +40,7 @@ def navigation_context(request):
         else:
             orders_qs = orders_qs.none()
 
-    actor_country = Company.Country.CN if user.locale == "zh-CN" else Company.Country.RU
+    actor_country = user.company.country if user.company_id else Company.Country.RU
     pending_companies_count = (
         Company.objects.filter(verified_at__isnull=True, rejected_at__isnull=True, country=actor_country).count()
         if role == "admin"
@@ -55,6 +56,7 @@ def navigation_context(request):
         "revoked_pdn": user.has_revoked_consent("pdn_processing_152fz"),
         "revoked_crossborder": user.has_revoked_consent("crossborder_deal_exchange"),
         "user_role": role,
+        "user_jurisdiction": actor_country,
         "user_organizations": get_user_organizations(user),
         "active_org_permissions": get_permissions_for_role(role),
         "current_lang": current_lang,

@@ -123,18 +123,21 @@ def _client_ip(request):
     return request.META.get("REMOTE_ADDR") or None
 
 
+PLATFORM_OPERATOR_INNS = ("0000000001", "0000000002")
+
+
 def _admin_jurisdiction(actor: User) -> str:
-    """Return CN for Chinese admins (zh-CN) and RU for Russian admins (ru-RU)."""
-    return Company.Country.CN if actor.locale == User.Locale.ZH else Company.Country.RU
+    """Bound strictly to the admin's operator company country (CN/RU), never to UI locale."""
+    if actor.company and actor.company.country:
+        return actor.company.country
+    return Company.Country.RU
 
 
 def _user_jurisdiction(target: User) -> str:
-    """Admins follow their locale (CN/RU); enterprise employees follow their company's country."""
-    if target.is_superuser or target.role_code == Role.Code.ADMIN:
-        return Company.Country.CN if target.locale == User.Locale.ZH else Company.Country.RU
+    """Bound strictly to the user's company country (CN/RU), decoupled from UI display locale."""
     if target.company and target.company.country:
         return target.company.country
-    return Company.Country.CN if target.locale == User.Locale.ZH else Company.Country.RU
+    return Company.Country.RU
 
 
 def _can_manage_user(actor: User, target: User) -> bool:
@@ -150,7 +153,7 @@ def _can_manage_user(actor: User, target: User) -> bool:
 
 def _can_manage_company(actor: User, company: Company) -> bool:
     """Bilateral CN/RU governance: admins only verify/reject companies registered in their own country."""
-    if not company or company.inn == "0000000001":
+    if not company or company.inn in PLATFORM_OPERATOR_INNS:
         return False
     return company.country == _admin_jurisdiction(actor)
 
@@ -161,22 +164,9 @@ def _can_reset_password(actor: User, target: User) -> bool:
 
 def _jurisdiction_users_qs(actor_country: str):
     """Strict row-level PII isolation (152-FZ + PIPL): only return users belonging to actor's jurisdiction."""
-    is_admin_q = Q(is_superuser=True) | Q(role__code=Role.Code.ADMIN)
-    if actor_country == Company.Country.CN:
-        admin_match = is_admin_q & Q(locale=User.Locale.ZH)
-        non_admin_match = ~is_admin_q & (
-            Q(company__country=Company.Country.CN)
-            | (Q(company__isnull=True) & Q(locale=User.Locale.ZH))
-        )
-    else:
-        admin_match = is_admin_q & ~Q(locale=User.Locale.ZH)
-        non_admin_match = ~is_admin_q & (
-            Q(company__country=Company.Country.RU)
-            | (Q(company__isnull=True) & ~Q(locale=User.Locale.ZH))
-        )
     return (
         User.objects.select_related("role", "company")
-        .filter(admin_match | non_admin_match)
+        .filter(company__country=actor_country)
         .order_by("id")
     )
 
@@ -275,8 +265,8 @@ class UsersAdminView(RoleRequiredMixin, View):
             full_name = (request.POST.get("full_name") or "").strip()
             email = (request.POST.get("email") or "").strip().lower()
             password = request.POST.get("password") or ""
-            # Enforce bilateral governance: a superadmin can only create ops admins in their own jurisdiction
-            locale = User.Locale.ZH if _admin_jurisdiction(request.user) == Company.Country.CN else User.Locale.RU
+            actor_country = _admin_jurisdiction(request.user)
+            locale = User.Locale.ZH if actor_country == Company.Country.CN else User.Locale.RU
             if not username or not full_name or not email or len(password) < 8:
                 messages.error(request, "Заполните все поля (пароль от 8 символов). / 请完整填写信息（密码至少 8 位）。")
                 return redirect("admin_panel:users")
@@ -286,16 +276,28 @@ class UsersAdminView(RoleRequiredMixin, View):
             if User.objects.filter(email__iexact=email).exists():
                 messages.error(request, f"Email {email} уже зарегистрирован. / 邮箱 {email} 已被使用。")
                 return redirect("admin_panel:users")
-            ops_company, _ = Company.objects.get_or_create(
-                inn="0000000001",
-                defaults={
-                    "name_ru": "Оператор платформы SinoRus TradeLite",
-                    "name_cn": "SinoRus TradeLite 平台运营中心",
-                    "country": Company.Country.RU,
-                    "address": "г. Владимир, ул. Горького, д. 87 (ВлГУ)",
-                    "verified_at": timezone.now(),
-                },
-            )
+            if actor_country == Company.Country.CN:
+                ops_company, _ = Company.objects.get_or_create(
+                    inn="0000000002",
+                    defaults={
+                        "name_ru": "Оператор платформы SinoRus TradeLite (КНР)",
+                        "name_cn": "SinoRus TradeLite 平台运营中心（中方）",
+                        "country": Company.Country.CN,
+                        "address": "中国 · 哈尔滨 / 深圳中俄跨境运营节点",
+                        "verified_at": timezone.now(),
+                    },
+                )
+            else:
+                ops_company, _ = Company.objects.get_or_create(
+                    inn="0000000001",
+                    defaults={
+                        "name_ru": "Оператор платформы SinoRus TradeLite (РФ)",
+                        "name_cn": "SinoRus TradeLite 平台运营中心（俄方）",
+                        "country": Company.Country.RU,
+                        "address": "г. Владимир, ул. Горького, д. 87 (ВлГУ)",
+                        "verified_at": timezone.now(),
+                    },
+                )
             admin_role, _ = Role.objects.get_or_create(
                 code=Role.Code.ADMIN,
                 defaults={"name_ru": "Администратор платформы", "name_cn": "平台管理员"},
@@ -367,7 +369,7 @@ class UsersAdminView(RoleRequiredMixin, View):
 
         if action == "verify_company_direct":
             comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
-            if comp.verified_at and comp.inn == "0000000001":
+            if comp.verified_at and comp.inn in PLATFORM_OPERATOR_INNS:
                 messages.warning(request, "Оператор платформы имеет встроенную верификацию. / 平台运营主体为系统内置认证，不可取消。")
                 return redirect(f"{reverse('admin_panel:users')}?tab=companies")
             if not _can_manage_company(request.user, comp):
@@ -502,8 +504,8 @@ class UsersAdminView(RoleRequiredMixin, View):
                 return redirect("admin_panel:users")
             new_role = get_object_or_404(Role, pk=new_role_id)
             old_role_code = target.role_code
-            if new_role.code == "admin" and Company.objects.filter(inn="0000000001").exists():
-                if not target.company or target.company.inn != "0000000001":
+            if new_role.code == "admin" and Company.objects.filter(inn__in=PLATFORM_OPERATOR_INNS).exists():
+                if not target.company or target.company.inn not in PLATFORM_OPERATOR_INNS:
                     messages.error(
                         request,
                         "Роль администратора доступна только сотрудникам оператора платформы. / 仅限「平台运营中心」内部账号担任平台管理员。",

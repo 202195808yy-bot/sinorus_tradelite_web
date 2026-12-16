@@ -264,7 +264,7 @@ class ProfileView(LoginRequiredMixin, View):
             company_form = CompanyProfileForm(instance=comp)
         invite_code = (
             generate_company_invite_code(comp)
-            if (comp and comp.verified_at and comp.inn != "0000000001")
+            if (comp and comp.verified_at and comp.inn not in ("0000000001", "0000000002"))
             else ""
         )
         return {
