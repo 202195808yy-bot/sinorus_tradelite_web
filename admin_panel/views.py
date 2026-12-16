@@ -159,6 +159,28 @@ def _can_reset_password(actor: User, target: User) -> bool:
     return _can_manage_user(actor, target)
 
 
+def _jurisdiction_users_qs(actor_country: str):
+    """Strict row-level PII isolation (152-FZ + PIPL): only return users belonging to actor's jurisdiction."""
+    is_admin_q = Q(is_superuser=True) | Q(role__code=Role.Code.ADMIN)
+    if actor_country == Company.Country.CN:
+        admin_match = is_admin_q & Q(locale=User.Locale.ZH)
+        non_admin_match = ~is_admin_q & (
+            Q(company__country=Company.Country.CN)
+            | (Q(company__isnull=True) & Q(locale=User.Locale.ZH))
+        )
+    else:
+        admin_match = is_admin_q & ~Q(locale=User.Locale.ZH)
+        non_admin_match = ~is_admin_q & (
+            Q(company__country=Company.Country.RU)
+            | (Q(company__isnull=True) & ~Q(locale=User.Locale.ZH))
+        )
+    return (
+        User.objects.select_related("role", "company")
+        .filter(admin_match | non_admin_match)
+        .order_by("id")
+    )
+
+
 class UsersAdminView(RoleRequiredMixin, View):
     """P-23: User & RBAC role administration with audit logging (Admin R6 only)."""
     allowed_roles = ("admin",)
@@ -173,7 +195,8 @@ class UsersAdminView(RoleRequiredMixin, View):
         if active_tab not in ("users", "companies"):
             active_tab = "users"
 
-        users_qs = User.objects.select_related("role", "company").order_by("id")
+        actor_country = _admin_jurisdiction(request.user)
+        users_qs = _jurisdiction_users_qs(actor_country)
         users_total = users_qs.count()
         if role_filter:
             users_qs = users_qs.filter(role__code=role_filter)
@@ -185,14 +208,17 @@ class UsersAdminView(RoleRequiredMixin, View):
                 | Q(company__name_ru__icontains=q)
                 | Q(company__name_cn__icontains=q)
             )
-        actor_country = _admin_jurisdiction(request.user)
         users_page = Paginator(users_qs, 10).get_page(request.GET.get("u_page"))
         for u in users_page:
             u.can_manage = _can_manage_user(request.user, u)
             u.can_reset_pwd = u.can_manage
             u.jurisdiction = _user_jurisdiction(u)
 
-        companies_base = Company.objects.annotate(emp_count=Count("employees")).order_by("verified_at", "id")
+        companies_base = (
+            Company.objects.filter(country=actor_country)
+            .annotate(emp_count=Count("employees"))
+            .order_by("verified_at", "id")
+        )
         companies_total = companies_base.count()
         pending_count = Company.objects.filter(
             verified_at__isnull=True, rejected_at__isnull=True, country=actor_country
@@ -233,6 +259,7 @@ class UsersAdminView(RoleRequiredMixin, View):
                 "cq": cq,
                 "cstatus": cstatus,
                 "active_tab": active_tab,
+                "actor_country": actor_country,
             },
         )
 
@@ -248,9 +275,8 @@ class UsersAdminView(RoleRequiredMixin, View):
             full_name = (request.POST.get("full_name") or "").strip()
             email = (request.POST.get("email") or "").strip().lower()
             password = request.POST.get("password") or ""
-            locale = request.POST.get("locale") or User.Locale.ZH
-            if locale not in (User.Locale.ZH, User.Locale.RU):
-                locale = User.Locale.ZH
+            # Enforce bilateral governance: a superadmin can only create ops admins in their own jurisdiction
+            locale = User.Locale.ZH if _admin_jurisdiction(request.user) == Company.Country.CN else User.Locale.RU
             if not username or not full_name or not email or len(password) < 8:
                 messages.error(request, "Заполните все поля (пароль от 8 символов). / 请完整填写信息（密码至少 8 位）。")
                 return redirect("admin_panel:users")

@@ -13,6 +13,26 @@
   </div>
 </div>
 
+<div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3 small">
+  <div>
+    {% if actor_country == 'CN' %}
+      <span class="badge bg-primary me-2">CN · PIPL</span>
+      {% if current_lang == 'zh-hans' %}
+        <strong>当前数据辖区：中方节点</strong> — 仅展示与管理中方企业及个人账号，俄方个人数据按 152-ФЗ 本地化隔离，不跨区展示。
+      {% else %}
+        <strong>Юрисдикция: Узел КНР (CN)</strong> — отображаются только компании и аккаунты КНР; ПДн граждан РФ изолированы по 152-ФЗ.
+      {% endif %}
+    {% else %}
+      <span class="badge bg-dark me-2">RU · 152-ФЗ</span>
+      {% if current_lang == 'zh-hans' %}
+        <strong>当前数据辖区：俄方节点</strong> — 仅展示与管理俄方企业及个人账号，中方个人数据按 PIPL 本地化隔离，不跨区展示。
+      {% else %}
+        <strong>Юрисдикция: Узел РФ (RU)</strong> — отображаются только компании и аккаунты РФ; ПДн КНР изолированы согласно PIPL.
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+
 <ul class="nav nav-tabs mb-3" role="tablist">
   <li class="nav-item" role="presentation">
     <a class="nav-link {% if active_tab != 'companies' %}active fw-semibold{% endif %}" href="{% url 'admin_panel:users' %}?tab=users">
@@ -245,10 +265,7 @@
           </div>
           <div>
             <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}负责运营区域{% else %}Регион ответственности{% endif %}</label>
-            <select name="locale" class="form-select">
-              <option value="zh-CN">{% if current_lang == 'zh-hans' %}中方运营 (CN){% else %}КНР (CN){% endif %}</option>
-              <option value="ru-RU">{% if current_lang == 'zh-hans' %}俄方运营 (RU){% else %}РФ (RU){% endif %}</option>
-            </select>
+            <input type="text" class="form-control" readonly value="{% if actor_country == 'CN' %}{% if current_lang == 'zh-hans' %}中方运营 (CN · PIPL){% else %}КНР (CN · PIPL){% endif %}{% else %}{% if current_lang == 'zh-hans' %}俄方运营 (RU · 152-ФЗ){% else %}РФ (RU · 152-ФЗ){% endif %}{% endif %}">
           </div>
           <div class="small text-muted">
             {% if current_lang == 'zh-hans' %}新创建的运营管理员自动归属「SinoRus TradeLite 平台运营中心」，离职时可由超管直接停用。{% else %}Новый оператор автоматически привязывается к «Оператору платформы» и может быть заблокирован при увольнении.{% endif %}
