@@ -11,5 +11,5 @@ class ProductSerializer(serializers.ModelSerializer):
 
 
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.select_related("category", "supplier_company").all()
+    queryset = Product.objects.select_related("category", "supplier_company").order_by("id")
     serializer_class = ProductSerializer

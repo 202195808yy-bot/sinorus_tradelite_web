@@ -23,6 +23,9 @@ SEVEN_STAGES = (
 
 
 class RequestSerializer(serializers.ModelSerializer):
+    company_name_ru = serializers.CharField(source="company.name_ru", read_only=True)
+    company_name_cn = serializers.CharField(source="company.name_cn", read_only=True)
+
     class Meta:
         model = Request
         fields = "__all__"
@@ -76,6 +79,28 @@ class OfferSerializer(serializers.ModelSerializer):
 class OfferViewSet(viewsets.ModelViewSet):
     queryset = Offer.objects.select_related("request", "supplier_company").order_by("price")
     serializer_class = OfferSerializer
+
+    def perform_create(self, serializer):
+        from rest_framework.exceptions import PermissionDenied, ValidationError
+        from comms.models import Notification
+
+        user = self.request.user
+        if getattr(user, "role_code", "") != "supplier":
+            raise PermissionDenied("Only suppliers (R2) can submit commercial offers.")
+        rfq = serializer.validated_data["request"]
+        if user.company_id and rfq.company_id == user.company_id:
+            raise ValidationError("Cannot submit an offer on your own company's RFQ.")
+        offer = serializer.save(supplier=user, supplier_company=user.company)
+        if rfq.status == Request.Status.OPEN:
+            rfq.status = Request.Status.QUOTED
+            rfq.save(update_fields=["status", "updated_at"])
+        if rfq.buyer_id:
+            Notification.objects.create(
+                user=rfq.buyer,
+                ntype="new_offer",
+                title=f"Новая оферта по {rfq.number} / 收到新报价：{rfq.number}",
+                body=f"{offer.price} {offer.currency} · {offer.incoterms} · {offer.lead_days} дн.",
+            )
 
     @action(detail=True, methods=["post"])
     @transaction.atomic

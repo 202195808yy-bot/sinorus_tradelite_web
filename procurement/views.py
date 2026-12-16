@@ -158,6 +158,9 @@ class RFQListView(RoleRequiredMixin, View):
     def get(self, request):
         status_filter = request.GET.get("status", "").strip()
         q = request.GET.get("q", "").strip()
+        company_id = request.GET.get("company", "").strip()
+        date_from = request.GET.get("date_from", "").strip()
+        date_to = request.GET.get("date_to", "").strip()
         mine = request.GET.get("mine", "") == "1"
 
         qs = (
@@ -169,14 +172,27 @@ class RFQListView(RoleRequiredMixin, View):
             qs = qs.filter(company_id=request.user.company_id)
         elif mine and request.user.company_id:
             qs = qs.filter(company_id=request.user.company_id)
+
+        counterparties = list(
+            qs.values("company_id", "company__name_ru", "company__name_cn").distinct().order_by("company__name_ru")
+        )
+
         if status_filter:
             qs = qs.filter(status=status_filter)
+        if company_id.isdigit():
+            qs = qs.filter(company_id=int(company_id))
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
         if q:
             qs = qs.filter(
                 Q(number__icontains=q)
                 | Q(title__icontains=q)
                 | Q(title_translated__icontains=q)
                 | Q(category_code__icontains=q)
+                | Q(company__name_ru__icontains=q)
+                | Q(company__name_cn__icontains=q)
             )
 
         paginator = Paginator(qs, 15)
@@ -193,7 +209,11 @@ class RFQListView(RoleRequiredMixin, View):
                 "page_obj": page_obj,
                 "total_rfqs": paginator.count,
                 "status_choices": Request.Status.choices,
+                "counterparties": counterparties,
                 "active_status": status_filter,
+                "active_company": company_id,
+                "date_from": date_from,
+                "date_to": date_to,
                 "mine": mine,
                 "q": q,
             },
