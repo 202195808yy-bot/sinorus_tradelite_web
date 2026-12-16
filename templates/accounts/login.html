@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Вход — SinoRus TradeLite{% endblock %}
 {% block content %}
-<div class="tl-card p-4 mx-auto mt-4" style="max-width: 460px;">
+<div class="tl-card p-4 mx-auto mt-4" style="max-width: 480px;">
   <div class="text-center mb-3">
     <div class="tl-brand-badge bg-primary text-white mx-auto mb-2" style="width:42px;height:42px;font-size:1rem;">SR</div>
     <h4 class="fw-bold mb-1">Вход в SinoRus TradeLite</h4>
     <div class="small text-muted">Платформа трансграничной торговли РФ ↔ КНР / 中俄跨境贸易协同平台</div>
+    <div class="mt-2">
+      <span class="badge bg-light text-secondary border fw-normal">JWT + Ограничение попыток (макс. 5) / 限次防爆破（最多 5 次）</span>
+    </div>
   </div>
 
   {% if form.non_field_errors %}
@@ -14,22 +17,58 @@
   </div>
   {% endif %}
 
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Войти / 登录</button>
-  </form>
+  <ul class="nav nav-pills nav-fill mb-3 bg-light rounded p-1" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link {% if request.GET.tab != 'otp' %}active{% endif %} py-1 small fw-semibold" id="tab-pwd-btn" data-bs-toggle="pill" data-bs-target="#pane-pwd" type="button" role="tab">
+        Пароль / 密码登录
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link {% if request.GET.tab == 'otp' %}active{% endif %} py-1 small fw-semibold" id="tab-otp-btn" data-bs-toggle="pill" data-bs-target="#pane-otp" type="button" role="tab">
+        Одноразовый код / 一次性验证码
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content">
+    <div class="tab-pane fade {% if request.GET.tab != 'otp' %}show active{% endif %}" id="pane-pwd" role="tabpanel">
+      <form method="post" action="{% url 'accounts:login' %}">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Войти / 登录</button>
+      </form>
+    </div>
+
+    <div class="tab-pane fade {% if request.GET.tab == 'otp' %}show active{% endif %}" id="pane-otp" role="tabpanel">
+      <form method="post" action="{% url 'accounts:login_otp_verify' %}" id="otp-form">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label for="otp_identifier" class="form-label">Логин или рабочий email / 用户名或工作邮箱</label>
+          <div class="input-group">
+            <input type="text" class="form-control" id="otp_identifier" name="identifier" value="{{ request.GET.id|default:'' }}" placeholder="buyer_ivan или buyer@sinorus.ru" required>
+            <button type="button" class="btn btn-outline-primary" id="btn-send-otp">Получить код / 获取验证码</button>
+          </div>
+        </div>
+        <div id="otp-feedback" class="alert small py-2 d-none" role="alert"></div>
+        <div class="mb-3">
+          <label for="otp_code" class="form-label">Одноразовый код (6 цифр) / 6 位一次性验证码</label>
+          <input type="text" class="form-control text-center fw-bold fs-5" id="otp_code" name="otp_code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="000000" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Войти по коду / 验证码登录</button>
+      </form>
+    </div>
+  </div>
 
   {% if debug %}
   <div class="border-top mt-3 pt-3">
     <div class="small text-muted mb-2">Демо-аккаунты (пароль <code>TradeLite2026!</code>) / 演示账号一键填充：</div>
     <div class="d-flex flex-wrap gap-1">
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="buyer_ivan">R1 Покупатель</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="supplier_li">R2 Поставщик</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="logistics_sergey">R3 Логистика</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="customs_elena">R4 Таможня</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="finance_olga">R5 Финансы</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="admin_yao">R6 Админ</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="buyer_ivan" data-email="buyer@sinorus.ru">R1 Покупатель</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="supplier_li" data-email="supplier@sinorus.cn">R2 Поставщик</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="logistics_sergey" data-email="logistics@sinorus.ru">R3 Логистика</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="customs_elena" data-email="customs@sinorus.ru">R4 Таможня</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="finance_olga" data-email="finance@sinorus.ru">R5 Финансы</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="admin_yao" data-email="admin@sinorus.ru">R6 Админ</button>
     </div>
   </div>
   {% endif %}
@@ -45,12 +84,57 @@
     btn.addEventListener("click", () => {
       const u = document.getElementById("id_username");
       const p = document.getElementById("id_password");
+      const o = document.getElementById("otp_identifier");
       if (u && p) {
         u.value = btn.dataset.user;
         p.value = "TradeLite2026!";
-        u.focus();
+      }
+      if (o) {
+        o.value = btn.dataset.user;
       }
     });
   });
+
+  const sendOtpBtn = document.getElementById("btn-send-otp");
+  const otpFeedback = document.getElementById("otp-feedback");
+  if (sendOtpBtn) {
+    sendOtpBtn.addEventListener("click", async () => {
+      const ident = (document.getElementById("otp_identifier")?.value || "").trim();
+      const csrf = document.querySelector("#otp-form input[name='csrfmiddlewaretoken']")?.value || "";
+      if (!ident) {
+        otpFeedback.className = "alert alert-warning small py-2";
+        otpFeedback.textContent = "Укажите логин или email. / 请先输入用户名或工作邮箱。";
+        return;
+      }
+      sendOtpBtn.disabled = true;
+      try {
+        const body = new URLSearchParams({ identifier: ident });
+        const resp = await fetch("{% url 'accounts:login_otp_request' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded", "X-CSRFToken": csrf },
+          body: body.toString(),
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          let msg = data.detail || "OTP sent";
+          if (data.demo_otp) {
+            msg += ` [Demo OTP: ${data.demo_otp}]`;
+            const codeInput = document.getElementById("otp_code");
+            if (codeInput) codeInput.value = data.demo_otp;
+          }
+          otpFeedback.className = "alert alert-success small py-2";
+          otpFeedback.textContent = msg;
+        } else {
+          otpFeedback.className = "alert alert-danger small py-2";
+          otpFeedback.textContent = data.detail || "Ошибка / 发送失败";
+        }
+      } catch (e) {
+        otpFeedback.className = "alert alert-danger small py-2";
+        otpFeedback.textContent = "Сетевая ошибка / 网络错误";
+      } finally {
+        sendOtpBtn.disabled = false;
+      }
+    });
+  }
 </script>
 {% endblock %}

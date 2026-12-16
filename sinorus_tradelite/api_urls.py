@@ -1,4 +1,5 @@
 """Unified DRF + JWT API router for Web + Android Kotlin + React Native clients."""
+from django.db.models import Q
 from django.http import JsonResponse
 from django.urls import include, path
 from rest_framework.permissions import IsAuthenticated
@@ -7,7 +8,15 @@ from rest_framework.routers import DefaultRouter
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from accounts.api import DeviceViewSet, MeAPIView, MobileAuthLoginAPIView
+from accounts.api import (
+    DeviceViewSet,
+    MeAPIView,
+    MobileAuthLoginAPIView,
+    MobileOtpRequestAPIView,
+    MobileOtpVerifyAPIView,
+    SwitchOrganizationAPIView,
+    UserOrganizationListAPIView,
+)
 from admin_panel.api import OfflineSyncAPIView
 from catalog.api import ProductViewSet
 from comms.api import MessageThreadViewSet, MessageViewSet, NotificationViewSet
@@ -28,14 +37,34 @@ class DashboardSummaryAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        active_orders = Order.objects.exclude(status__in=["completed", "cancelled"]).count()
-        open_requests = Request.objects.filter(status__in=["open", "quoted"]).count()
-        pending_stages = OrderStage.objects.filter(status__in=["pending", "in_progress", "delayed"]).count()
+        user = request.user
+        role = user.role_code
+        orders_qs = Order.objects.exclude(status__in=["completed", "cancelled"])
+        requests_qs = Request.objects.filter(status__in=["open", "quoted"])
+        if role in ("buyer", "supplier", "finance"):
+            if user.company_id:
+                orders_qs = orders_qs.filter(Q(buyer_company_id=user.company_id) | Q(supplier_company_id=user.company_id))
+                if role == "buyer":
+                    requests_qs = requests_qs.filter(company_id=user.company_id)
+                elif role == "finance":
+                    requests_qs = requests_qs.none()
+            else:
+                orders_qs = orders_qs.none()
+                requests_qs = requests_qs.none()
+        stages_qs = OrderStage.objects.filter(
+            order__in=orders_qs,
+            status__in=["pending", "in_progress", "delayed"],
+        )
+        active_orders = orders_qs.count()
+        open_requests = requests_qs.count()
+        pending_stages = stages_qs.count()
         return Response({
             "attention_required": open_requests + pending_stages,
             "active_orders": active_orders,
             "open_requests": open_requests,
             "pending_stages": pending_stages,
+            "company_id": user.company_id,
+            "role_code": role,
         })
 
 
@@ -56,9 +85,13 @@ urlpatterns = [
     path("health/", health_check, name="api-health"),
     path("dashboard/", DashboardSummaryAPIView.as_view(), name="api-dashboard"),
     path("auth/login/", MobileAuthLoginAPIView.as_view(), name="api-auth-login"),
+    path("auth/otp/request/", MobileOtpRequestAPIView.as_view(), name="api-auth-otp-request"),
+    path("auth/otp/verify/", MobileOtpVerifyAPIView.as_view(), name="api-auth-otp-verify"),
     path("token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("me/", MeAPIView.as_view(), name="api-me"),
+    path("organizations/", UserOrganizationListAPIView.as_view(), name="api-organizations"),
+    path("organizations/switch/", SwitchOrganizationAPIView.as_view(), name="api-organizations-switch"),
     path("sync/", OfflineSyncAPIView.as_view(), name="api-sync"),
     path("sync/batch/", OfflineSyncAPIView.as_view(), name="api-sync-batch"),
     path("", include(router.urls)),

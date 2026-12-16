@@ -322,6 +322,7 @@
       <select name="cstatus" class="form-select form-select-sm">
         <option value="">{% if current_lang == 'zh-hans' %}全部认证状态{% else %}Все статусы верификации{% endif %}</option>
         <option value="pending" {% if cstatus == 'pending' %}selected{% endif %}>{% if current_lang == 'zh-hans' %}待认证（待审核）{% else %}На проверке{% endif %}</option>
+        <option value="rejected" {% if cstatus == 'rejected' %}selected{% endif %}>{% if current_lang == 'zh-hans' %}已驳回（待企业修改）{% else %}Отклонена{% endif %}</option>
         <option value="verified" {% if cstatus == 'verified' %}selected{% endif %}>{% if current_lang == 'zh-hans' %}已认证{% else %}Подтверждена{% endif %}</option>
       </select>
     </div>
@@ -350,10 +351,13 @@
       </thead>
       <tbody>
         {% for c in companies %}
-        <tr {% if not c.verified_at %}class="table-warning"{% endif %}>
+        <tr {% if c.rejected_at %}class="table-danger"{% elif not c.verified_at %}class="table-warning"{% endif %}>
           <td>
             <div class="fw-semibold">{% if current_lang == 'zh-hans' %}{{ c.name_cn|default:c.name_ru }}{% else %}{{ c.name_ru }}{% endif %}</div>
             <div class="text-muted">{% if current_lang == 'zh-hans' %}{{ c.name_ru }}{% else %}{{ c.name_cn }}{% endif %}{% if c.address %} · {{ c.address|truncatechars:40 }}{% endif %}</div>
+            {% if c.rejection_reason %}
+            <div class="text-danger small mt-1">{% if current_lang == 'zh-hans' %}驳回原因：{% else %}Причина отказа: {% endif %}{{ c.rejection_reason|truncatechars:60 }}</div>
+            {% endif %}
           </td>
           <td class="text-nowrap"><code>{{ c.inn|default:"—" }}</code></td>
           <td><span class="badge bg-light text-dark border">{{ c.country }}</span></td>
@@ -362,24 +366,26 @@
           <td>
             {% if c.verified_at %}
             <span class="badge bg-success">Подтверждена / 已认证</span>
+            {% elif c.rejected_at %}
+            <span class="badge bg-danger">Отклонена / 已驳回</span>
             {% else %}
             <span class="badge bg-warning text-dark">На проверке / 待认证</span>
             {% endif %}
           </td>
           <td class="text-end text-nowrap">
             <button type="button"
-                    class="btn btn-sm btn-outline-primary js-edit-company"
+                    class="btn btn-sm btn-outline-primary js-view-company"
                     data-bs-toggle="modal"
-                    data-bs-target="#editCompanyModal"
-                    data-id="{{ c.pk }}"
+                    data-bs-target="#viewCompanyModal"
                     data-name-ru="{{ c.name_ru }}"
                     data-name-cn="{{ c.name_cn }}"
-                    data-inn="{{ c.inn|default:'' }}"
-                    data-country="{{ c.country }}"
-                    data-address="{{ c.address|default:'' }}"
+                    data-inn="{{ c.inn|default:'—' }}"
+                    data-country="{{ c.get_country_display }}"
+                    data-address="{{ c.address|default:'—' }}"
                     data-created="{{ c.created_at|date:'Y-m-d H:i' }}"
-                    data-verified="{% if c.verified_at %}{{ c.verified_at|date:'Y-m-d H:i' }}{% else %}—{% endif %}">
-              {% if current_lang == 'zh-hans' %}详情与编辑{% else %}Изменить{% endif %}
+                    data-verified="{% if c.verified_at %}{{ c.verified_at|date:'Y-m-d H:i' }}{% else %}—{% endif %}"
+                    data-rejection="{{ c.rejection_reason|default:'' }}">
+              {% if current_lang == 'zh-hans' %}查看详情{% else %}Подробнее{% endif %}
             </button>
             {% if c.inn != '0000000001' %}
             <form method="post" class="d-inline">
@@ -392,6 +398,16 @@
                 {% if c.verified_at %}Снять / 取消认证{% else %}Подтвердить / 通过审核{% endif %}
               </button>
             </form>
+            {% if not c.verified_at %}
+            <button type="button"
+                    class="btn btn-sm btn-outline-danger js-reject-company"
+                    data-bs-toggle="modal"
+                    data-bs-target="#rejectCompanyModal"
+                    data-id="{{ c.pk }}"
+                    data-name="{% if current_lang == 'zh-hans' %}{{ c.name_cn|default:c.name_ru }}{% else %}{{ c.name_ru }}{% endif %}">
+              {% if current_lang == 'zh-hans' %}驳回{% else %}Отклонить{% endif %}
+            </button>
+            {% endif %}
             {% else %}
             <span class="badge bg-primary-subtle text-primary border">{% if current_lang == 'zh-hans' %}内置主体{% else %}Оператор{% endif %}</span>
             {% endif %}
@@ -418,55 +434,71 @@
   {% endif %}
 </div>
 
-<!-- Modal: Edit Company Details -->
-<div class="modal fade" id="editCompanyModal" tabindex="-1" aria-hidden="true">
+<!-- Modal: View Company Details (Read-Only for Compliance) -->
+<div class="modal fade" id="viewCompanyModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-lg">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold">{% if current_lang == 'zh-hans' %}企业详细信息维护{% else %}Редактирование данных компании{% endif %}</h5>
+        <h5 class="modal-title fw-bold">{% if current_lang == 'zh-hans' %}企业申报资料详情（只读审阅）{% else %}Карточка компании (только чтение){% endif %}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <dl class="row mb-0 small">
+          <dt class="col-sm-4 text-muted">{% if current_lang == 'zh-hans' %}企业俄文全称{% else %}Название (RU){% endif %}</dt>
+          <dd class="col-sm-8 fw-semibold" id="viewCompNameRu">—</dd>
+          <dt class="col-sm-4 text-muted">{% if current_lang == 'zh-hans' %}企业中文全称{% else %}Название (CN){% endif %}</dt>
+          <dd class="col-sm-8 fw-semibold" id="viewCompNameCn">—</dd>
+          <dt class="col-sm-4 text-muted">{% if current_lang == 'zh-hans' %}税号（ИНН）{% else %}ИНН{% endif %}</dt>
+          <dd class="col-sm-8"><code id="viewCompInn">—</code></dd>
+          <dt class="col-sm-4 text-muted">{% if current_lang == 'zh-hans' %}所属国家{% else %}Страна{% endif %}</dt>
+          <dd class="col-sm-8" id="viewCompCountry">—</dd>
+          <dt class="col-sm-4 text-muted">{% if current_lang == 'zh-hans' %}注册地址{% else %}Юр. адрес{% endif %}</dt>
+          <dd class="col-sm-8" id="viewCompAddress">—</dd>
+          <dt class="col-sm-4 text-muted">{% if current_lang == 'zh-hans' %}注册时间{% else %}Регистрация{% endif %}</dt>
+          <dd class="col-sm-8" id="viewCompCreated">—</dd>
+          <dt class="col-sm-4 text-muted">{% if current_lang == 'zh-hans' %}认证通过时间{% else %}Верификация{% endif %}</dt>
+          <dd class="col-sm-8" id="viewCompVerified">—</dd>
+        </dl>
+        <div id="viewCompRejectBox" class="alert alert-danger small mt-3 mb-0 d-none">
+          <strong>{% if current_lang == 'zh-hans' %}最近驳回原因：{% else %}Причина отклонения: {% endif %}</strong>
+          <span id="viewCompRejectText"></span>
+        </div>
+        <div class="small text-muted mt-3">
+          {% if current_lang == 'zh-hans' %}合规提示：法定企业信息由申报方负责维护；如资料有误，请点击「驳回」退回企业自行修正后重提审核。{% else %}Для соблюдения комплаенса администратор не изменяет реквизиты вручную — при ошибках отклоните заявку с указанием причины.{% endif %}
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть / 关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Reject Company Verification -->
+<div class="modal fade" id="rejectCompanyModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold text-danger">{% if current_lang == 'zh-hans' %}驳回企业资质申请{% else %}Отклонить заявку компании{% endif %}</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <form method="post">
         {% csrf_token %}
-        <input type="hidden" name="action" value="edit_company">
-        <input type="hidden" name="company_id" id="editCompId">
-        <div class="modal-body">
-          <div class="row g-3">
-            <div class="col-md-6">
-              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}企业俄文全称{% else %}Название компании (RU){% endif %}</label>
-              <input name="name_ru" id="editCompNameRu" class="form-control" required>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}企业中文全称{% else %}Название компании (CN){% endif %}</label>
-              <input name="name_cn" id="editCompNameCn" class="form-control" required>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}税号（INN / 统一社会信用代码）{% else %}ИНН / Налоговый номер{% endif %}</label>
-              <input name="inn" id="editCompInn" class="form-control">
-            </div>
-            <div class="col-md-6">
-              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}所属国家{% else %}Страна регистрации{% endif %}</label>
-              <select name="country" id="editCompCountry" class="form-select">
-                {% for code, lbl in country_choices %}
-                <option value="{{ code }}">{{ lbl }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="col-12">
-              <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}企业注册地址{% else %}Юридический адрес{% endif %}</label>
-              <textarea name="address" id="editCompAddress" rows="2" class="form-control" placeholder="{% if current_lang == 'zh-hans' %}填写详细注册地址...{% else %}Укажите юридический адрес...{% endif %}"></textarea>
-            </div>
-            <div class="col-md-6 small text-muted">
-              {% if current_lang == 'zh-hans' %}注册时间：{% else %}Дата регистрации: {% endif %}<span id="editCompCreated">—</span>
-            </div>
-            <div class="col-md-6 small text-muted">
-              {% if current_lang == 'zh-hans' %}认证通过时间：{% else %}Дата верификации: {% endif %}<span id="editCompVerified">—</span>
-            </div>
+        <input type="hidden" name="action" value="reject_company">
+        <input type="hidden" name="company_id" id="rejectCompId">
+        <div class="modal-body d-flex flex-column gap-3">
+          <div class="small text-muted">
+            {% if current_lang == 'zh-hans' %}目标企业：{% else %}Компания: {% endif %}
+            <strong class="text-dark" id="rejectCompName"></strong>
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">{% if current_lang == 'zh-hans' %}驳回原因（将站内通知企业修改重提）{% else %}Причина отклонения (будет отправлена компании){% endif %}</label>
+            <textarea name="rejection_reason" rows="3" class="form-control" required placeholder="{% if current_lang == 'zh-hans' %}例如：企业俄文名称填写有误，缺少有效税号（ИНН）与注册地址。{% else %}Например: некорректное название компании и отсутствует ИНН.{% endif %}"></textarea>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена / 取消</button>
-          <button type="submit" class="btn btn-primary">Сохранить / 保存修改</button>
+          <button type="submit" class="btn btn-danger">{% if current_lang == 'zh-hans' %}确认驳回{% else %}Отклонить заявку{% endif %}</button>
         </div>
       </form>
     </div>
@@ -475,16 +507,29 @@
 
 <script>
   document.addEventListener("DOMContentLoaded", function () {
-    document.querySelectorAll(".js-edit-company").forEach(function (btn) {
+    document.querySelectorAll(".js-view-company").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        document.getElementById("editCompId").value = btn.dataset.id || "";
-        document.getElementById("editCompNameRu").value = btn.dataset.nameRu || "";
-        document.getElementById("editCompNameCn").value = btn.dataset.nameCn || "";
-        document.getElementById("editCompInn").value = btn.dataset.inn || "";
-        document.getElementById("editCompCountry").value = btn.dataset.country || "RU";
-        document.getElementById("editCompAddress").value = btn.dataset.address || "";
-        document.getElementById("editCompCreated").textContent = btn.dataset.created || "—";
-        document.getElementById("editCompVerified").textContent = btn.dataset.verified || "—";
+        document.getElementById("viewCompNameRu").textContent = btn.dataset.nameRu || "—";
+        document.getElementById("viewCompNameCn").textContent = btn.dataset.nameCn || "—";
+        document.getElementById("viewCompInn").textContent = btn.dataset.inn || "—";
+        document.getElementById("viewCompCountry").textContent = btn.dataset.country || "—";
+        document.getElementById("viewCompAddress").textContent = btn.dataset.address || "—";
+        document.getElementById("viewCompCreated").textContent = btn.dataset.created || "—";
+        document.getElementById("viewCompVerified").textContent = btn.dataset.verified || "—";
+        const box = document.getElementById("viewCompRejectBox");
+        const reason = btn.dataset.rejection || "";
+        if (reason) {
+          document.getElementById("viewCompRejectText").textContent = reason;
+          box.classList.remove("d-none");
+        } else {
+          box.classList.add("d-none");
+        }
+      });
+    });
+    document.querySelectorAll(".js-reject-company").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.getElementById("rejectCompId").value = btn.dataset.id || "";
+        document.getElementById("rejectCompName").textContent = btn.dataset.name || "";
       });
     });
   });

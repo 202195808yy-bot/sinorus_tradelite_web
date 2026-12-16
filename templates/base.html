@@ -37,6 +37,34 @@
       <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-light d-none d-sm-inline-flex align-items-center">
         Задачи {% if unread_notifications %}<span class="badge bg-danger ms-1">{{ unread_notifications }}</span>{% endif %}
       </a>
+      {% if user_organizations %}
+      <div class="dropdown d-none d-md-inline-block">
+        <button class="btn btn-sm btn-outline-light dropdown-toggle d-inline-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Переключить организацию / 切换企业组织">
+          <span class="text-truncate" style="max-width: 150px;">
+            {% if current_lang == 'zh-hans' %}{{ user.company.name_cn|default:user.company.name_ru|default:"选择企业" }}{% else %}{{ user.company.name_ru|default:"Организация" }}{% endif %}
+          </span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 260px;">
+          <li class="dropdown-header small text-muted">{% if current_lang == 'zh-hans' %}切换关联企业组织（同步权限与数据）{% else %}Организации пользователя (права и данные){% endif %}</li>
+          {% for org in user_organizations %}
+          <li>
+            <form action="{% url 'accounts:switch_organization' %}" method="post" class="m-0">
+              {% csrf_token %}
+              <input type="hidden" name="company_id" value="{{ org.company_id }}">
+              <button type="submit" class="dropdown-item d-flex justify-content-between align-items-center gap-2 {% if org.is_active %}active{% endif %}">
+                <span class="text-truncate">
+                  {% if current_lang == 'zh-hans' %}{{ org.name_cn|default:org.name_ru }}{% else %}{{ org.name_ru }}{% endif %}
+                </span>
+                <span class="badge {% if org.is_active %}bg-light text-primary{% else %}bg-secondary-subtle text-dark{% endif %}">
+                  {% if current_lang == 'zh-hans' %}{{ org.role_name_cn }}{% else %}{{ org.role_name_ru }}{% endif %}
+                </span>
+              </button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
       <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center gap-1 fw-semibold" title="{{ user.full_name|default:user.username }}">
         <span class="rounded-circle bg-success d-inline-block flex-shrink-0" style="width: 8px; height: 8px;"></span>
         <span class="text-truncate" style="max-width: 130px;">{{ user.full_name|default:user.username }}</span>
@@ -181,17 +209,31 @@
         </div>
         {% endif %}
         {% if company_unverified %}
-        <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3" role="alert">
+        <div class="alert {% if user.company.rejected_at %}alert-danger{% else %}alert-warning{% endif %} d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3" role="alert">
           <div class="small mb-0">
-            {% if current_lang == 'zh-hans' %}
-              <strong>企业资质待审核：</strong>您所属的「{{ user.company.name_cn|default:user.company.name_ru }}」尚未完成平台认证，已自动通知平台管理员审核。
+            {% if user.company.rejected_at %}
+              {% if current_lang == 'zh-hans' %}
+                <strong>企业资质已被驳回：</strong>{{ user.company.rejection_reason|default:"请核对企业名称、税号与注册地址后重新提交审核。" }}
+              {% else %}
+                <strong>Заявка отклонена:</strong> {{ user.company.rejection_reason|default:"Исправьте реквизиты компании и отправьте повторно." }}
+              {% endif %}
             {% else %}
-              <strong>Ожидает верификации:</strong> компания «{{ user.company.name_ru }}» ещё не подтверждена администратором платформы.
+              {% if current_lang == 'zh-hans' %}
+                <strong>企业资质待审核：</strong>您所属的「{{ user.company.name_cn|default:user.company.name_ru }}」尚未完成平台认证，已自动通知平台管理员审核。
+              {% else %}
+                <strong>Ожидает верификации:</strong> компания «{{ user.company.name_ru }}» ещё не подтверждена администратором платформы.
+              {% endif %}
             {% endif %}
           </div>
-          <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-outline-dark text-nowrap">
-            {% if current_lang == 'zh-hans' %}查看企业资料{% else %}Профиль компании{% endif %}
+          {% if request.resolver_match.app_name != 'accounts' or request.resolver_match.url_name != 'profile' %}
+          <a href="{% url 'accounts:profile' %}" class="btn btn-sm {% if user.company.rejected_at %}btn-outline-danger{% else %}btn-outline-dark{% endif %} text-nowrap">
+            {% if user.company.rejected_at %}
+              {% if current_lang == 'zh-hans' %}去修改并重提{% else %}Исправить данные{% endif %}
+            {% else %}
+              {% if current_lang == 'zh-hans' %}查看企业资料{% else %}Профиль компании{% endif %}
+            {% endif %}
           </a>
+          {% endif %}
         </div>
         {% endif %}
         {% if messages %}

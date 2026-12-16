@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -34,6 +35,16 @@ class OrderViewSet(viewsets.ModelViewSet):
         "request", "buyer_company", "supplier_company"
     ).prefetch_related("stages").order_by("-created_at")
     serializer_class = OrderSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        role = getattr(user, "role_code", "")
+        if role in ("buyer", "supplier", "finance"):
+            if user.company_id:
+                return qs.filter(Q(buyer_company_id=user.company_id) | Q(supplier_company_id=user.company_id))
+            return qs.none()
+        return qs
 
     @action(detail=True, methods=["post"])
     def sign(self, request, pk=None):

@@ -35,6 +35,8 @@ class Company(models.Model):
     country = models.CharField(max_length=2, choices=Country.choices)
     address = models.TextField(blank=True)
     verified_at = models.DateTimeField(null=True, blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -81,6 +83,25 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.full_name or self.username} [{self.role_code}]"
+
+
+class UserOrganization(models.Model):
+    """Per-organization membership binding a user to multiple enterprise organizations with distinct roles."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="memberships")
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="memberships")
+    role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name="memberships")
+    is_primary = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "user_organizations"
+        unique_together = (("user", "company"),)
+        indexes = [models.Index(fields=["user", "company"])]
+        verbose_name = "Организация пользователя"
+        verbose_name_plural = "Организации пользователей"
+
+    def __str__(self):
+        return f"{self.user.username} @ {self.company.name_ru} [{self.role.code}]"
 
 
 class Consent(models.Model):

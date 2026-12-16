@@ -1,6 +1,7 @@
 from datetime import timedelta
 import random
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -31,6 +32,18 @@ class RequestSerializer(serializers.ModelSerializer):
 class RequestViewSet(viewsets.ModelViewSet):
     queryset = Request.objects.select_related("buyer", "company").order_by("-created_at")
     serializer_class = RequestSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        role = getattr(user, "role_code", "")
+        if role == "buyer":
+            return qs.filter(company_id=user.company_id) if user.company_id else qs.none()
+        if role == "supplier":
+            return qs.filter(Q(status__in=["open", "quoted"]) | Q(offers__supplier_company_id=user.company_id)).distinct()
+        if role == "finance":
+            return qs.filter(Q(company_id=user.company_id) | Q(order__supplier_company_id=user.company_id)).distinct()
+        return qs
 
     def perform_create(self, serializer):
         now = timezone.now()

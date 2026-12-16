@@ -1,19 +1,64 @@
 from django import forms
+from django.contrib.auth import authenticate
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
 
+from .auth_security import (
+    MAX_LOGIN_ATTEMPTS,
+    check_lockout,
+    clear_login_failures,
+    get_client_ip,
+    lockout_message,
+    record_login_failure,
+    resolve_user,
+)
 from .models import Company, Role, User
 
 
 class LoginForm(AuthenticationForm):
     username = forms.CharField(
-        label="Логин / 用户名",
-        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Логин / 用户名", "autofocus": True}),
+        label="Логин или рабочий email / 用户名或工作邮箱",
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "buyer_ivan или buyer@sinorus.ru",
+                "autofocus": True,
+            }
+        ),
     )
     password = forms.CharField(
         label="Пароль / 密码",
         widget=forms.PasswordInput(attrs={"class": "form-control", "placeholder": "Пароль / 密码"}),
     )
+
+    def clean(self):
+        identifier = (self.cleaned_data.get("username") or "").strip()
+        password = self.cleaned_data.get("password")
+        ip = get_client_ip(self.request)
+
+        if identifier and password:
+            locked, retry_after, _ = check_lockout(identifier, ip)
+            if locked:
+                raise forms.ValidationError(lockout_message(retry_after), code="locked")
+
+            matched = resolve_user(identifier)
+            actual_username = matched.username if matched else identifier
+            self.user_cache = authenticate(self.request, username=actual_username, password=password)
+            if self.user_cache is None:
+                now_locked, remaining, retry = record_login_failure(identifier, ip, request=self.request)
+                if now_locked:
+                    raise forms.ValidationError(lockout_message(retry), code="locked")
+                raise forms.ValidationError(
+                    f"Неверный логин/email или пароль (осталось попыток: {remaining} из {MAX_LOGIN_ATTEMPTS}). / "
+                    f"账号/邮箱或密码错误（剩余尝试次数：{remaining}/{MAX_LOGIN_ATTEMPTS}）。",
+                    code="invalid_login",
+                )
+            self.confirm_login_allowed(self.user_cache)
+            clear_login_failures(identifier, ip)
+            clear_login_failures(self.user_cache.username, ip)
+            if self.user_cache.email:
+                clear_login_failures(self.user_cache.email, ip)
+        return self.cleaned_data
 
 
 class CompanyRegisterForm(forms.Form):
@@ -137,6 +182,40 @@ class ProfileForm(forms.ModelForm):
                 attrs={"class": "form-select"},
             ),
         }
+
+
+class CompanyProfileForm(forms.ModelForm):
+    """Self-service company statutory profile edit while pending or rejected (locked once verified)."""
+
+    class Meta:
+        model = Company
+        fields = ["name_ru", "name_cn", "inn", "country", "address"]
+        labels = {
+            "name_ru": "Название компании (RU) / 企业俄文全称",
+            "name_cn": "Название компании (CN) / 企业中文全称",
+            "inn": "ИНН / 税号（10–12 位数字）",
+            "country": "Страна регистрации / 注册国家",
+            "address": "Юридический адрес / 注册地址",
+        }
+        widgets = {
+            "name_ru": forms.TextInput(attrs={"class": "form-control"}),
+            "name_cn": forms.TextInput(attrs={"class": "form-control"}),
+            "inn": forms.TextInput(attrs={"class": "form-control", "placeholder": "7701234567"}),
+            "country": forms.Select(attrs={"class": "form-select"}),
+            "address": forms.Textarea(attrs={"class": "form-control", "rows": 2}),
+        }
+
+    def clean_inn(self):
+        inn = (self.cleaned_data.get("inn") or "").strip()
+        if inn:
+            if not inn.isdigit() or not (10 <= len(inn) <= 12):
+                raise forms.ValidationError("ИНН должен содержать 10–12 цифр / 税号应为 10–12 位数字。")
+            qs = Company.objects.filter(inn=inn)
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise forms.ValidationError("Этот ИНН уже зарегистрирован другой компанией / 该税号已被其他企业占用。")
+        return inn or None
 
 
 class TradeLitePasswordChangeForm(PasswordChangeForm):

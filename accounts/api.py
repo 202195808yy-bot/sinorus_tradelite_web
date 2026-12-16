@@ -1,9 +1,25 @@
+from django.conf import settings
 from django.contrib.auth import authenticate
 from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .auth_security import (
+    MAX_LOGIN_ATTEMPTS,
+    OTP_TTL_SECONDS,
+    check_lockout,
+    clear_login_failures,
+    get_client_ip,
+    get_permissions_for_role,
+    get_user_organizations,
+    issue_otp,
+    lockout_message,
+    record_login_failure,
+    resolve_user,
+    switch_user_organization,
+    verify_otp,
+)
 from .models import Device, User
 
 
@@ -11,6 +27,14 @@ class UserMeSerializer(serializers.ModelSerializer):
     role_code = serializers.CharField(read_only=True)
     company_name_ru = serializers.CharField(source="company.name_ru", read_only=True, default="")
     company_name_cn = serializers.CharField(source="company.name_cn", read_only=True, default="")
+    permissions = serializers.SerializerMethodField()
+    organizations = serializers.SerializerMethodField()
+
+    def get_permissions(self, obj):
+        return get_permissions_for_role(obj.role_code)
+
+    def get_organizations(self, obj):
+        return get_user_organizations(obj)
 
     class Meta:
         model = User
@@ -25,8 +49,13 @@ class UserMeSerializer(serializers.ModelSerializer):
             "company",
             "company_name_ru",
             "company_name_cn",
+            "permissions",
+            "organizations",
         )
-        read_only_fields = ("id", "username", "email", "role_code", "company", "company_name_ru", "company_name_cn")
+        read_only_fields = (
+            "id", "username", "email", "role_code", "company",
+            "company_name_ru", "company_name_cn", "permissions", "organizations",
+        )
 
 
 class MeAPIView(APIView):
@@ -40,42 +69,158 @@ class MeAPIView(APIView):
         return Response(serializer.data)
 
 
+def _jwt_payload_for_user(user: User, auth_method: str = "password") -> dict:
+    refresh = RefreshToken.for_user(user)
+    return {
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
+        "role": user.role_code,
+        "username": user.username,
+        "auth_method": auth_method,
+        "profile": UserMeSerializer(user).data,
+    }
+
+
 class MobileAuthLoginAPIView(APIView):
-    """Unified JWT login for both Android Kotlin (email+password) and React Native (username/email+password)."""
+    """Unified JWT login (email/username + password OR otp_code) with brute-force attempt lockout."""
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
         identifier = (request.data.get("username") or request.data.get("email") or request.data.get("login") or "").strip()
         password = request.data.get("password") or ""
-        if not identifier or not password:
+        otp_code = (request.data.get("otp_code") or request.data.get("code") or "").strip()
+        ip = get_client_ip(request)
+
+        if not identifier:
             return Response(
-                {"detail": "Укажите логин/email и пароль. / 请输入用户名或邮箱和密码。"},
+                {"detail": "Укажите логин или рабочий email. / 请输入用户名或工作邮箱。"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        username = identifier
-        if "@" in identifier:
-            matched = User.objects.filter(email__iexact=identifier).first()
-            if matched:
-                username = matched.username
+        # Support OTP directly on /auth/login/ if otp_code is supplied
+        if otp_code and not password:
+            user, err, http_code = verify_otp(identifier, otp_code, ip)
+            if err:
+                return Response({"detail": err, "locked": http_code == 429}, status=http_code)
+            return Response(_jwt_payload_for_user(user, auth_method="otp"))
 
+        if not password:
+            return Response(
+                {"detail": "Укажите пароль или одноразовый код. / 请输入密码或一次性验证码。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        locked, retry_after, _ = check_lockout(identifier, ip)
+        if locked:
+            return Response(
+                {"detail": lockout_message(retry_after), "locked": True, "retry_after": retry_after},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        matched = resolve_user(identifier)
+        username = matched.username if matched else identifier
         user = authenticate(request=request, username=username, password=password)
         if not user or not user.is_active:
+            now_locked, remaining, retry = record_login_failure(identifier, ip, request=request)
+            if now_locked:
+                return Response(
+                    {"detail": lockout_message(retry), "locked": True, "retry_after": retry, "remaining_attempts": 0},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
             return Response(
-                {"detail": "Неверные учётные данные. / 账号或密码错误。"},
+                {
+                    "detail": f"Неверные учётные данные (осталось попыток: {remaining} из {MAX_LOGIN_ATTEMPTS}). / 账号或密码错误（剩余尝试次数：{remaining}/{MAX_LOGIN_ATTEMPTS}）。",
+                    "locked": False,
+                    "remaining_attempts": remaining,
+                },
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        refresh = RefreshToken.for_user(user)
-        return Response(
-            {
-                "access": str(refresh.access_token),
-                "refresh": str(refresh),
-                "role": user.role_code,
-                "username": user.username,
-                "profile": UserMeSerializer(user).data,
-            }
+        clear_login_failures(identifier, ip)
+        clear_login_failures(user.username, ip)
+        if user.email:
+            clear_login_failures(user.email, ip)
+        return Response(_jwt_payload_for_user(user, auth_method="password"))
+
+
+class MobileOtpRequestAPIView(APIView):
+    """Request a 6-digit one-time verification code for email/username login."""
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        identifier = (request.data.get("username") or request.data.get("email") or request.data.get("login") or "").strip()
+        if not identifier:
+            return Response(
+                {"detail": "Укажите логин или рабочий email. / 请输入用户名或工作邮箱。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ip = get_client_ip(request)
+        user, code, err, http_code = issue_otp(identifier, ip)
+        if err:
+            return Response({"detail": err, "locked": http_code == 429}, status=http_code)
+
+        payload = {
+            "detail": f"Одноразовый код отправлен на {user.email or user.username} (действует 5 мин). / 一次性验证码已发送至 {user.email or user.username}（5 分钟内有效）。",
+            "expires_in": OTP_TTL_SECONDS,
+            "target": user.email or user.username,
+        }
+        if settings.DEBUG:
+            payload["demo_otp"] = code
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class MobileOtpVerifyAPIView(APIView):
+    """Verify 6-digit one-time code and issue JWT access + refresh tokens."""
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        identifier = (request.data.get("username") or request.data.get("email") or request.data.get("login") or "").strip()
+        code = (request.data.get("otp_code") or request.data.get("code") or "").strip()
+        if not identifier or not code:
+            return Response(
+                {"detail": "Укажите логин/email и 6-значный код. / 请输入账号/邮箱及 6 位一次性验证码。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ip = get_client_ip(request)
+        user, err, http_code = verify_otp(identifier, code, ip)
+        if err:
+            return Response({"detail": err, "locked": http_code == 429}, status=http_code)
+        return Response(_jwt_payload_for_user(user, auth_method="otp"), status=status.HTTP_200_OK)
+
+
+class UserOrganizationListAPIView(APIView):
+    """List all enterprise organizations associated with the authenticated user."""
+
+    def get(self, request):
+        return Response({
+            "active_company_id": request.user.company_id,
+            "active_role": request.user.role_code,
+            "permissions": get_permissions_for_role(request.user.role_code),
+            "organizations": get_user_organizations(request.user),
+        })
+
+
+class SwitchOrganizationAPIView(APIView):
+    """Switch active enterprise organization and re-issue JWT + updated profile/permissions."""
+
+    def post(self, request):
+        raw_id = request.data.get("company_id")
+        try:
+            company_id = int(raw_id)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "Укажите корректный company_id. / 请提供有效的企业组织 ID。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        membership, err, http_code = switch_user_organization(request.user, company_id, ip=get_client_ip(request))
+        if err:
+            return Response({"detail": err}, status=http_code)
+        payload = _jwt_payload_for_user(request.user, auth_method="org_switch")
+        payload["detail"] = (
+            f"Организация переключена: {membership.company.name_ru} ({membership.role.code}). / "
+            f"已切换至：{membership.company.name_cn or membership.company.name_ru}（{membership.role.name_cn}）。"
         )
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class DeviceSerializer(serializers.ModelSerializer):

@@ -5,16 +5,19 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db import transaction
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.views import View
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from admin_panel.models import AuditLog
 from comms.models import Notification
 from core.permissions import check_consent_blocked
 from core.views import LOCALE_TO_DJANGO_LANG
-from .forms import CompanyRegisterForm, LoginForm, ProfileForm, TradeLitePasswordChangeForm
+from .auth_security import OTP_TTL_SECONDS, get_client_ip, issue_otp, switch_user_organization, verify_otp
+from .forms import CompanyProfileForm, CompanyRegisterForm, LoginForm, ProfileForm, TradeLitePasswordChangeForm
 from .models import Company, Consent, Device, Role, User
 
 ROLE_DEFAULTS = {
@@ -36,14 +39,58 @@ def _apply_user_language(request, response, user_locale: str):
 
 
 class UserLoginView(LoginView):
-    """P-02: User login page with automatic locale synchronization."""
+    """P-02: User login page (username/email + password or OTP, rate-limited, issues JWT)."""
     template_name = "accounts/login.html"
     authentication_form = LoginForm
     redirect_authenticated_user = True
 
     def form_valid(self, form):
         response = super().form_valid(form)
+        refresh = RefreshToken.for_user(self.request.user)
+        self.request.session["jwt_access"] = str(refresh.access_token)
+        self.request.session["jwt_refresh"] = str(refresh)
         return _apply_user_language(self.request, response, self.request.user.locale)
+
+
+class WebOtpRequestView(View):
+    """P-02 sub-action: request a 6-digit one-time verification code for Web login."""
+
+    def post(self, request):
+        identifier = (request.POST.get("identifier") or request.POST.get("username") or "").strip()
+        if not identifier:
+            return JsonResponse(
+                {"detail": "Укажите логин или рабочий email. / 请输入用户名或工作邮箱。"},
+                status=400,
+            )
+        user, code, err, http_code = issue_otp(identifier, get_client_ip(request))
+        if err:
+            return JsonResponse({"detail": err, "locked": http_code == 429}, status=http_code)
+        payload = {
+            "detail": f"Одноразовый код отправлен на {user.email or user.username} (5 мин). / 一次性验证码已发送至 {user.email or user.username}（5 分钟有效）。",
+            "expires_in": OTP_TTL_SECONDS,
+        }
+        if settings.DEBUG:
+            payload["demo_otp"] = code
+        return JsonResponse(payload, status=200)
+
+
+class WebOtpVerifyView(View):
+    """P-02 sub-action: verify 6-digit OTP, log in Web session, and issue JWT."""
+
+    def post(self, request):
+        identifier = (request.POST.get("identifier") or request.POST.get("username") or "").strip()
+        otp_code = (request.POST.get("otp_code") or "").strip()
+        user, err, http_code = verify_otp(identifier, otp_code, get_client_ip(request))
+        if err:
+            messages.error(request, err)
+            return redirect(f"{reverse('accounts:login')}?tab=otp&id={identifier}")
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        refresh = RefreshToken.for_user(user)
+        request.session["jwt_access"] = str(refresh.access_token)
+        request.session["jwt_refresh"] = str(refresh)
+        messages.success(request, "Вход по одноразовому коду выполнен (JWT выдан). / 一次性验证码登录成功（已签发 JWT 令牌）。")
+        response = redirect("core:dashboard")
+        return _apply_user_language(request, response, user.locale)
 
 
 class UserLogoutView(LogoutView):
@@ -124,13 +171,17 @@ class ProfileView(LoginRequiredMixin, View):
     """P-04: User profile, organization info, password change, 152-FZ consents, and mobile devices."""
     template_name = "accounts/profile.html"
 
-    def _context(self, request, form=None, password_form=None, active_tab=None):
+    def _context(self, request, form=None, password_form=None, company_form=None, active_tab=None):
         tab = active_tab or request.GET.get("tab", "profile")
         if tab not in ("profile", "security", "privacy"):
             tab = "profile"
+        comp = request.user.company
+        if company_form is None and comp and not comp.verified_at:
+            company_form = CompanyProfileForm(instance=comp)
         return {
             "form": form or ProfileForm(instance=request.user),
             "password_form": password_form or TradeLitePasswordChangeForm(user=request.user),
+            "company_form": company_form,
             "consents": request.user.consents.all().order_by("-granted_at"),
             "devices": request.user.devices.all().order_by("-last_seen_at"),
             "active_tab": tab,
@@ -213,3 +264,83 @@ class UnbindDeviceView(LoginRequiredMixin, View):
         device.delete()
         messages.info(request, f"Устройство ({label}) отвязано. / 已解绑移动设备（{label}）。")
         return redirect("accounts:profile")
+
+
+class UpdateCompanyProfileView(LoginRequiredMixin, View):
+    """P-04 sub-action: allow enterprise user to fix & resubmit company details while unverified/rejected."""
+
+    def post(self, request):
+        comp = request.user.company
+        if not comp:
+            messages.error(request, "Компания не привязана к профилю. / 当前账号未绑定企业。")
+            return redirect("accounts:profile")
+        if comp.verified_at:
+            messages.warning(
+                request,
+                "Верифицированные реквизиты компании заблокированы от редактирования. / 企业已通过认证，法定资料已锁定不可自行修改。",
+            )
+            return redirect("accounts:profile")
+
+        form = CompanyProfileForm(request.POST, instance=comp)
+        if not form.is_valid():
+            return render(
+                request,
+                "accounts/profile.html",
+                ProfileView()._context(request, company_form=form, active_tab="profile"),
+            )
+        comp = form.save(commit=False)
+        comp.rejected_at = None
+        comp.rejection_reason = ""
+        comp.save()
+
+        AuditLog.objects.create(
+            actor=request.user,
+            action="company_resubmitted",
+            target_model="Company",
+            target_id=comp.pk,
+            details={"company_ru": comp.name_ru, "inn": comp.inn or ""},
+            ip_address=request.META.get("REMOTE_ADDR") or None,
+        )
+        admins = User.objects.filter(
+            Q(role__code=Role.Code.ADMIN) | Q(is_superuser=True),
+            is_active=True,
+        ).distinct()
+        for admin_user in admins:
+            Notification.objects.create(
+                user=admin_user,
+                ntype="company_review",
+                title=f"Повторная заявка компании: {comp.name_ru} / 企业已修正资料并重新提交审核：{comp.name_cn or comp.name_ru}",
+                body=f"ИНН: {comp.inn or '—'}, отправитель: {request.user.username} / 税号：{comp.inn or '—'}，提交人：{request.user.username}",
+            )
+        messages.success(
+            request,
+            "Реквизиты компании обновлены и повторно отправлены на проверку администратору. / 企业资料已更新并重新提交平台管理员审核。",
+        )
+        return redirect("accounts:profile")
+
+
+class SwitchOrganizationView(LoginRequiredMixin, View):
+    """Switch active enterprise organization and immediately sync role permissions, data scope, and JWT."""
+
+    def post(self, request):
+        raw_id = request.POST.get("company_id")
+        try:
+            company_id = int(raw_id)
+        except (TypeError, ValueError):
+            messages.error(request, "Некорректная организация. / 无效的企业组织。")
+            return redirect("core:dashboard")
+
+        membership, err, _ = switch_user_organization(request.user, company_id, ip=get_client_ip(request))
+        if err:
+            messages.error(request, err)
+            return redirect("core:dashboard")
+
+        refresh = RefreshToken.for_user(request.user)
+        request.session["jwt_access"] = str(refresh.access_token)
+        request.session["jwt_refresh"] = str(refresh)
+        messages.success(
+            request,
+            f"Организация переключена: {membership.company.name_ru} ({membership.role.name_ru}). / "
+            f"已切换企业组织：{membership.company.name_cn or membership.company.name_ru}（{membership.role.name_cn}），数据与操作权限已同步更新。",
+        )
+        return redirect("core:dashboard")

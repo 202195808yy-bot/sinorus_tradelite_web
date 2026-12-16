@@ -167,10 +167,12 @@ class UsersAdminView(RoleRequiredMixin, View):
 
         companies_base = Company.objects.annotate(emp_count=Count("employees")).order_by("verified_at", "id")
         companies_total = companies_base.count()
-        pending_count = Company.objects.filter(verified_at__isnull=True).count()
+        pending_count = Company.objects.filter(verified_at__isnull=True, rejected_at__isnull=True).count()
         companies_qs = companies_base
         if cstatus == "pending":
-            companies_qs = companies_qs.filter(verified_at__isnull=True)
+            companies_qs = companies_qs.filter(verified_at__isnull=True, rejected_at__isnull=True)
+        elif cstatus == "rejected":
+            companies_qs = companies_qs.filter(verified_at__isnull=True, rejected_at__isnull=False)
         elif cstatus == "verified":
             companies_qs = companies_qs.filter(verified_at__isnull=False)
         if cq:
@@ -264,33 +266,42 @@ class UsersAdminView(RoleRequiredMixin, View):
             return redirect("admin_panel:users")
 
         if action == "edit_company":
+            messages.warning(
+                request,
+                "Администратор не редактирует юридические реквизиты компании. Используйте «Отклонить», чтобы компания внесла исправления самостоятельно. / "
+                "为符合合规要求，管理员不可直接篡改企业法定资料；如信息有误请点击「驳回」，由企业自行修改并重新提交审核。",
+            )
+            return redirect(f"{reverse('admin_panel:users')}?tab=companies")
+
+        if action == "reject_company":
             comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
-            name_ru = (request.POST.get("name_ru") or "").strip()
-            name_cn = (request.POST.get("name_cn") or "").strip()
-            inn = (request.POST.get("inn") or "").strip() or None
-            country = request.POST.get("country") or comp.country
-            address = (request.POST.get("address") or "").strip()
-            if not name_ru or not name_cn:
-                messages.error(request, "Укажите названия компании (RU и CN). / 请填写完整的中俄企业名称。")
+            if comp.inn == "0000000001":
+                messages.warning(request, "Оператор платформы не может быть отклонён. / 平台运营主体不可驳回。")
                 return redirect(f"{reverse('admin_panel:users')}?tab=companies")
-            if inn and Company.objects.filter(inn=inn).exclude(pk=comp.pk).exists():
-                messages.error(request, f"ИНН {inn} уже используется другой компанией. / 税号 {inn} 已被其他企业占用。")
+            reason = (request.POST.get("rejection_reason") or "").strip()
+            if not reason:
+                messages.error(request, "Укажите причину отклонения. / 请填写驳回原因，以便企业核对修改。")
                 return redirect(f"{reverse('admin_panel:users')}?tab=companies")
-            comp.name_ru = name_ru
-            comp.name_cn = name_cn
-            comp.inn = inn
-            comp.country = country
-            comp.address = address
-            comp.save(update_fields=["name_ru", "name_cn", "inn", "country", "address", "updated_at"])
+            comp.verified_at = None
+            comp.rejected_at = timezone.now()
+            comp.rejection_reason = reason
+            comp.save(update_fields=["verified_at", "rejected_at", "rejection_reason", "updated_at"])
+            for emp in comp.employees.filter(is_active=True):
+                Notification.objects.create(
+                    user=emp,
+                    ntype="company_rejected",
+                    title=f"Заявка компании «{comp.name_ru}» отклонена / 企业「{comp.name_cn or comp.name_ru}」资质审核已驳回",
+                    body=f"Причина: {reason} / 驳回原因：{reason}（请前往「企业与账号」修改资料并重新提交审核）",
+                )
             AuditLog.objects.create(
                 actor=request.user,
-                action="edit_company",
+                action="reject_company",
                 target_model="Company",
                 target_id=comp.pk,
-                details={"company_ru": comp.name_ru, "inn": comp.inn or ""},
+                details={"company_ru": comp.name_ru, "inn": comp.inn or "", "reason": reason},
                 ip_address=_client_ip(request),
             )
-            messages.success(request, f"Данные компании «{comp.name_ru}» обновлены. / 企业信息已更新。")
+            messages.info(request, f"Заявка компании «{comp.name_ru}» отклонена, уведомление отправлено. / 已驳回企业申请并通知对方修改重提。")
             return redirect(f"{reverse('admin_panel:users')}?tab=companies")
 
         if action == "verify_company_direct":
@@ -303,6 +314,8 @@ class UsersAdminView(RoleRequiredMixin, View):
                 msg = f"Верификация компании «{comp.name_ru}» снята. / 已取消企业认证。"
             else:
                 comp.verified_at = timezone.now()
+                comp.rejected_at = None
+                comp.rejection_reason = ""
                 msg = f"Компания «{comp.name_ru}» подтверждена. / 企业资质已认证通过。"
                 for emp in comp.employees.filter(is_active=True):
                     Notification.objects.create(
@@ -311,7 +324,7 @@ class UsersAdminView(RoleRequiredMixin, View):
                         title=f"Компания «{comp.name_ru}» верифицирована / 企业「{comp.name_cn or comp.name_ru}」资质已认证通过",
                         body="Администратор платформы подтвердил реквизиты вашей компании. / 平台管理员已通过您的企业资质审核。",
                     )
-            comp.save(update_fields=["verified_at", "updated_at"])
+            comp.save(update_fields=["verified_at", "rejected_at", "rejection_reason", "updated_at"])
             AuditLog.objects.create(
                 actor=request.user,
                 action="verify_company",
