@@ -16,9 +16,23 @@ from admin_panel.models import AuditLog
 from comms.models import Notification
 from core.permissions import check_consent_blocked
 from core.views import LOCALE_TO_DJANGO_LANG
-from .auth_security import OTP_TTL_SECONDS, get_client_ip, issue_otp, switch_user_organization, verify_otp
-from .forms import CompanyProfileForm, CompanyRegisterForm, LoginForm, ProfileForm, TradeLitePasswordChangeForm
-from .models import Company, Consent, Device, Role, User
+from .auth_security import (
+    OTP_TTL_SECONDS,
+    generate_company_invite_code,
+    get_client_ip,
+    issue_otp,
+    switch_user_organization,
+    verify_otp,
+)
+from .forms import (
+    CompanyProfileForm,
+    CompanyRegisterForm,
+    JoinCompanyRegisterForm,
+    LoginForm,
+    ProfileForm,
+    TradeLitePasswordChangeForm,
+)
+from .models import Company, Consent, Device, Role, User, UserOrganization
 
 ROLE_DEFAULTS = {
     Role.Code.BUYER: ("Покупатель", "采购商"),
@@ -103,21 +117,85 @@ class UserLogoutView(LogoutView):
 
 
 class CompanyRegisterView(View):
-    """P-03: Company registration + 152-FZ granular consents."""
+    """P-03: Company registration (new company OR join existing company by HMAC invite code) + 152-FZ consents."""
     template_name = "accounts/register.html"
 
     def get(self, request):
         if request.user.is_authenticated:
             return redirect("core:dashboard")
-        return render(request, self.template_name, {"form": CompanyRegisterForm()})
+        mode = request.GET.get("mode", "new")
+        if mode not in ("new", "join"):
+            mode = "new"
+        return render(
+            request,
+            self.template_name,
+            {
+                "form": CompanyRegisterForm(),
+                "join_form": JoinCompanyRegisterForm(initial={"invite_code": request.GET.get("code", "")}),
+                "active_mode": mode,
+            },
+        )
 
     @transaction.atomic
     def post(self, request):
         if request.user.is_authenticated:
             return redirect("core:dashboard")
+        mode = request.POST.get("mode", "new")
+
+        if mode == "join":
+            join_form = JoinCompanyRegisterForm(request.POST)
+            if not join_form.is_valid():
+                return render(
+                    request,
+                    self.template_name,
+                    {"form": CompanyRegisterForm(), "join_form": join_form, "active_mode": "join"},
+                )
+            data = join_form.cleaned_data
+            company = join_form.matched_company
+            name_ru, name_cn = ROLE_DEFAULTS.get(data["role_code"], (data["role_code"], data["role_code"]))
+            role, _ = Role.objects.get_or_create(
+                code=data["role_code"],
+                defaults={"name_ru": name_ru, "name_cn": name_cn},
+            )
+            user = User.objects.create_user(
+                username=data["username"],
+                email=data["email"],
+                password=data["password"],
+                full_name=data["full_name"],
+                role=role,
+                company=company,
+            )
+            UserOrganization.objects.get_or_create(
+                user=user, company=company, defaults={"role": role, "is_primary": True}
+            )
+            Consent.objects.create(user=user, purpose="pdn_processing_152fz", doc_version="2026.1")
+            Consent.objects.create(user=user, purpose="crossborder_deal_exchange", doc_version="2026.1")
+            AuditLog.objects.create(
+                actor=user,
+                action="employee_joined_company",
+                target_model="Company",
+                target_id=company.pk,
+                details={"company_ru": company.name_ru, "role": role.code},
+                ip_address=request.META.get("REMOTE_ADDR") or None,
+            )
+            login(request, user)
+            refresh = RefreshToken.for_user(user)
+            request.session["jwt_access"] = str(refresh.access_token)
+            request.session["jwt_refresh"] = str(refresh)
+            messages.success(
+                request,
+                f"Вы успешно присоединились к компании «{company.name_ru}» ({role.name_ru}). / "
+                f"已成功加入企业「{company.name_cn or company.name_ru}」（{role.name_cn}）。",
+            )
+            return redirect("core:dashboard")
+
         form = CompanyRegisterForm(request.POST)
         if not form.is_valid():
-            return render(request, self.template_name, {"form": form})
+            return render(
+                request,
+                self.template_name,
+                {"form": form, "join_form": JoinCompanyRegisterForm(), "active_mode": "new"},
+            )
         data = form.cleaned_data
         name_ru, name_cn = ROLE_DEFAULTS.get(data["role_code"], (data["role_code"], data["role_code"]))
         role, _ = Role.objects.get_or_create(
@@ -137,6 +215,9 @@ class CompanyRegisterView(View):
             full_name=data["full_name"],
             role=role,
             company=company,
+        )
+        UserOrganization.objects.get_or_create(
+            user=user, company=company, defaults={"role": role, "is_primary": True}
         )
         Consent.objects.create(user=user, purpose="pdn_processing_152fz", doc_version="2026.1")
         Consent.objects.create(user=user, purpose="crossborder_deal_exchange", doc_version="2026.1")
@@ -160,6 +241,9 @@ class CompanyRegisterView(View):
                 body=f"ИНН: {company.inn or '—'}, логин: {user.username} / 税号：{company.inn or '—'}，注册账号：{user.username}",
             )
         login(request, user)
+        refresh = RefreshToken.for_user(user)
+        request.session["jwt_access"] = str(refresh.access_token)
+        request.session["jwt_refresh"] = str(refresh)
         messages.success(
             request,
             "Регистрация компании выполнена. Заявка отправлена администратору на верификацию. / 企业注册成功，已提交平台管理员进行资质审核。",
@@ -178,10 +262,16 @@ class ProfileView(LoginRequiredMixin, View):
         comp = request.user.company
         if company_form is None and comp and not comp.verified_at:
             company_form = CompanyProfileForm(instance=comp)
+        invite_code = (
+            generate_company_invite_code(comp)
+            if (comp and comp.inn != "0000000001" and not comp.rejected_at)
+            else ""
+        )
         return {
             "form": form or ProfileForm(instance=request.user),
             "password_form": password_form or TradeLitePasswordChangeForm(user=request.user),
             "company_form": company_form,
+            "company_invite_code": invite_code,
             "consents": request.user.consents.all().order_by("-granted_at"),
             "devices": request.user.devices.all().order_by("-last_seen_at"),
             "active_tab": tab,

@@ -10,6 +10,7 @@ from .auth_security import (
     get_client_ip,
     lockout_message,
     record_login_failure,
+    resolve_company_by_invite_code,
     resolve_user,
 )
 from .models import Company, Role, User
@@ -147,6 +148,94 @@ class CompanyRegisterForm(forms.Form):
             if Company.objects.filter(inn=inn).exists():
                 raise forms.ValidationError("Компания с таким ИНН уже зарегистрирована / 该税号（ИНН）已被注册。")
         return inn or None
+
+    def clean_password(self):
+        pwd = self.cleaned_data.get("password")
+        if pwd:
+            validate_password(pwd)
+        return pwd
+
+    def clean(self):
+        cleaned = super().clean()
+        pwd = cleaned.get("password")
+        pwd2 = cleaned.get("password_confirm")
+        if pwd and pwd2 and pwd != pwd2:
+            self.add_error("password_confirm", "Пароли не совпадают / 两次输入的密码不一致。")
+        return cleaned
+
+
+class JoinCompanyRegisterForm(forms.Form):
+    """Register a new employee (R1-R5) and bind them to an existing company via its HMAC invite code."""
+    invite_code = forms.CharField(
+        max_length=24,
+        label="Код приглашения компании / 企业邀请码",
+        widget=forms.TextInput(attrs={"class": "form-control text-uppercase", "placeholder": "SR-1-XXXXXX"}),
+    )
+    username = forms.CharField(
+        max_length=64,
+        label="Логин / 用户名",
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    email = forms.EmailField(
+        label="Email / 电子邮箱",
+        widget=forms.EmailInput(attrs={"class": "form-control"}),
+    )
+    full_name = forms.CharField(
+        max_length=150,
+        label="ФИО / 姓名",
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    role_code = forms.ChoiceField(
+        label="Роль участника / 岗位角色",
+        choices=[
+            (Role.Code.BUYER, "R1 Покупатель / 采购商"),
+            (Role.Code.SUPPLIER, "R2 Поставщик / 供应商"),
+            (Role.Code.LOGISTICS, "R3 Логистический оператор / 物流服务商"),
+            (Role.Code.CUSTOMS, "R4 Таможенный представитель / 报关代理"),
+            (Role.Code.FINANCE, "R5 Финансовый специалист / 财务专员"),
+        ],
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    password = forms.CharField(
+        min_length=8,
+        label="Пароль (мин. 8 симв.) / 密码（至少 8 位）",
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+    )
+    password_confirm = forms.CharField(
+        min_length=8,
+        label="Подтверждение пароля / 确认密码",
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+    )
+    consent_pdn = forms.BooleanField(
+        required=True,
+        label="Согласие на обработку ПДн (152-ФЗ ст. 9) / 同意个人数据处理授权",
+    )
+    consent_crossborder = forms.BooleanField(
+        required=True,
+        label="Согласие на обмен реквизитами сделки РФ↔КНР / 同意中俄跨境交易数据交换",
+    )
+
+    def clean_invite_code(self):
+        code = (self.cleaned_data.get("invite_code") or "").strip().upper()
+        comp = resolve_company_by_invite_code(code)
+        if not comp:
+            raise forms.ValidationError("Недействительный код приглашения компании / 企业邀请码无效，请向同事核对。")
+        if comp.rejected_at:
+            raise forms.ValidationError("Заявка этой компании отклонена. Сначала исправьте реквизиты. / 该企业资质已被驳回，请待企业修正资料后再加入。")
+        self.matched_company = comp
+        return code
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("Пользователь с таким логином уже существует / 该用户名已被注册。")
+        return username
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("Этот Email уже зарегистрирован / 该电子邮箱已被注册。")
+        return email
 
     def clean_password(self):
         pwd = self.cleaned_data.get("password")

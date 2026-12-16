@@ -98,6 +98,20 @@
         <dd class="col-sm-8">{{ user.company.address|default:"—" }}</dd>
       </dl>
       {% endif %}
+
+      {% if company_invite_code %}
+      <div class="border-top mt-3 pt-3">
+        <div class="small text-muted mb-1">
+          {% if current_lang == 'zh-hans' %}企业同事邀请码（其他岗位同事注册时输入即可加入本企业）：{% else %}Код приглашения коллег в эту организацию:{% endif %}
+        </div>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control fw-bold font-monospace" id="companyInviteCode" value="{{ company_invite_code }}" readonly>
+          <button type="button" class="btn btn-outline-primary" onclick="navigator.clipboard?.writeText(document.getElementById('companyInviteCode').value); this.textContent='✓';">
+            {% if current_lang == 'zh-hans' %}复制邀请码{% else %}Копировать{% endif %}
+          </button>
+        </div>
+      </div>
+      {% endif %}
     </div>
   </div>
 </div>

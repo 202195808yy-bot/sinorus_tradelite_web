@@ -2,94 +2,184 @@
 {% block title %}Регистрация — SinoRus TradeLite{% endblock %}
 {% block content %}
 <div class="tl-card p-4 mx-auto" style="max-width: 720px;">
-  <h4 class="fw-bold mb-1">Регистрация компании и согласия 152-ФЗ / 企业注册</h4>
-  <p class="small text-muted mb-4">Создайте учётную запись участника платформы с привязкой к организации и гранулярным согласием на обработку ПДн.</p>
+  <h4 class="fw-bold mb-1">Регистрация участника и согласия 152-ФЗ / 企业与员工注册</h4>
+  <p class="small text-muted mb-3">Создайте новую компанию или присоединитесь к существующей организации по коду приглашения от коллеги.</p>
 
-  {% if form.non_field_errors %}
-  <div class="alert alert-danger small py-2">
-    {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+  <ul class="nav nav-pills nav-fill mb-4 bg-light rounded p-1" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link {% if active_mode != 'join' %}active{% endif %} py-2 small fw-semibold" data-bs-toggle="pill" data-bs-target="#pane-reg-new" type="button" role="tab">
+        Новая компания / 注册新企业
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link {% if active_mode == 'join' %}active{% endif %} py-2 small fw-semibold" data-bs-toggle="pill" data-bs-target="#pane-reg-join" type="button" role="tab">
+        Присоединиться по коду / 邀请码加入已有企业
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content">
+    <div class="tab-pane fade {% if active_mode != 'join' %}show active{% endif %}" id="pane-reg-new" role="tabpanel">
+      {% if form.non_field_errors %}
+      <div class="alert alert-danger small py-2">
+        {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+      </div>
+      {% endif %}
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="mode" value="new">
+
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">1. Учётная запись / 账号信息</h6>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+            {{ form.username }}
+            {% if form.username.errors %}<div class="text-danger small mt-1">{{ form.username.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+            {{ form.email }}
+            {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
+            {{ form.full_name }}
+            {% if form.full_name.errors %}<div class="text-danger small mt-1">{{ form.full_name.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.role_code.id_for_label }}">{{ form.role_code.label }}</label>
+            {{ form.role_code }}
+            {% if form.role_code.errors %}<div class="text-danger small mt-1">{{ form.role_code.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+            {{ form.password }}
+            {% if form.password.errors %}<div class="text-danger small mt-1">{{ form.password.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.password_confirm.id_for_label }}">{{ form.password_confirm.label }}</label>
+            {{ form.password_confirm }}
+            {% if form.password_confirm.errors %}<div class="text-danger small mt-1">{{ form.password_confirm.errors|join:", " }}</div>{% endif %}
+          </div>
+        </div>
+
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">2. Организация / 企业信息</h6>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <label for="{{ form.company_name_ru.id_for_label }}">{{ form.company_name_ru.label }}</label>
+            {{ form.company_name_ru }}
+            {% if form.company_name_ru.errors %}<div class="text-danger small mt-1">{{ form.company_name_ru.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.company_name_cn.id_for_label }}">{{ form.company_name_cn.label }}</label>
+            {{ form.company_name_cn }}
+            {% if form.company_name_cn.errors %}<div class="text-danger small mt-1">{{ form.company_name_cn.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.country.id_for_label }}">{{ form.country.label }}</label>
+            {{ form.country }}
+            {% if form.country.errors %}<div class="text-danger small mt-1">{{ form.country.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.inn.id_for_label }}">{{ form.inn.label }}</label>
+            {{ form.inn }}
+            {% if form.inn.errors %}<div class="text-danger small mt-1">{{ form.inn.errors|join:", " }}</div>{% endif %}
+          </div>
+        </div>
+
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">3. Согласия 152-ФЗ и PIPL / 个人数据与跨境传输授权</h6>
+        <div class="mb-3">
+          <div class="form-check mb-2">
+            {{ form.consent_pdn }}
+            <label class="form-check-label fw-normal d-inline ms-1" for="{{ form.consent_pdn.id_for_label }}">{{ form.consent_pdn.label }}</label>
+            {% if form.consent_pdn.errors %}<div class="text-danger small">{{ form.consent_pdn.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="form-check">
+            {{ form.consent_crossborder }}
+            <label class="form-check-label fw-normal d-inline ms-1" for="{{ form.consent_crossborder.id_for_label }}">{{ form.consent_crossborder.label }}</label>
+            {% if form.consent_crossborder.errors %}<div class="text-danger small">{{ form.consent_crossborder.errors|join:", " }}</div>{% endif %}
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Зарегистрировать компанию / 提交企业注册</button>
+      </form>
+    </div>
+
+    <div class="tab-pane fade {% if active_mode == 'join' %}show active{% endif %}" id="pane-reg-join" role="tabpanel">
+      {% if join_form.non_field_errors %}
+      <div class="alert alert-danger small py-2">
+        {% for err in join_form.non_field_errors %}{{ err }}{% endfor %}
+      </div>
+      {% endif %}
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="mode" value="join">
+
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">1. Код приглашения компании / 输入企业邀请码</h6>
+        <div class="mb-4">
+          <label for="{{ join_form.invite_code.id_for_label }}">{{ join_form.invite_code.label }}</label>
+          {{ join_form.invite_code }}
+          <div class="form-text">Код можно скопировать в разделе «Профиль / 企业与账号» у коллеги из вашей компании. / 请向已注册同事在「企业与账号」页复制企业邀请码。</div>
+          {% if join_form.invite_code.errors %}<div class="text-danger small mt-1">{{ join_form.invite_code.errors|join:", " }}</div>{% endif %}
+        </div>
+
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">2. Учётная запись сотрудника / 个人账号与岗位角色</h6>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <label for="{{ join_form.username.id_for_label }}">{{ join_form.username.label }}</label>
+            {{ join_form.username }}
+            {% if join_form.username.errors %}<div class="text-danger small mt-1">{{ join_form.username.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ join_form.email.id_for_label }}">{{ join_form.email.label }}</label>
+            {{ join_form.email }}
+            {% if join_form.email.errors %}<div class="text-danger small mt-1">{{ join_form.email.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ join_form.full_name.id_for_label }}">{{ join_form.full_name.label }}</label>
+            {{ join_form.full_name }}
+            {% if join_form.full_name.errors %}<div class="text-danger small mt-1">{{ join_form.full_name.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ join_form.role_code.id_for_label }}">{{ join_form.role_code.label }}</label>
+            {{ join_form.role_code }}
+            {% if join_form.role_code.errors %}<div class="text-danger small mt-1">{{ join_form.role_code.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ join_form.password.id_for_label }}">{{ join_form.password.label }}</label>
+            {{ join_form.password }}
+            {% if join_form.password.errors %}<div class="text-danger small mt-1">{{ join_form.password.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ join_form.password_confirm.id_for_label }}">{{ join_form.password_confirm.label }}</label>
+            {{ join_form.password_confirm }}
+            {% if join_form.password_confirm.errors %}<div class="text-danger small mt-1">{{ join_form.password_confirm.errors|join:", " }}</div>{% endif %}
+          </div>
+        </div>
+
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">3. Согласия 152-ФЗ и PIPL / 个人数据与跨境传输授权</h6>
+        <div class="mb-3">
+          <div class="form-check mb-2">
+            {{ join_form.consent_pdn }}
+            <label class="form-check-label fw-normal d-inline ms-1" for="{{ join_form.consent_pdn.id_for_label }}">{{ join_form.consent_pdn.label }}</label>
+            {% if join_form.consent_pdn.errors %}<div class="text-danger small">{{ join_form.consent_pdn.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="form-check">
+            {{ join_form.consent_crossborder }}
+            <label class="form-check-label fw-normal d-inline ms-1" for="{{ join_form.consent_crossborder.id_for_label }}">{{ join_form.consent_crossborder.label }}</label>
+            {% if join_form.consent_crossborder.errors %}<div class="text-danger small">{{ join_form.consent_crossborder.errors|join:", " }}</div>{% endif %}
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Присоединиться к компании / 验证邀请码并加入企业</button>
+      </form>
+    </div>
   </div>
-  {% endif %}
 
-  <form method="post" novalidate>
-    {% csrf_token %}
-
-    <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">1. Учётная запись / 账号信息</h6>
-    <div class="row g-3 mb-4">
-      <div class="col-md-6">
-        <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
-        {{ form.username }}
-        {% if form.username.errors %}<div class="text-danger small mt-1">{{ form.username.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
-        {{ form.email }}
-        {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
-        {{ form.full_name }}
-        {% if form.full_name.errors %}<div class="text-danger small mt-1">{{ form.full_name.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.role_code.id_for_label }}">{{ form.role_code.label }}</label>
-        {{ form.role_code }}
-        {% if form.role_code.errors %}<div class="text-danger small mt-1">{{ form.role_code.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
-        {{ form.password }}
-        {% if form.password.errors %}<div class="text-danger small mt-1">{{ form.password.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.password_confirm.id_for_label }}">{{ form.password_confirm.label }}</label>
-        {{ form.password_confirm }}
-        {% if form.password_confirm.errors %}<div class="text-danger small mt-1">{{ form.password_confirm.errors|join:", " }}</div>{% endif %}
-      </div>
-    </div>
-
-    <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">2. Организация / 企业信息</h6>
-    <div class="row g-3 mb-4">
-      <div class="col-md-6">
-        <label for="{{ form.company_name_ru.id_for_label }}">{{ form.company_name_ru.label }}</label>
-        {{ form.company_name_ru }}
-        {% if form.company_name_ru.errors %}<div class="text-danger small mt-1">{{ form.company_name_ru.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.company_name_cn.id_for_label }}">{{ form.company_name_cn.label }}</label>
-        {{ form.company_name_cn }}
-        {% if form.company_name_cn.errors %}<div class="text-danger small mt-1">{{ form.company_name_cn.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.country.id_for_label }}">{{ form.country.label }}</label>
-        {{ form.country }}
-        {% if form.country.errors %}<div class="text-danger small mt-1">{{ form.country.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="col-md-6">
-        <label for="{{ form.inn.id_for_label }}">{{ form.inn.label }}</label>
-        {{ form.inn }}
-        {% if form.inn.errors %}<div class="text-danger small mt-1">{{ form.inn.errors|join:", " }}</div>{% endif %}
-      </div>
-    </div>
-
-    <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">3. Согласия 152-ФЗ и PIPL / 个人数据与跨境传输授权</h6>
-    <div class="mb-3">
-      <div class="form-check mb-2">
-        {{ form.consent_pdn }}
-        <label class="form-check-label fw-normal d-inline ms-1" for="{{ form.consent_pdn.id_for_label }}">{{ form.consent_pdn.label }}</label>
-        {% if form.consent_pdn.errors %}<div class="text-danger small">{{ form.consent_pdn.errors|join:", " }}</div>{% endif %}
-      </div>
-      <div class="form-check">
-        {{ form.consent_crossborder }}
-        <label class="form-check-label fw-normal d-inline ms-1" for="{{ form.consent_crossborder.id_for_label }}">{{ form.consent_crossborder.label }}</label>
-        {% if form.consent_crossborder.errors %}<div class="text-danger small">{{ form.consent_crossborder.errors|join:", " }}</div>{% endif %}
-      </div>
-    </div>
-
-    <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">Зарегистрировать / 提交注册</button>
-    <div class="text-center mt-3 small">
-      Уже есть аккаунт? <a href="{% url 'accounts:login' %}">Войти / 返回登录</a>
-    </div>
-  </form>
+  <div class="text-center mt-3 small">
+    Уже есть аккаунт? <a href="{% url 'accounts:login' %}">Войти / 返回登录</a>
+  </div>
 </div>
 {% endblock %}

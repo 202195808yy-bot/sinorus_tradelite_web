@@ -5,10 +5,11 @@ import secrets
 import time
 from typing import Optional, Tuple
 
+from django.conf import settings
 from django.core.cache import cache
 
 from admin_panel.models import AuditLog
-from .models import User, UserOrganization
+from .models import Company, User, UserOrganization
 
 ROLE_PERMISSIONS = {
     "buyer": ["rfq.create", "offer.compare", "order.sign", "document.upload", "payment.view", "chat.send"],
@@ -22,6 +23,30 @@ ROLE_PERMISSIONS = {
 
 def get_permissions_for_role(role_code: str) -> list:
     return list(ROLE_PERMISSIONS.get(role_code or "", []))
+
+
+def generate_company_invite_code(company: Company) -> str:
+    """Derive a zero-schema-change HMAC-signed invite code for a company: SR-<id>-<6HEX>."""
+    if not company or not company.pk:
+        return ""
+    seed = f"sinorus-invite:{company.pk}:{company.created_at.strftime('%Y%m%d') if company.created_at else '2026'}"
+    sig = hmac.new(settings.SECRET_KEY.encode("utf-8"), seed.encode("utf-8"), hashlib.sha256).hexdigest()[:6].upper()
+    return f"SR-{company.pk}-{sig}"
+
+
+def resolve_company_by_invite_code(raw_code: str) -> Optional[Company]:
+    """Validate an HMAC-signed company invite code and return the matching Company."""
+    code = (raw_code or "").strip().upper()
+    parts = code.split("-")
+    if len(parts) != 3 or parts[0] != "SR" or not parts[1].isdigit():
+        return None
+    comp = Company.objects.filter(pk=int(parts[1])).first()
+    if not comp or comp.inn == "0000000001":
+        return None
+    expected = generate_company_invite_code(comp)
+    if not hmac.compare_digest(expected, code):
+        return None
+    return comp
 
 
 def ensure_primary_membership(user: User) -> None:
