@@ -39,7 +39,11 @@ def navigation_context(request):
         else:
             orders_qs = orders_qs.none()
 
-    pending_companies_count = Company.objects.filter(verified_at__isnull=True).count() if role == "admin" else 0
+    pending_companies_count = (
+        Company.objects.filter(verified_at__isnull=True, rejected_at__isnull=True).count()
+        if role == "admin"
+        else 0
+    )
     company_unverified = bool(user.company_id and role != "admin" and not user.company.verified_at)
 
     return {

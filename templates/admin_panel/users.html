@@ -398,7 +398,7 @@
                 {% if c.verified_at %}Снять / 取消认证{% else %}Подтвердить / 通过审核{% endif %}
               </button>
             </form>
-            {% if not c.verified_at %}
+            {% if not c.verified_at and not c.rejected_at %}
             <button type="button"
                     class="btn btn-sm btn-outline-danger js-reject-company"
                     data-bs-toggle="modal"
