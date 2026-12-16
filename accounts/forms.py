@@ -221,7 +221,9 @@ class JoinCompanyRegisterForm(forms.Form):
         if not comp:
             raise forms.ValidationError("Недействительный код приглашения компании / 企业邀请码无效，请向同事核对。")
         if comp.rejected_at:
-            raise forms.ValidationError("Заявка этой компании отклонена. Сначала исправьте реквизиты. / 该企业资质已被驳回，请待企业修正资料后再加入。")
+            raise forms.ValidationError("Заявка этой компании отклонена. Сначала исправьте реквизиты. / 该企业资质已被驳回，请待企业修正并通过审核后再加入。")
+        if not comp.verified_at:
+            raise forms.ValidationError("Компания ещё не прошла верификацию платформы. / 该企业尚未通过平台资质认证，认证通过后方可邀请同事加入。")
         self.matched_company = comp
         return code
 

@@ -111,6 +111,10 @@
           </button>
         </div>
       </div>
+      {% elif user.company and user.company.inn != '0000000001' and not user.company.verified_at %}
+      <div class="border-top mt-3 pt-2 small text-muted">
+        {% if current_lang == 'zh-hans' %}提示：企业资质通过平台审核后，此处将自动开放「企业同事邀请码」，届时可邀请同公司其他岗位成员加入。{% else %}Подсказка: код приглашения коллег станет доступен сразу после верификации компании администратором.{% endif %}
+      </div>
       {% endif %}
     </div>
   </div>
