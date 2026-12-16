@@ -1,10 +1,24 @@
+from datetime import date
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from .models import Order, OrderStage
+from admin_panel.models import AuditLog
+from comms.models import Notification
+from .models import Incident, Order, OrderStage
+
+API_STAGE_ALLOWED_ROLES = {
+    "RFQ_CONFIRMED": ("buyer", "supplier", "admin"),
+    "PRODUCTION": ("supplier", "admin"),
+    "PACKAGING": ("supplier", "admin"),
+    "DISPATCHED": ("supplier", "logistics", "admin"),
+    "CUSTOMS": ("customs", "admin"),
+    "DELIVERED": ("logistics", "buyer", "admin"),
+    "SETTLED": ("finance", "buyer", "admin"),
+}
 
 
 class OrderStageSerializer(serializers.ModelSerializer):
@@ -13,20 +27,40 @@ class OrderStageSerializer(serializers.ModelSerializer):
         fields = ("id", "order", "stage_code", "planned_date", "actual_date", "status", "version", "updated_at")
 
 
+class IncidentSerializer(serializers.ModelSerializer):
+    order_number = serializers.CharField(source="order.number", read_only=True)
+    reporter_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Incident
+        fields = (
+            "id", "order", "order_number", "reporter", "reporter_name",
+            "incident_type", "description", "photo_url", "status", "created_at", "resolved_at",
+        )
+        read_only_fields = ("reporter", "status", "created_at", "resolved_at")
+
+    def get_reporter_name(self, obj):
+        return obj.reporter.full_name or obj.reporter.username if obj.reporter_id else "—"
+
+
 class OrderSerializer(serializers.ModelSerializer):
     stages = OrderStageSerializer(many=True, read_only=True)
     supplier_company_ru = serializers.CharField(source="supplier_company.name_ru", read_only=True)
     supplier_company_cn = serializers.CharField(source="supplier_company.name_cn", read_only=True)
     buyer_company_ru = serializers.CharField(source="buyer_company.name_ru", read_only=True)
+    buyer_company_cn = serializers.CharField(source="buyer_company.name_cn", read_only=True)
     request_title = serializers.CharField(source="request.title", read_only=True)
+    request_qty = serializers.DecimalField(source="request.qty", max_digits=14, decimal_places=3, read_only=True)
+    request_unit = serializers.CharField(source="request.unit", read_only=True)
 
     class Meta:
         model = Order
         fields = (
             "id", "number", "request", "offer",
-            "buyer_company", "buyer_company_ru",
+            "buyer_company", "buyer_company_ru", "buyer_company_cn",
             "supplier_company", "supplier_company_ru", "supplier_company_cn",
-            "request_title", "total_amount", "currency", "status", "version", "signed_at", "stages",
+            "request_title", "request_qty", "request_unit",
+            "total_amount", "currency", "status", "version", "signed_at", "created_at", "stages",
         )
 
 
@@ -67,11 +101,53 @@ class OrderViewSet(viewsets.ModelViewSet):
         if stage.status == OrderStage.Status.COMPLETED:
             return Response({"detail": "Stage already completed"}, status=status.HTTP_409_CONFLICT)
 
+        role = getattr(request.user, "role_code", "")
+        allowed = API_STAGE_ALLOWED_ROLES.get(stage.stage_code, ("supplier", "logistics", "admin"))
+        if role not in allowed:
+            return Response(
+                {"detail": f"Role '{role}' is not permitted to complete stage {stage.stage_code}."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if stage.stage_code == "CUSTOMS":
+            from documents.models import Document, DocumentType
+            required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))
+            verified_ids = set(Document.objects.filter(order=order, status="verified").values_list("doc_type_id", flat=True))
+            missing = [dt.code for dt in required_types if dt.id not in verified_ids]
+            if missing:
+                return Response(
+                    {"detail": f"Cannot clear CUSTOMS: missing verified docs ({', '.join(missing)})."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        raw_date = (request.data.get("actual_date") or "").strip()
+        try:
+            actual_dt = date.fromisoformat(raw_date) if raw_date else timezone.localdate()
+        except ValueError:
+            actual_dt = timezone.localdate()
+
+        note = (request.data.get("note") or "").strip()
+        photo_url = (request.data.get("photo_url") or "").strip()
+
         stage.status = OrderStage.Status.COMPLETED
-        stage.actual_date = timezone.now().date()
+        stage.actual_date = actual_dt
         stage.actor = request.user
         stage.version += 1
         stage.save()
+
+        AuditLog.objects.create(
+            actor=request.user,
+            action="stage_completed",
+            target_model="Order",
+            target_id=order.pk,
+            details={
+                "order_number": order.number,
+                "stage_code": stage.stage_code,
+                "actual_date": str(actual_dt),
+                "note": note,
+                "photo_url": photo_url,
+            },
+        )
 
         remaining = order.stages.exclude(status=OrderStage.Status.COMPLETED).count()
         new_status = Order.Status.COMPLETED if remaining == 0 else Order.Status.IN_PROGRESS
@@ -81,3 +157,51 @@ class OrderViewSet(viewsets.ModelViewSet):
             order.save(update_fields=["status", "version", "updated_at"])
 
         return Response(OrderStageSerializer(stage).data)
+
+
+class IncidentViewSet(viewsets.ModelViewSet):
+    """FR-020: Order incident registry & reporting API with automatic party notifications."""
+    queryset = Incident.objects.select_related("order", "reporter").order_by("-created_at")
+    serializer_class = IncidentSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        role = getattr(user, "role_code", "")
+        if role in ("buyer", "supplier", "finance"):
+            if user.company_id:
+                qs = qs.filter(Q(order__buyer_company_id=user.company_id) | Q(order__supplier_company_id=user.company_id))
+            else:
+                return qs.none()
+        order_id = self.request.query_params.get("order")
+        if order_id and order_id.isdigit():
+            qs = qs.filter(order_id=int(order_id))
+        return qs
+
+    def perform_create(self, serializer):
+        role = getattr(self.request.user, "role_code", "")
+        if role not in ("buyer", "supplier", "logistics", "customs", "admin"):
+            raise PermissionDenied("Your role cannot report order incidents.")
+        inc = serializer.save(reporter=self.request.user, status="open")
+        affected_item = (self.request.data.get("affected_item") or "").strip()
+        AuditLog.objects.create(
+            actor=self.request.user,
+            action="incident_reported",
+            target_model="Order",
+            target_id=inc.order_id,
+            details={
+                "order_number": inc.order.number,
+                "incident_type": inc.incident_type,
+                "affected_item": affected_item,
+                "photo_url": inc.photo_url,
+            },
+        )
+        recipients = {inc.order.buyer, inc.order.supplier} - {self.request.user, None}
+        for recipient in recipients:
+            Notification.objects.create(
+                user=recipient,
+                order=inc.order,
+                ntype="incident",
+                title=f"Инцидент по заказу {inc.order.number} / 订单异常预警：{inc.order.number}",
+                body=f"{inc.incident_type}: {inc.description[:120]}" + (f" [{affected_item}]" if affected_item else ""),
+            )

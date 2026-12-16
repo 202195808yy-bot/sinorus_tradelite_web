@@ -23,7 +23,7 @@ from comms.api import MessageThreadViewSet, MessageViewSet, NotificationViewSet
 from documents.api import DocumentViewSet
 from finance.api import PaymentViewSet
 from logistics.api import ShipmentViewSet
-from orders.api import OrderViewSet
+from orders.api import IncidentViewSet, OrderViewSet
 from orders.models import Order, OrderStage
 from procurement.api import OfferViewSet, RequestViewSet
 from procurement.models import Request
@@ -105,6 +105,7 @@ router.register("catalog", ProductViewSet, basename="api-catalog")
 router.register("rfq", RequestViewSet, basename="api-rfq")
 router.register("offers", OfferViewSet, basename="api-offers")
 router.register("orders", OrderViewSet, basename="api-orders")
+router.register("incidents", IncidentViewSet, basename="api-incidents")
 router.register("shipments", ShipmentViewSet, basename="api-shipments")
 router.register("documents", DocumentViewSet, basename="api-documents")
 router.register("threads", MessageThreadViewSet, basename="api-threads")

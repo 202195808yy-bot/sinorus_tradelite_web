@@ -99,6 +99,9 @@ class OrderListView(LoginRequiredMixin, View):
     def get(self, request):
         status = request.GET.get("status", "").strip()
         q = request.GET.get("q", "").strip()
+        company_id = request.GET.get("company", "").strip()
+        date_from = request.GET.get("date_from", "").strip()
+        date_to = request.GET.get("date_to", "").strip()
         can_commercial = request.user.role_code in COMMERCIAL_ROLES
 
         qs = (
@@ -111,8 +114,24 @@ class OrderListView(LoginRequiredMixin, View):
             )
             .order_by("-created_at")
         )
+        cp_map = {}
+        for o in qs.only("buyer_company_id", "supplier_company_id", "buyer_company__name_ru", "buyer_company__name_cn", "supplier_company__name_ru", "supplier_company__name_cn"):
+            cp_map[o.buyer_company_id] = (o.buyer_company.name_ru, o.buyer_company.name_cn)
+            cp_map[o.supplier_company_id] = (o.supplier_company.name_ru, o.supplier_company.name_cn)
+        counterparties = [
+            {"id": cid, "name_ru": names[0], "name_cn": names[1]}
+            for cid, names in sorted(cp_map.items(), key=lambda x: x[1][0])
+        ]
+
         if status:
             qs = qs.filter(status=status)
+        if company_id.isdigit():
+            cid = int(company_id)
+            qs = qs.filter(Q(buyer_company_id=cid) | Q(supplier_company_id=cid))
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
         if q:
             qs = qs.filter(
                 Q(number__icontains=q)
@@ -137,7 +156,11 @@ class OrderListView(LoginRequiredMixin, View):
                 "total_orders": paginator.count,
                 "can_commercial": can_commercial,
                 "status_choices": Order.Status.choices,
+                "counterparties": counterparties,
                 "active_status": status,
+                "active_company": company_id,
+                "date_from": date_from,
+                "date_to": date_to,
                 "q": q,
             },
         )
