@@ -123,16 +123,40 @@ def _client_ip(request):
     return request.META.get("REMOTE_ADDR") or None
 
 
-def _can_reset_password(actor: User, target: User) -> bool:
-    """Superusers can reset any non-superuser; regional ops admins only reset same-country external users."""
+def _admin_jurisdiction(actor: User) -> str:
+    """Return CN for Chinese admins (zh-CN) and RU for Russian admins (ru-RU)."""
+    return Company.Country.CN if actor.locale == User.Locale.ZH else Company.Country.RU
+
+
+def _user_jurisdiction(target: User) -> str:
+    """Admins follow their locale (CN/RU); enterprise employees follow their company's country."""
+    if target.is_superuser or target.role_code == Role.Code.ADMIN:
+        return Company.Country.CN if target.locale == User.Locale.ZH else Company.Country.RU
+    if target.company and target.company.country:
+        return target.company.country
+    return Company.Country.CN if target.locale == User.Locale.ZH else Company.Country.RU
+
+
+def _can_manage_user(actor: User, target: User) -> bool:
+    """Bilateral CN/RU governance (152-FZ + PIPL): admins only manage accounts in their own jurisdiction."""
     if target.pk == actor.pk or target.is_superuser:
         return False
-    if actor.is_superuser:
-        return True
-    if target.role_code == Role.Code.ADMIN:
+    if _admin_jurisdiction(actor) != _user_jurisdiction(target):
         return False
-    actor_country = Company.Country.CN if actor.locale == User.Locale.ZH else Company.Country.RU
-    return bool(target.company and target.company.country == actor_country)
+    if target.role_code == Role.Code.ADMIN and not actor.is_superuser:
+        return False
+    return True
+
+
+def _can_manage_company(actor: User, company: Company) -> bool:
+    """Bilateral CN/RU governance: admins only verify/reject companies registered in their own country."""
+    if not company or company.inn == "0000000001":
+        return False
+    return company.country == _admin_jurisdiction(actor)
+
+
+def _can_reset_password(actor: User, target: User) -> bool:
+    return _can_manage_user(actor, target)
 
 
 class UsersAdminView(RoleRequiredMixin, View):
@@ -161,13 +185,18 @@ class UsersAdminView(RoleRequiredMixin, View):
                 | Q(company__name_ru__icontains=q)
                 | Q(company__name_cn__icontains=q)
             )
+        actor_country = _admin_jurisdiction(request.user)
         users_page = Paginator(users_qs, 10).get_page(request.GET.get("u_page"))
         for u in users_page:
-            u.can_reset_pwd = _can_reset_password(request.user, u)
+            u.can_manage = _can_manage_user(request.user, u)
+            u.can_reset_pwd = u.can_manage
+            u.jurisdiction = _user_jurisdiction(u)
 
         companies_base = Company.objects.annotate(emp_count=Count("employees")).order_by("verified_at", "id")
         companies_total = companies_base.count()
-        pending_count = Company.objects.filter(verified_at__isnull=True, rejected_at__isnull=True).count()
+        pending_count = Company.objects.filter(
+            verified_at__isnull=True, rejected_at__isnull=True, country=actor_country
+        ).count()
         companies_qs = companies_base
         if cstatus == "pending":
             companies_qs = companies_qs.filter(verified_at__isnull=True, rejected_at__isnull=True)
@@ -183,6 +212,8 @@ class UsersAdminView(RoleRequiredMixin, View):
                 | Q(address__icontains=cq)
             )
         companies_page = Paginator(companies_qs, 10).get_page(request.GET.get("c_page"))
+        for c in companies_page:
+            c.can_manage = _can_manage_company(request.user, c)
 
         return render(
             request,
@@ -275,8 +306,12 @@ class UsersAdminView(RoleRequiredMixin, View):
 
         if action == "reject_company":
             comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
-            if comp.inn == "0000000001":
-                messages.warning(request, "Оператор платформы не может быть отклонён. / 平台运营主体不可驳回。")
+            if not _can_manage_company(request.user, comp):
+                messages.error(
+                    request,
+                    "Нарушение юрисдикции: администратор может отклонять только компании своей страны (РФ/КНР). / "
+                    "属地权限限制：您仅可审核或驳回本辖区（中方/俄方）注册的企业。",
+                )
                 return redirect(f"{reverse('admin_panel:users')}?tab=companies")
             reason = (request.POST.get("rejection_reason") or "").strip()
             if not reason:
@@ -308,6 +343,13 @@ class UsersAdminView(RoleRequiredMixin, View):
             comp = get_object_or_404(Company, pk=request.POST.get("company_id"))
             if comp.verified_at and comp.inn == "0000000001":
                 messages.warning(request, "Оператор платформы имеет встроенную верификацию. / 平台运营主体为系统内置认证，不可取消。")
+                return redirect(f"{reverse('admin_panel:users')}?tab=companies")
+            if not _can_manage_company(request.user, comp):
+                messages.error(
+                    request,
+                    "Нарушение юрисдикции: администратор может верифицировать только компании своей страны (РФ/КНР). / "
+                    "属地权限限制：您仅可审核或管理本辖区（中方/俄方）注册的企业。",
+                )
                 return redirect(f"{reverse('admin_panel:users')}?tab=companies")
             if comp.verified_at:
                 comp.verified_at = None
@@ -397,8 +439,12 @@ class UsersAdminView(RoleRequiredMixin, View):
             if target.is_active and target.is_superuser:
                 messages.error(request, "Нельзя заблокировать встроенного суперадминистратора. / 不能停用内置超级管理员账号。")
                 return redirect("admin_panel:users")
-            if target.role_code == "admin" and not request.user.is_superuser:
-                messages.error(request, "Только суперадминистратор может управлять другими операторами. / 仅内置超管可启停其他运营管理员。")
+            if not _can_manage_user(request.user, target):
+                messages.error(
+                    request,
+                    "Нарушение юрисдикции (152-ФЗ / PIPL): вы можете управлять только пользователями своей страны (РФ/КНР). / "
+                    "属地合规限制（152-ФЗ / PIPL）：您仅可启停本辖区（中方/俄方）内的用户账号。",
+                )
                 return redirect("admin_panel:users")
             if target.is_active and target.role_code == "admin":
                 admins_left = User.objects.filter(role__code="admin", is_active=True).exclude(pk=target.pk).count()
@@ -421,6 +467,13 @@ class UsersAdminView(RoleRequiredMixin, View):
 
         new_role_id = request.POST.get("role_id")
         if new_role_id:
+            if not _can_manage_user(request.user, target):
+                messages.error(
+                    request,
+                    "Нарушение юрисдикции (152-ФЗ / PIPL): вы можете менять роли только пользователям своей страны (РФ/КНР). / "
+                    "属地合规限制（152-ФЗ / PIPL）：您仅可变更本辖区（中方/俄方）内的用户角色。",
+                )
+                return redirect("admin_panel:users")
             new_role = get_object_or_404(Role, pk=new_role_id)
             old_role_code = target.role_code
             if new_role.code == "admin" and Company.objects.filter(inn="0000000001").exists():

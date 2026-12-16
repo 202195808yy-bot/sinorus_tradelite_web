@@ -108,31 +108,28 @@
             {% endif %}
           </td>
           <td class="text-end text-nowrap">
-            {% if not u.is_superuser and u.role_code != 'admin' %}
-            <button type="button"
-                    class="btn btn-sm btn-outline-primary js-edit-role"
-                    data-bs-toggle="modal"
-                    data-bs-target="#editRoleModal"
-                    data-user-id="{{ u.pk }}"
-                    data-username="{{ u.username }}"
-                    data-fullname="{{ u.full_name|default:u.username }}"
-                    data-role-id="{{ u.role_id|default:'' }}">
-              {% if current_lang == 'zh-hans' %}变更角色{% else %}Сменить роль{% endif %}
-            </button>
-            {% endif %}
-            {% if u.can_reset_pwd %}
-            <button type="button"
-                    class="btn btn-sm btn-outline-secondary js-reset-pwd"
-                    data-bs-toggle="modal"
-                    data-bs-target="#resetPasswordModal"
-                    data-user-id="{{ u.pk }}"
-                    data-username="{{ u.username }}"
-                    data-fullname="{{ u.full_name|default:u.username }}">
-              {% if current_lang == 'zh-hans' %}重置密码{% else %}Сброс пароля{% endif %}
-            </button>
-            {% endif %}
-            {% if u.pk != user.pk and not u.is_superuser %}
-              {% if u.role_code != 'admin' or user.is_superuser %}
+            {% if u.can_manage %}
+              {% if u.role_code != 'admin' %}
+              <button type="button"
+                      class="btn btn-sm btn-outline-primary js-edit-role"
+                      data-bs-toggle="modal"
+                      data-bs-target="#editRoleModal"
+                      data-user-id="{{ u.pk }}"
+                      data-username="{{ u.username }}"
+                      data-fullname="{{ u.full_name|default:u.username }}"
+                      data-role-id="{{ u.role_id|default:'' }}">
+                {% if current_lang == 'zh-hans' %}变更角色{% else %}Сменить роль{% endif %}
+              </button>
+              {% endif %}
+              <button type="button"
+                      class="btn btn-sm btn-outline-secondary js-reset-pwd"
+                      data-bs-toggle="modal"
+                      data-bs-target="#resetPasswordModal"
+                      data-user-id="{{ u.pk }}"
+                      data-username="{{ u.username }}"
+                      data-fullname="{{ u.full_name|default:u.username }}">
+                {% if current_lang == 'zh-hans' %}重置密码{% else %}Сброс пароля{% endif %}
+              </button>
               <form method="post" class="d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_active">
@@ -143,11 +140,20 @@
                   {% if u.is_active %}Заблокировать{% else %}Активировать{% endif %}
                 </button>
               </form>
-              {% endif %}
             {% elif u.pk == user.pk %}
-            <span class="badge bg-primary-subtle text-primary border ms-1">{% if current_lang == 'zh-hans' %}当前账号{% else %}Текущий{% endif %}</span>
+              <span class="badge bg-primary-subtle text-primary border ms-1">{% if current_lang == 'zh-hans' %}当前账号{% else %}Текущий{% endif %}</span>
             {% elif u.is_superuser %}
-            <span class="badge bg-light text-muted border ms-1">{% if current_lang == 'zh-hans' %}内置超管{% else %}Суперадмин{% endif %}</span>
+              <span class="badge bg-light text-muted border ms-1">{% if current_lang == 'zh-hans' %}内置超管{% else %}Суперадмин{% endif %}</span>
+            {% elif u.role_code == 'admin' and not user.is_superuser %}
+              <span class="badge bg-light text-muted border ms-1">{% if current_lang == 'zh-hans' %}仅超管管理{% else %}Только суперадмин{% endif %}</span>
+            {% else %}
+              <span class="badge bg-light text-muted border ms-1">
+                {% if u.jurisdiction == 'CN' %}
+                  {% if current_lang == 'zh-hans' %}中方辖区 · 只读{% else %}Юрисдикция КНР{% endif %}
+                {% else %}
+                  {% if current_lang == 'zh-hans' %}俄方辖区 · 只读{% else %}Юрисдикция РФ{% endif %}
+                {% endif %}
+              </span>
             {% endif %}
           </td>
         </tr>
@@ -387,7 +393,9 @@
                     data-rejection="{{ c.rejection_reason|default:'' }}">
               {% if current_lang == 'zh-hans' %}查看详情{% else %}Подробнее{% endif %}
             </button>
-            {% if c.inn != '0000000001' %}
+            {% if c.inn == '0000000001' %}
+            <span class="badge bg-primary-subtle text-primary border">{% if current_lang == 'zh-hans' %}内置主体{% else %}Оператор{% endif %}</span>
+            {% elif c.can_manage %}
             <form method="post" class="d-inline">
               {% csrf_token %}
               <input type="hidden" name="action" value="verify_company_direct">
@@ -409,7 +417,13 @@
             </button>
             {% endif %}
             {% else %}
-            <span class="badge bg-primary-subtle text-primary border">{% if current_lang == 'zh-hans' %}内置主体{% else %}Оператор{% endif %}</span>
+            <span class="badge bg-light text-muted border">
+              {% if c.country == 'CN' %}
+                {% if current_lang == 'zh-hans' %}中方辖区 · 只读{% else %}Юрисдикция КНР{% endif %}
+              {% else %}
+                {% if current_lang == 'zh-hans' %}俄方辖区 · 只读{% else %}Юрисдикция РФ{% endif %}
+              {% endif %}
+            </span>
             {% endif %}
           </td>
         </tr>

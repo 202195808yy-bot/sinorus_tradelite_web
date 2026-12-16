@@ -39,8 +39,9 @@ def navigation_context(request):
         else:
             orders_qs = orders_qs.none()
 
+    actor_country = Company.Country.CN if user.locale == "zh-CN" else Company.Country.RU
     pending_companies_count = (
-        Company.objects.filter(verified_at__isnull=True, rejected_at__isnull=True).count()
+        Company.objects.filter(verified_at__isnull=True, rejected_at__isnull=True, country=actor_country).count()
         if role == "admin"
         else 0
     )
