@@ -11,7 +11,7 @@
 ![i18n](https://img.shields.io/badge/UI-RU%20%7C%20%E4%B8%AD%E6%96%87%20%7C%20EN-1D4E89)
 ![Compliance](https://img.shields.io/badge/Compliance-152--%D0%A4%D0%97%20%7C%20149--%D0%A4%D0%97%20%7C%20PIPL-0F766E)
 
-*面向中俄中小企业跨境贸易的端到端 Web 协同管理系统（支持对接 React Native 移动端 REST API）。*  
+*面向中俄中小企业跨境贸易的端到端 Web 协同管理系统（统一后端，1:1 对接原生 Kotlin Android 客户端 REST API）。*  
 *弗拉基米尔国立大学（ВлГУ）ПРИк-223 班《Python Web 应用开发》课程设计（作者：严尧 / Янь Яо）。*
 
 </div>
@@ -26,9 +26,11 @@
 - **端到端跨境交易闭环**：商品目录（HS 编码、MOQ、未收录商品一键转自由询价）→ RFQ 询价与供应商多维比价 → 原子化生成订单与 6 阶段履约节点 → 口岸物流追踪与异常双向闭环 → 报关单证合规库 → 财务结算与对账单（CNY / RUB）。
 - **6 角色严格 RBAC 与多租户数据隔离**：基于服务端 `RoleRequiredMixin` 与 `_scoped_orders` 隔离，`buyer`/`supplier`/`finance` 严格限定仅查看本企业订单；财务角色与商品目录/询报价/物流/单证隔离；物流与报关角色隐藏合同价格与结算敏感信息，并内置防自买自卖约束（`buyer_company ≠ supplier_company`）。
 - **报关单证职责分离（Maker-Checker）与清关门禁**：按真实外贸分工限制上传权限（`CONTRACT` 供需双签上传、`INVOICE`/`CERT_ORIG` 仅供应商上传、`PACKING` 供应商/物流商上传）；报关代理专职核验并禁止自审及放行过期单证；`CUSTOMS` 清关阶段强制校验必备单证全部核验通过后方可完成；单证中心支持按订单折叠分组与平铺切换。
-- **平台中立监管与中/俄分域治理（CN / RU）**：平台管理员严格禁止代发询价、代报价或代下单；超级管理员与中方（CN）/俄方（RU）区域运营管理员分域负责企业 KYB 审核、角色管理与密码重置。
-- **三语界面（`RU / 中文 / EN`）与高效协同中心**：顶栏一键切换三语；单列分区全局检索（带实时命中数）；待办通知按业务域分组计数与工作台快捷已读；订单异常自动预警全相关方并在解决后反向通知发起人；双语沟通留存原文与译文（`149-ФЗ`）。
-- **合规安全与移动端 REST API**：个人数据同意书（`152-ФЗ` / `PIPL`）、CSRF/XSS 防护、敏感操作二次确认（`data-confirm`）、不可篡改 `AuditLog`，以及对接 React Native 客户端的 DRF + SimpleJWT `/api/v1/` 与幂等离线同步 `/api/v1/sync/`。
+- **统一身份认证与多组织切换（SoD 职责分离）**：支持工作邮箱/用户名 + 密码或 6 位一次性验证码（OTP）登录，内置 5 次失败自动锁定 15 分钟防爆破保护（HTTP `429`）并签发 JWT；支持集团用户通过 `UserOrganization` 在关联企业间一键切换，实时同步数据视野、操作权限与重签 JWT，严格防止跨交易对手越权。
+- **企业 KYB 审核闭环与零改表邀请码**：平台管理员仅可只读审阅企业申报资料，信息有误时须填写原因驳回并通知企业自助修改重提；企业认证通过后自动生成 HMAC-SHA256 企业同事邀请码（`SR-<id>-<6HEX>`），供同公司其他岗位同事注册加入。
+- **平台中立监管与中/俄属地 PII 严格隔离（152-ФЗ + PIPL）**：平台管理员严格禁止代发询价、代报价或代下单；独立设立中方（`CN`）与俄方（`RU`）平台运营主体，后台用户与企业列表在数据库 Queryset 查询层严格按属地隔离（中方仅见中方、俄方仅见俄方），安全辖区绑定运营主体且与界面语言完全解耦。
+- **三语界面（`RU / 中文 / EN`）与高效协同中心**：顶栏一键切换三语；单列分区全局检索（带实时命中数）；报关单证缺失项按当前语言本地化展示；待办通知按业务域分组计数；双语沟通留存原文与译文（`149-ФЗ`）。
+- **合规安全与 Android 原生端 REST API**：个人数据同意书（`152-ФЗ` / `PIPL`）、CSRF/XSS 防护、敏感操作二次确认（`data-confirm`）、不可篡改 `AuditLog`，以及对接原生 Kotlin/Compose Android 客户端的 DRF + SimpleJWT `/api/v1/` 与幂等离线同步 `/api/v1/sync/`。
 
 ---
 
@@ -48,12 +50,12 @@
 
 ## 🏗 系统架构
 
-项目包含 **10 个 Django 应用**、**23 个 ORM 数据模型**、**11 项数据库完整性约束**、**15 个复合查询索引**、**24 个核心网页**与 **32 个 HTML 模板**。
+项目包含 **10 个 Django 应用**、**24 个 ORM 数据模型**、**11 项数据库完整性约束**、**15 个复合查询索引**、**24 个核心网页**与 **32 个 HTML 模板**。
 
 | Django 应用 | 核心职责与 ORM 模型 | 对应页面 |
 | :--- | :--- | :--- |
 | `core` | 基础模板 `base.html`、导航上下文处理器、RBAC 混入（`RoleRequiredMixin`）、`_scoped_orders`、工作台、全局检索、`seed_demo_data` | `P-01`（工作台）、`P-05`（全局检索） |
-| `accounts` | `Role`、`Company`、`User`（自定义认证模型）、`Consent`（152-ФЗ 同意书）、`Device`（推送/同步设备） | `P-02`–`P-04`（登录、企业注册、个人中心） |
+| `accounts` | `Role`、`Company`（含驳回状态）、`User`、`UserOrganization`（多组织关联）、`Consent`（152-ФЗ）、`Device`、`auth_security`（OTP/防爆破/HMAC 邀请码） | `P-02`–`P-04`（登录/OTP、企业注册/邀请加入、个人中心） |
 | `catalog` | `Category`（多级分类）、`Product`（HS 编码、MOQ、计量单位） | `P-06`、`P-07`（商品目录与详情） |
 | `procurement` | `Request`（RFQ 询价、`qty_min`/`qty_max`、`title_translated`）、`Offer`（供应商报价） | `P-08`–`P-10`（询价列表与报价对比） |
 | `orders` | `Order`、`OrderStage`（6 阶段履约）、`Incident`（异常事件） | `P-11`–`P-13`（订单列表、详情、异常处理） |
@@ -135,13 +137,16 @@ python manage.py test
 
 ---
 
-## 🔌 React Native 移动端 REST API（`/api/v1/`）
+## 🔌 Android 原生客户端 REST API（`/api/v1/`）
 
 | 方法 | 路径 | 功能说明 |
 | :---: | :--- | :--- |
-| `POST` | `/api/v1/token/` | 获取 JWT `access` / `refresh` 令牌 |
-| `POST` | `/api/v1/token/refresh/` | 刷新 `access` 令牌 |
-| `GET` | `/api/v1/me/` | 获取当前用户资料、角色及企业信息 |
+| `POST` | `/api/v1/auth/login/` | 工作邮箱/用户名 + 密码或 OTP 登录，含 5 次失败锁定（`429`）并签发 JWT |
+| `POST` | `/api/v1/auth/otp/request/` | 申请 6 位一次性登录验证码（5 分钟有效、单次消费） |
+| `POST` | `/api/v1/auth/otp/verify/` | 校验一次性验证码并签发 JWT `access` / `refresh` |
+| `POST` | `/api/v1/token/` / `token/refresh/` | SimpleJWT 标准令牌获取与刷新 |
+| `GET / POST` | `/api/v1/organizations/` · `switch/` | 查询用户关联企业列表、切换组织并同步权限与重签 JWT |
+| `GET` | `/api/v1/me/` | 获取当前用户资料、角色、辖区及企业信息 |
 | `GET / POST` | `/api/v1/rfq/` | 询价列表与发布（支持 `qty`、`qty_min`、`qty_max`） |
 | `GET / POST` | `/api/v1/offers/` | 供应商报价查询与提交 |
 | `GET / POST` | `/api/v1/orders/` | 订单列表及六阶段状态更新 |
@@ -168,7 +173,7 @@ sinorus_tradelite_web/
 ├── comms/               # 中俄双语聊天与待办通知
 ├── finance/             # 支付核销、数据报表与对账单
 ├── admin_panel/         # CN/RU 分域用户管理、数据字典、AuditLog 与 SyncLog
-├── api/                 # 面向 React Native 的 DRF + JWT REST API
+├── api/                 # 面向 Android 原生客户端的 DRF + SimpleJWT REST API
 ├── templates/           # 32 个 HTML 模板（base.html + 各模块页面）
 ├── static/              # tradelite.css、tradelite.js（三语切换与 Chart.js 图表）
 ├── docs/images/         # 实机界面截图与系统架构图

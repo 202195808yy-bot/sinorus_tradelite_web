@@ -11,7 +11,7 @@
 ![i18n](https://img.shields.io/badge/UI-RU%20%7C%20%E4%B8%AD%E6%96%87%20%7C%20EN-1D4E89)
 ![Compliance](https://img.shields.io/badge/Compliance-152--FZ%20%7C%20149--FZ%20%7C%20PIPL-0F766E)
 
-*A lightweight Django 5 web platform streamlining Russia–China cross-border B2B trade workflows, with a companion DRF + JWT API for React Native mobile clients.*  
+*A lightweight Django 5 web platform streamlining Russia–China cross-border B2B trade workflows, with a unified DRF + JWT API for the native Kotlin Android client.*  
 *Course Project for "Python Web Application Development", Vladimir State University (VlSU), Group PRIk-223 (Yan Yao).*
 
 </div>
@@ -26,9 +26,11 @@
 - **End-to-End Trade Workflow**: Catalog (HS Code, MOQ, 1-click custom RFQ CTA) → RFQ & Multi-Criteria Offer Comparison → Transactional Order (`Order` + 6 fulfillment stages) → Logistics & Bidirectional Incident Closure → Customs Document Registry (`SHA-256`, `≤30d` expiry alerts) → Settlements & Reconciliation (`CNY / RUB`).
 - **Strict 6-Role RBAC & Tenant Isolation**: Server-side `RoleRequiredMixin` and `_scoped_orders` strictly scope `buyer`/`supplier`/`finance` to their own `company_id`; `finance` is isolated from catalog/RFQ/logistics/documents; commercial pricing is hidden from `logistics`/`customs`; DB-level self-dealing guard (`buyer_company ≠ supplier_company`).
 - **Maker-Checker Document Control & Customs Clearance Gate**: Role-scoped uploads (`CONTRACT` by supplier/buyer, `INVOICE`/`CERT_ORIG` by supplier, `PACKING` by supplier/logistics); `customs` brokers exclusively verify/reject with self-approval and expired-doc blocks; `CUSTOMS` stage completion requires all mandatory docs verified; collapsible grouped-by-order Document Center.
-- **Neutral Platform Oversight & Regional Admin Split (CN / RU)**: Platform admins are strictly barred from creating RFQs, offers, or orders; super-admins and regional CN/RU ops admins govern company KYB verification, role assignments, and password resets within their respective jurisdictions.
-- **Trilingual Interface (`RU / 中文 / EN`) & Actionable Collaboration**: Instant language switching, single-column global search with live scope counts, domain-grouped task notifications with inline mark-read, bidirectional incident alerts across all order parties, and `149-FZ` bilingual order messaging.
-- **Security, Compliance & Mobile REST API**: Personal data consents (`152-FZ` / `PIPL`), CSRF/XSS hardening, two-step confirmation guards (`data-confirm`), immutable `AuditLog`, plus `/api/v1/` (DRF + SimpleJWT) and idempotent `/api/v1/sync/` (`SyncLog`) for React Native mobile apps.
+- **Unified Auth (Password / OTP) & Multi-Org Switching (SoD)**: Work email/username + password or 6-digit one-time passcode (OTP) authentication with 5-attempt / 15-minute brute-force lockout (`429`) and JWT issuance; `UserOrganization` multi-company switcher that atomically refreshes data scope, role permissions, and JWTs while enforcing Segregation of Duties.
+- **KYB Review Loop & Zero-Schema HMAC Invite Codes**: Read-only admin compliance review with mandatory rejection reason and company self-edit/resubmit; verified companies unlock an HMAC-SHA256 colleague invite code (`SR-<id>-<6HEX>`) for onboarding other roles into the same organization.
+- **Neutral Oversight & Strict CN/RU Queryset PII Isolation (152-FZ + PIPL)**: Dedicated CN (`0000000002`) and RU (`0000000001`) platform operator entities; admin user and company tables enforce row-level jurisdictional filtering (CN admins see only CN, RU admins see only RU), strictly bound to operator entity and decoupled from UI locale.
+- **Trilingual Interface (`RU / 中文 / EN`) & Actionable Collaboration**: Instant language switching, localized missing-document labels in the customs center, single-column global search, domain-grouped task notifications, and `149-FZ` bilingual order messaging.
+- **Security, Compliance & Native Android REST API**: Personal data consents (`152-FZ` / `PIPL`), CSRF/XSS hardening, two-step confirmation guards (`data-confirm`), immutable `AuditLog`, plus `/api/v1/` (DRF + SimpleJWT) and idempotent `/api/v1/sync/` (`SyncLog`) for the native Kotlin/Compose Android client.
 
 ---
 
@@ -48,12 +50,12 @@
 
 ## 🏗 System Architecture
 
-The codebase comprises **10 Django apps**, **23 ORM models**, **11 database integrity constraints**, **15 composite indexes**, **24 web pages**, and **32 HTML templates**.
+The codebase comprises **10 Django apps**, **24 ORM models**, **11 database integrity constraints**, **15 composite indexes**, **24 web pages**, and **32 HTML templates**.
 
 | Django App | Responsibilities & ORM Models | Web Pages |
 | :--- | :--- | :--- |
 | `core` | `base.html`, navigation context processor, `RoleRequiredMixin`, `_scoped_orders`, dashboard, global search, `seed_demo_data` | `P-01` (Dashboard), `P-05` (Search) |
-| `accounts` | `Role`, `Company`, `User` (`AUTH_USER_MODEL`), `Consent` (152-FZ), `Device` (push/sync) | `P-02`–`P-04` (Login, Register, Profile) |
+| `accounts` | `Role`, `Company` (with rejection workflow), `User`, `UserOrganization`, `Consent` (152-FZ), `Device`, `auth_security` (OTP, lockout, HMAC invite codes) | `P-02`–`P-04` (Login/OTP, Register/Join, Profile) |
 | `catalog` | `Category` (hierarchical), `Product` (HS code, MOQ, unit) | `P-06`, `P-07` (Catalog & Product Detail) |
 | `procurement` | `Request` (RFQ + `qty_min`/`qty_max`, `title_translated`), `Offer` | `P-08`–`P-10` (RFQ List & Comparison) |
 | `orders` | `Order`, `OrderStage` (6 stages), `Incident` | `P-11`–`P-13` (Orders, Detail, Incidents) |
@@ -135,13 +137,16 @@ python manage.py test
 
 ---
 
-## 🔌 REST API for React Native Mobile Client (`/api/v1/`)
+## 🔌 REST API for Native Android Client (`/api/v1/`)
 
 | Method | Endpoint | Description |
 | :---: | :--- | :--- |
-| `POST` | `/api/v1/token/` | Obtain JWT `access` & `refresh` tokens |
-| `POST` | `/api/v1/token/refresh/` | Refresh JWT `access` token |
-| `GET` | `/api/v1/me/` | Authenticated user profile, role, and company |
+| `POST` | `/api/v1/auth/login/` | Work email/username + password or OTP login, 5-attempt lockout (`429`), JWT issuance |
+| `POST` | `/api/v1/auth/otp/request/` | Request a single-use 6-digit OTP (5-min TTL) |
+| `POST` | `/api/v1/auth/otp/verify/` | Verify OTP and issue JWT `access` & `refresh` tokens |
+| `POST` | `/api/v1/token/` · `token/refresh/` | Standard SimpleJWT token obtain & refresh |
+| `GET / POST` | `/api/v1/organizations/` · `switch/` | List user organizations & switch active company with permission sync and JWT re-issue |
+| `GET` | `/api/v1/me/` | Authenticated user profile, role, jurisdiction, and company |
 | `GET / POST` | `/api/v1/rfq/` | List & create RFQs (`qty`, `qty_min`, `qty_max`) |
 | `GET / POST` | `/api/v1/offers/` | List & submit supplier commercial offers |
 | `GET / POST` | `/api/v1/orders/` | Orders & six-stage execution updates |
@@ -168,7 +173,7 @@ sinorus_tradelite_web/
 ├── comms/               # Bilingual chat (RU↔ZH) and notifications
 ├── finance/             # Payments, analytics, and reconciliation statements
 ├── admin_panel/         # Regional CN/RU user admin, dictionaries, AuditLog, SyncLog
-├── api/                 # DRF + SimpleJWT REST API for React Native
+├── api/                 # DRF + SimpleJWT REST API for Native Android Client (Kotlin / Compose)
 ├── templates/           # 32 HTML templates (base.html + module views)
 ├── static/              # tradelite.css, tradelite.js (RU/中文/EN localization, Chart.js)
 ├── docs/images/         # UI screenshots and architecture diagrams
