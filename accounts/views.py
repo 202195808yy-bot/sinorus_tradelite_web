@@ -232,6 +232,7 @@ class CompanyRegisterView(View):
         admins = User.objects.filter(
             Q(role__code=Role.Code.ADMIN) | Q(is_superuser=True),
             is_active=True,
+            company__country=company.country,
         ).distinct()
         for admin_user in admins:
             Notification.objects.create(
@@ -394,6 +395,7 @@ class UpdateCompanyProfileView(LoginRequiredMixin, View):
         admins = User.objects.filter(
             Q(role__code=Role.Code.ADMIN) | Q(is_superuser=True),
             is_active=True,
+            company__country=comp.country,
         ).distinct()
         for admin_user in admins:
             Notification.objects.create(

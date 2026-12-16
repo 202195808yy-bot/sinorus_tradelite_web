@@ -82,14 +82,16 @@ class DashboardView(LoginRequiredMixin, View):
         else:
             pending_payments = None
 
-        unread_tasks = Notification.objects.filter(user=user, is_read=False).count()
+        from comms.scoping import scoped_notifications
+
+        unread_tasks = scoped_notifications(user).filter(is_read=False).count()
         open_incidents = Incident.objects.filter(order__in=orders_qs, status="open").count()
 
         recent_orders = orders_qs.select_related("buyer_company", "supplier_company").order_by("-created_at")[:6]
         active_shipment_list = active_shipments_qs.select_related("order", "carrier").order_by("-updated_at")[:5]
         expiring_doc_list = expiring_docs_qs.select_related("order", "doc_type").order_by("expires_at")[:5]
         recent_notifications = list(
-            Notification.objects.filter(user=user)
+            scoped_notifications(user)
             .select_related("order")
             .order_by("is_read", "-created_at")[:8]
         )
@@ -107,6 +109,7 @@ class DashboardView(LoginRequiredMixin, View):
             "payment_confirmed": ("bg-success-subtle text-success", {"zh-hans": "财务", "en": "Pay", "ru": "Оплата"}),
             "company_review": ("bg-warning-subtle text-dark", {"zh-hans": "审核", "en": "Review", "ru": "Проверка"}),
             "company_verified": ("bg-secondary-subtle text-dark", {"zh-hans": "认证", "en": "KYC", "ru": "Статус"}),
+            "company_rejected": ("bg-danger-subtle text-danger", {"zh-hans": "驳回", "en": "Rejected", "ru": "Отказ"}),
         }
         for n in recent_notifications:
             badge_cls, labels = _ntype_meta.get(

@@ -53,4 +53,6 @@ class NotificationViewSet(viewsets.ModelViewSet):
     serializer_class = NotificationSerializer
 
     def get_queryset(self):
-        return Notification.objects.filter(user=self.request.user).order_by("-created_at")
+        from .scoping import scoped_notifications
+
+        return scoped_notifications(self.request.user).order_by("-created_at")

@@ -14,6 +14,7 @@ from core.views import _scoped_orders
 from orders.models import Order
 from .forms import MessageForm
 from .models import Message, MessageThread, Notification, ThreadParticipant
+from .scoping import CATEGORY_NTYPES, allowed_categories_for_role, scoped_notifications
 from .translator import TRADE_TEMPLATES, translate_trade_message
 
 
@@ -169,23 +170,16 @@ class DealChatView(LoginRequiredMixin, View):
 
 
 class TasksCenterView(LoginRequiredMixin, View):
-    """P-19 (M8): Personal tasks, deadlines, grouped type-filtered notifications, and cleanup."""
+    """P-19 (M8): Personal tasks, deadlines, role-scoped grouped notifications, and cleanup."""
     template_name = "comms/tasks.html"
 
-    CATEGORY_NTYPES = {
-        "new_message": ("new_message",),
-        "rfq": ("new_rfq", "new_offer", "offer_accepted"),
-        "docs": ("doc_uploaded", "doc_verified", "doc_rejected"),
-        "shipment": ("shipment",),
-        "payment": ("payment_due", "payment_confirmed"),
-        "incident": ("incident",),
-        "company": ("company_review", "company_verified"),
-    }
+    CATEGORY_NTYPES = CATEGORY_NTYPES
 
     def get(self, request):
         flt = request.GET.get("filter", "all")
         ntype = request.GET.get("ntype", "").strip()
-        base_qs = Notification.objects.filter(user=request.user).select_related("order").order_by("is_read", "-created_at")
+        allowed_cats = allowed_categories_for_role(request.user.role_code)
+        base_qs = scoped_notifications(request.user).select_related("order").order_by("is_read", "-created_at")
         unread_count = base_qs.filter(is_read=False).count()
         read_count = base_qs.filter(is_read=True).count()
         filtered_base = base_qs.filter(is_read=False) if flt == "unread" else base_qs
@@ -197,10 +191,12 @@ class TasksCenterView(LoginRequiredMixin, View):
 
         qs = filtered_base
         if ntype:
-            if ntype in self.CATEGORY_NTYPES:
+            if ntype in allowed_cats and ntype in self.CATEGORY_NTYPES:
                 qs = qs.filter(ntype__in=self.CATEGORY_NTYPES[ntype])
-            else:
+            elif ntype not in self.CATEGORY_NTYPES:
                 qs = qs.filter(ntype=ntype)
+            else:
+                qs = qs.none()
         paginator = Paginator(qs, 10)
         page_obj = paginator.get_page(request.GET.get("page"))
         return render(
@@ -214,6 +210,7 @@ class TasksCenterView(LoginRequiredMixin, View):
                 "unread_count": unread_count,
                 "read_count": read_count,
                 "cat_counts": cat_counts,
+                "allowed_categories": allowed_cats,
             },
         )
 
@@ -225,17 +222,18 @@ class TasksCenterView(LoginRequiredMixin, View):
             target = "comms:tasks"
 
         action = request.POST.get("action")
+        user_qs = scoped_notifications(request.user)
         if action == "mark_all_read":
-            Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
+            user_qs.filter(is_read=False).update(is_read=True)
             messages.success(request, "Все уведомления отмечены как прочитанные. / 已全部标为已读。")
             return redirect(target)
 
         if action == "clear_read":
-            deleted, _ = Notification.objects.filter(user=request.user, is_read=True).delete()
+            deleted, _ = user_qs.filter(is_read=True).delete()
             messages.info(request, f"Удалено прочитанных уведомлений: {deleted}. / 已清理 {deleted} 条已读通知。")
             return redirect(target)
 
         nid = request.POST.get("mark_read_id")
         if nid:
-            Notification.objects.filter(pk=nid, user=request.user).update(is_read=True)
+            user_qs.filter(pk=nid).update(is_read=True)
         return redirect(target)

@@ -4,7 +4,7 @@ from django.utils import translation
 
 from accounts.auth_security import get_permissions_for_role, get_user_organizations
 from accounts.models import Company
-from comms.models import Notification
+from comms.scoping import scoped_notifications
 from orders.models import Order
 
 
@@ -31,7 +31,7 @@ def navigation_context(request):
 
     user = request.user
     role = user.role_code
-    unread = Notification.objects.filter(user=user, is_read=False).count()
+    unread = scoped_notifications(user).filter(is_read=False).count()
 
     orders_qs = Order.objects.exclude(status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED])
     if role in ("buyer", "supplier", "finance"):
