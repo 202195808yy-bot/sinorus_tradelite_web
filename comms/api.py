@@ -1,5 +1,6 @@
 from rest_framework import serializers, viewsets
-from .models import Message, Notification
+
+from .models import Message, MessageThread, Notification
 
 
 class MessageSerializer(serializers.ModelSerializer):
@@ -8,11 +9,38 @@ class MessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Message
         fields = ("id", "thread", "sender", "sender_name", "body_original", "body_translated", "src_lang", "dst_lang", "created_at")
+        read_only_fields = ("sender", "body_translated")
+
+
+class MessageThreadSerializer(serializers.ModelSerializer):
+    messages = MessageSerializer(many=True, read_only=True)
+    order_number = serializers.CharField(source="order.number", read_only=True)
+
+    class Meta:
+        model = MessageThread
+        fields = ("id", "order", "order_number", "subject", "messages")
+
+
+class MessageThreadViewSet(viewsets.ModelViewSet):
+    queryset = MessageThread.objects.select_related("order").prefetch_related("messages__sender").order_by("-updated_at")
+    serializer_class = MessageThreadSerializer
 
 
 class MessageViewSet(viewsets.ModelViewSet):
     queryset = Message.objects.select_related("sender", "thread").order_by("created_at")
     serializer_class = MessageSerializer
+
+    def perform_create(self, serializer):
+        orig = serializer.validated_data.get("body_original", "")
+        src = serializer.validated_data.get("src_lang", "ru-RU")
+        dst = serializer.validated_data.get("dst_lang", "zh-CN")
+        try:
+            from .translator import translate_text
+            translated = translate_text(orig, src, dst)
+        except Exception:
+            prefix = "[ZH перевод]" if dst.startswith("zh") else "[RU 翻译]"
+            translated = f"{prefix} {orig}"
+        serializer.save(sender=self.request.user, body_translated=translated)
 
 
 class NotificationSerializer(serializers.ModelSerializer):

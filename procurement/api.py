@@ -1,5 +1,24 @@
-from rest_framework import serializers, viewsets
+from datetime import timedelta
+import random
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
+from orders.models import Order, OrderStage
+from orders.api import OrderSerializer
 from .models import Offer, Request
+
+SEVEN_STAGES = (
+    "RFQ_CONFIRMED",
+    "PRODUCTION",
+    "PACKAGING",
+    "DISPATCHED",
+    "CUSTOMS",
+    "DELIVERED",
+    "SETTLED",
+)
 
 
 class RequestSerializer(serializers.ModelSerializer):
@@ -13,8 +32,28 @@ class RequestViewSet(viewsets.ModelViewSet):
     queryset = Request.objects.select_related("buyer", "company").order_by("-created_at")
     serializer_class = RequestSerializer
 
+    def perform_create(self, serializer):
+        now = timezone.now()
+        num = f"RFQ-{now.year}-{random.randint(1000, 9999)}"
+        while Request.objects.filter(number=num).exists():
+            num = f"RFQ-{now.year}-{random.randint(1000, 9999)}"
+        company = getattr(self.request.user, "company", None)
+        if company is None:
+            from accounts.models import Company
+            company = Company.objects.first()
+        serializer.save(buyer=self.request.user, company=company, number=num)
+
+    @action(detail=True, methods=["get"])
+    def compare_offers(self, request, pk=None):
+        rfq = self.get_object()
+        offers = rfq.offers.select_related("supplier_company").order_by("price", "lead_days")
+        return Response(OfferSerializer(offers, many=True).data)
+
 
 class OfferSerializer(serializers.ModelSerializer):
+    supplier_company_ru = serializers.CharField(source="supplier_company.name_ru", read_only=True)
+    supplier_company_cn = serializers.CharField(source="supplier_company.name_cn", read_only=True)
+
     class Meta:
         model = Offer
         fields = "__all__"
@@ -24,3 +63,48 @@ class OfferSerializer(serializers.ModelSerializer):
 class OfferViewSet(viewsets.ModelViewSet):
     queryset = Offer.objects.select_related("request", "supplier_company").order_by("price")
     serializer_class = OfferSerializer
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def confirm(self, request, pk=None):
+        offer = self.get_object()
+        rfq = offer.request
+        if hasattr(rfq, "order"):
+            return Response({"detail": "Order already exists for this RFQ."}, status=status.HTTP_409_CONFLICT)
+
+        now = timezone.now()
+        order = Order.objects.create(
+            number=f"ORD-{now.year}-{rfq.id:04d}",
+            request=rfq,
+            offer=offer,
+            buyer=rfq.buyer,
+            supplier=offer.supplier,
+            buyer_company=rfq.company,
+            supplier_company=offer.supplier_company,
+            total_amount=offer.price,
+            currency=offer.currency,
+            status=Order.Status.IN_PROGRESS,
+            signed_at=now,
+        )
+        offer.status = Offer.Status.ACCEPTED
+        offer.version += 1
+        offer.save(update_fields=["status", "version", "updated_at"])
+        rfq.offers.exclude(id=offer.id).update(status=Offer.Status.REJECTED)
+        rfq.status = Request.Status.CONFIRMED
+        rfq.version += 1
+        rfq.save(update_fields=["status", "version", "updated_at"])
+
+        base = now.date()
+        for idx, code in enumerate(SEVEN_STAGES):
+            OrderStage.objects.create(
+                order=order,
+                stage_code=code,
+                planned_date=base + timedelta(days=(idx + 1) * 3),
+                actual_date=base if idx == 0 else None,
+                status=OrderStage.Status.COMPLETED if idx == 0 else OrderStage.Status.PENDING,
+                actor=rfq.buyer if idx == 0 else None,
+            )
+
+        data = OrderSerializer(order).data
+        data["signature_sha256"] = request.data.get("signature_sha256", "")
+        return Response(data, status=status.HTTP_201_CREATED)

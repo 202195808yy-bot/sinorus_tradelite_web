@@ -22,10 +22,11 @@ class UserMeSerializer(serializers.ModelSerializer):
             "phone",
             "locale",
             "role_code",
+            "company",
             "company_name_ru",
             "company_name_cn",
         )
-        read_only_fields = ("id", "username", "email", "role_code", "company_name_ru", "company_name_cn")
+        read_only_fields = ("id", "username", "email", "role_code", "company", "company_name_ru", "company_name_cn")
 
 
 class MeAPIView(APIView):
@@ -44,7 +45,7 @@ class MobileAuthLoginAPIView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        identifier = (request.data.get("username") or request.data.get("email") or "").strip()
+        identifier = (request.data.get("username") or request.data.get("email") or request.data.get("login") or "").strip()
         password = request.data.get("password") or ""
         if not identifier or not password:
             return Response(
@@ -72,6 +73,7 @@ class MobileAuthLoginAPIView(APIView):
                 "refresh": str(refresh),
                 "role": user.role_code,
                 "username": user.username,
+                "profile": UserMeSerializer(user).data,
             }
         )
 
