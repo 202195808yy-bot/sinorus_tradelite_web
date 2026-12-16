@@ -9,6 +9,52 @@ from orders.models import Incident, OrderStage
 
 COMMERCIAL_ROLES = ("buyer", "supplier", "finance", "admin")
 
+# (zh, ru, en) labels so the event feed never leaks raw ORM codes to end users.
+STAGE_LABELS = {
+    "RFQ_CONFIRMED": ("询价确认", "Подтверждение RFQ", "RFQ confirmed"),
+    "PRODUCTION": ("排产生产", "Производство", "Production"),
+    "PACKAGING": ("包装备货", "Упаковка", "Packaging"),
+    "DISPATCHED": ("发运出库", "Отгрузка", "Dispatched"),
+    "CUSTOMS": ("口岸清关", "Таможенное оформление", "Customs clearance"),
+    "DELIVERED": ("交付签收", "Доставка", "Delivered"),
+    "SETTLED": ("结算完结", "Расчёты завершены", "Settled"),
+}
+STAGE_STATUS_LABELS = {
+    "pending": ("待执行", "Ожидает", "pending"),
+    "in_progress": ("进行中", "Выполняется", "in progress"),
+    "completed": ("已完成", "Выполнен", "completed"),
+    "delayed": ("延误", "Задержка", "delayed"),
+    "incident": ("异常", "Инцидент", "incident"),
+}
+PAYMENT_STATUS_LABELS = {
+    "pending": ("待付款", "Ожидает оплаты", "pending"),
+    "partial": ("部分到账", "Частично оплачен", "partial"),
+    "confirmed": ("已确认", "Подтверждён", "confirmed"),
+    "disputed": ("争议", "Спор", "disputed"),
+    "cancelled": ("已取消", "Отменён", "cancelled"),
+}
+INCIDENT_TYPE_LABELS = {
+    "delay": ("运输延误", "Задержка", "Delay"),
+    "damage": ("货损", "Повреждение груза", "Damage"),
+    "customs_hold": ("海关扣留", "Задержка на таможне", "Customs hold"),
+    "documents": ("单证问题", "Проблема с документами", "Document issue"),
+    "packaging_check": ("包装核查", "Проверка упаковки", "Packaging check"),
+    "other": ("其他异常", "Прочее", "Other"),
+}
+TRACKING_STATUS_LABELS = {
+    "BORDER_CLEARED": ("已通关放行", "Граница пройдена", "Border cleared"),
+    "BORDER_ARRIVED": ("已抵达口岸", "Прибыл на границу", "Arrived at border"),
+    "IN_TRANSIT": ("运输途中", "В пути", "In transit"),
+    "DEPARTED": ("已发车", "Отправлен", "Departed"),
+    "DELIVERED": ("已送达", "Доставлен", "Delivered"),
+}
+
+
+def _lbl(table, code, fallback=None):
+    """Return (zh, ru, en) tuple for `code`, falling back to the raw code."""
+    raw = fallback if fallback is not None else code
+    return table.get(code) or (raw, raw, raw)
+
 
 def _actor_label(user_obj, fallback="System"):
     if not user_obj:
@@ -66,13 +112,15 @@ def build_deal_events(user, orders_qs, limit: int = 15):
     ):
         ts = st.updated_at
         actor = _actor_label(st.actor, "Система / 系统")
+        s_zh, s_ru, s_en = _lbl(STAGE_LABELS, st.stage_code)
+        t_zh, t_ru, t_en = _lbl(STAGE_STATUS_LABELS, st.status)
         events.append({
             "event_type": "stage",
             "order_id": st.order_id,
             "order_number": st.order.number,
-            "title_zh": f"订单阶段 {st.stage_code} 更新为「{st.status}」",
-            "title_ru": f"Этап {st.stage_code} заказа обновлён: {st.status}",
-            "title_en": f"Stage {st.stage_code} updated to {st.status}",
+            "title_zh": f"订单阶段「{s_zh}」{t_zh}",
+            "title_ru": f"Этап «{s_ru}»: {t_ru}",
+            "title_en": f"Stage \"{s_en}\": {t_en}",
             "actor_name": actor,
             "timestamp": ts.isoformat() if ts else "",
             "ts_dt": ts,
@@ -112,13 +160,14 @@ def build_deal_events(user, orders_qs, limit: int = 15):
             ts = ev.event_at
             actor = _actor_label(ev.created_by, "Логист / 物流专员")
             loc = ev.location or "—"
+            k_zh, k_ru, k_en = _lbl(TRACKING_STATUS_LABELS, ev.status_code)
             events.append({
                 "event_type": "tracking",
                 "order_id": ev.shipment.order_id,
                 "order_number": ev.shipment.order.number,
-                "title_zh": f"口岸轨迹更新：{loc}（{ev.status_code}）",
-                "title_ru": f"Трекинг: {loc} ({ev.status_code})",
-                "title_en": f"Tracking update: {loc} ({ev.status_code})",
+                "title_zh": f"口岸轨迹更新：{loc}（{k_zh}）",
+                "title_ru": f"Трекинг: {loc} ({k_ru})",
+                "title_en": f"Tracking update: {loc} ({k_en})",
                 "actor_name": actor,
                 "timestamp": ts.isoformat() if ts else "",
                 "ts_dt": ts,
@@ -133,13 +182,14 @@ def build_deal_events(user, orders_qs, limit: int = 15):
         ):
             ts = p.paid_at or p.updated_at
             actor = _actor_label(p.confirmed_by, "Финансы / 财务")
+            p_zh, p_ru, p_en = _lbl(PAYMENT_STATUS_LABELS, p.status)
             events.append({
                 "event_type": "payment",
                 "order_id": p.order_id,
                 "order_number": p.order.number,
-                "title_zh": f"结算单 {p.number}（{p.amount} {p.currency}）状态：{p.status}",
-                "title_ru": f"Платёж {p.number} ({p.amount} {p.currency}): {p.status}",
-                "title_en": f"Payment {p.number} ({p.amount} {p.currency}): {p.status}",
+                "title_zh": f"结算单 {p.number}（{p.amount} {p.currency}）{p_zh}",
+                "title_ru": f"Платёж {p.number} ({p.amount} {p.currency}): {p_ru}",
+                "title_en": f"Payment {p.number} ({p.amount} {p.currency}): {p_en}",
                 "actor_name": actor,
                 "timestamp": ts.isoformat() if ts else "",
                 "ts_dt": ts,
@@ -153,13 +203,15 @@ def build_deal_events(user, orders_qs, limit: int = 15):
     ):
         ts = inc.created_at
         actor = _actor_label(inc.reporter, "Участник / 参与方")
+        i_zh, i_ru, i_en = _lbl(INCIDENT_TYPE_LABELS, inc.incident_type)
+        desc = (inc.description or "")[:40]
         events.append({
             "event_type": "incident",
             "order_id": inc.order_id,
             "order_number": inc.order.number,
-            "title_zh": f"异常事件（{inc.incident_type}）：{inc.description[:40]}",
-            "title_ru": f"Инцидент ({inc.incident_type}): {inc.description[:40]}",
-            "title_en": f"Incident ({inc.incident_type}): {inc.description[:40]}",
+            "title_zh": f"异常事件（{i_zh}）：{desc}",
+            "title_ru": f"Инцидент ({i_ru}): {desc}",
+            "title_en": f"Incident ({i_en}): {desc}",
             "actor_name": actor,
             "timestamp": ts.isoformat() if ts else "",
             "ts_dt": ts,
