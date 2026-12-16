@@ -83,6 +83,11 @@ class DashboardView(LoginRequiredMixin, View):
             pending_payments = None
 
         from comms.scoping import scoped_notifications
+        from core.feed import build_deal_events, compute_fm2_metrics
+
+        fm2 = compute_fm2_metrics(orders_qs, role)
+        overdue_tasks = fm2["overdue_tasks"]
+        deal_events = build_deal_events(user, orders_qs, limit=12)
 
         unread_tasks = scoped_notifications(user).filter(is_read=False).count()
         open_incidents = Incident.objects.filter(order__in=orders_qs, status="open").count()
@@ -144,7 +149,7 @@ class DashboardView(LoginRequiredMixin, View):
                 n.action_label = ""
 
         active_tab = request.GET.get("tab", "orders")
-        if active_tab not in ("orders", "tasks", "shipments", "docs"):
+        if active_tab not in ("orders", "tasks", "shipments", "docs", "events"):
             active_tab = "orders"
 
         # Compact order status breakdown for M0 visual progress strip
@@ -172,6 +177,8 @@ class DashboardView(LoginRequiredMixin, View):
                 "active_orders": active_orders,
                 "pending_payments": pending_payments,
                 "expiring_docs": expiring_docs,
+                "overdue_tasks": overdue_tasks,
+                "deal_events": deal_events,
                 "unread_tasks": unread_tasks,
                 "open_incidents": open_incidents,
                 "active_shipments": active_shipments,

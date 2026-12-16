@@ -16,6 +16,10 @@
     {% if user_role in "supplier logistics" %}
     <a href="{% url 'logistics:create' %}" class="btn btn-outline-primary btn-sm">+ Новая отгрузка / 新增运单</a>
     {% endif %}
+    {% if user_role in "buyer supplier logistics customs" %}
+    <a href="{% url 'documents:list' %}" class="btn btn-outline-primary btn-sm">{% if current_lang == 'zh-hans' %}单证中心{% elif current_lang == 'en' %}Documents{% else %}Документы{% endif %}</a>
+    <a href="{% url 'comms:chats' %}" class="btn btn-outline-secondary btn-sm">{% if current_lang == 'zh-hans' %}发消息{% elif current_lang == 'en' %}Messages{% else %}Сообщения{% endif %}</a>
+    {% endif %}
     {% if user_role in "finance admin" %}
     <a href="{% url 'finance:payments' %}" class="btn btn-outline-primary btn-sm">Расчёты / 结算对账</a>
     {% endif %}
@@ -69,9 +73,9 @@
   <div class="col-sm-6 col-xl-3">
     <a href="{% url 'documents:list' %}" class="text-decoration-none">
       <div class="tl-card tl-card-hover p-3 h-100">
-        <div class="text-muted small">Сертификаты ≤30 дн. / 临期证书</div>
+        <div class="text-muted small">Сертификаты ≤30 дн. / 临期与逾期</div>
         <div class="tl-kpi-value text-danger">{{ expiring_docs }}</div>
-        <div class="small text-muted">Контроль сроков / 有效期预警</div>
+        <div class="small text-muted">{% if current_lang == 'zh-hans' %}已逾期任务/单证：{{ overdue_tasks }}{% elif current_lang == 'en' %}Overdue: {{ overdue_tasks }}{% else %}Просрочено: {{ overdue_tasks }}{% endif %}</div>
       </div>
     </a>
   </div>
@@ -120,6 +124,12 @@
       <button class="nav-link {% if active_tab == 'docs' %}active{% endif %} fw-semibold" id="tab-docs-btn" data-bs-toggle="tab" data-bs-target="#tab-docs" type="button" role="tab">
         {% if current_lang == 'zh-hans' %}临期单证预警{% elif current_lang == 'en' %}Expiring Docs{% else %}Сроки документов (≤30 дн.){% endif %}
         {% if expiring_docs %}<span class="badge bg-danger ms-1">{{ expiring_docs }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link {% if active_tab == 'events' %}active{% endif %} fw-semibold" id="tab-events-btn" data-bs-toggle="tab" data-bs-target="#tab-events" type="button" role="tab">
+        {% if current_lang == 'zh-hans' %}交易事件动态流{% elif current_lang == 'en' %}Deal Event Feed{% else %}Лента событий{% endif %}
+        {% if deal_events %}<span class="badge bg-secondary-subtle text-secondary ms-1">{{ deal_events|length }}</span>{% endif %}
       </button>
     </li>
   </ul>
@@ -257,6 +267,28 @@
         </li>
         {% empty %}
         <li class="list-group-item px-0 text-muted small text-center py-4">Все документы действительны. / 暂无 30 天内到期单证。</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <!-- Tab 5: Deal Event Feed (FR-011) -->
+    <div class="tab-pane fade {% if active_tab == 'events' %}show active{% endif %}" id="tab-events" role="tabpanel">
+      <ul class="list-group list-group-flush">
+        {% for ev in deal_events %}
+        <li class="list-group-item px-2 py-2 d-flex justify-content-between align-items-start gap-3">
+          <div class="small">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <a href="{% url 'orders:detail' ev.order_id %}" class="fw-bold text-decoration-none">{{ ev.order_number }}</a>
+              <span class="fw-semibold">{% if current_lang == 'zh-hans' %}{{ ev.title_zh }}{% elif current_lang == 'en' %}{{ ev.title_en }}{% else %}{{ ev.title_ru }}{% endif %}</span>
+            </div>
+            <div class="text-muted mt-1">
+              {% if current_lang == 'zh-hans' %}操作人：{% elif current_lang == 'en' %}Actor: {% else %}Исполнитель: {% endif %}{{ ev.actor_name }}
+            </div>
+          </div>
+          <span class="small text-muted text-nowrap">{{ ev.ts_dt|date:"Y-m-d H:i" }}</span>
+        </li>
+        {% empty %}
+        <li class="list-group-item px-0 text-muted small text-center py-4">{% if current_lang == 'zh-hans' %}暂无交易变更动态。{% elif current_lang == 'en' %}No deal events yet.{% else %}Событий по сделкам пока нет.{% endif %}</li>
         {% endfor %}
       </ul>
     </div>

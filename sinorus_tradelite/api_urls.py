@@ -58,11 +58,42 @@ class DashboardSummaryAPIView(APIView):
         active_orders = orders_qs.count()
         open_requests = requests_qs.count()
         pending_stages = stages_qs.count()
+        from core.feed import build_deal_events, compute_fm2_metrics
+
+        all_scoped_orders = Order.objects.all()
+        if role in ("buyer", "supplier", "finance"):
+            if user.company_id:
+                all_scoped_orders = all_scoped_orders.filter(
+                    Q(buyer_company_id=user.company_id) | Q(supplier_company_id=user.company_id)
+                )
+            else:
+                all_scoped_orders = all_scoped_orders.none()
+
+        fm2 = compute_fm2_metrics(all_scoped_orders, role)
+        raw_events = build_deal_events(user, all_scoped_orders, limit=12)
+        recent_events = [
+            {
+                "event_type": e["event_type"],
+                "order_id": e["order_id"],
+                "order_number": e["order_number"],
+                "title_zh": e["title_zh"],
+                "title_ru": e["title_ru"],
+                "title_en": e["title_en"],
+                "actor_name": e["actor_name"],
+                "timestamp": e["timestamp"],
+            }
+            for e in raw_events
+        ]
+
         return Response({
             "attention_required": open_requests + pending_stages,
             "active_orders": active_orders,
             "open_requests": open_requests,
             "pending_stages": pending_stages,
+            "pending_payments": str(fm2["pending_payments"]) if fm2["pending_payments"] is not None else None,
+            "expiring_docs": fm2["expiring_docs"],
+            "overdue_tasks": fm2["overdue_tasks"],
+            "recent_events": recent_events,
             "company_id": user.company_id,
             "role_code": role,
         })
