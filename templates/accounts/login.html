@@ -59,19 +59,19 @@
     </div>
   </div>
 
-  {% if debug %}
   <div class="border-top mt-3 pt-3">
-    <div class="small text-muted mb-2">Демо-аккаунты (пароль <code>TradeLite2026!</code>) / 演示账号一键填充：</div>
+    <div class="small text-muted mb-2">
+      {% if current_lang == 'zh-hans' %}演示账号一键填充（密码 <code>TradeLite2026!</code>）：{% elif current_lang == 'en' %}Demo accounts quick-fill (password <code>TradeLite2026!</code>):{% else %}Демо-аккаунты (пароль <code>TradeLite2026!</code>):{% endif %}
+    </div>
     <div class="d-flex flex-wrap gap-1">
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="buyer_ivan" data-email="buyer@sinorus.ru">R1 Покупатель</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="supplier_li" data-email="supplier@sinorus.cn">R2 Поставщик</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="logistics_sergey" data-email="logistics@sinorus.ru">R3 Логистика</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="customs_elena" data-email="customs@sinorus.ru">R4 Таможня</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="finance_olga" data-email="finance@sinorus.ru">R5 Финансы</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="admin_yao" data-email="admin@sinorus.ru">R6 Админ</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="buyer_ivan@tradelite.local">{% if current_lang == 'zh-hans' %}R1 采购商{% elif current_lang == 'en' %}R1 Buyer{% else %}R1 Покупатель{% endif %}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="supplier_li@tradelite.local">{% if current_lang == 'zh-hans' %}R2 供应商{% elif current_lang == 'en' %}R2 Supplier{% else %}R2 Поставщик{% endif %}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="logistics_sergey@tradelite.local">{% if current_lang == 'zh-hans' %}R3 物流商{% elif current_lang == 'en' %}R3 Logistics{% else %}R3 Логистика{% endif %}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="customs_elena@tradelite.local">{% if current_lang == 'zh-hans' %}R4 报关员{% elif current_lang == 'en' %}R4 Customs{% else %}R4 Таможня{% endif %}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="finance_olga@tradelite.local">{% if current_lang == 'zh-hans' %}R5 财务{% elif current_lang == 'en' %}R5 Finance{% else %}R5 Финансы{% endif %}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm demo-fill" data-user="admin_yao@tradelite.local">{% if current_lang == 'zh-hans' %}R6 管理员{% elif current_lang == 'en' %}R6 Admin{% else %}R6 Админ{% endif %}</button>
     </div>
   </div>
-  {% endif %}
 
   <div class="text-center mt-3 small">
     Нет аккаунта? <a href="{% url 'accounts:register' %}">Регистрация компании / 企业注册</a>
