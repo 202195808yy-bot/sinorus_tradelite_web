@@ -377,22 +377,52 @@ class DocumentViewSet(viewsets.ModelViewSet):
         target_order = scoped_orders.filter(id=req_order_id).first() if req_order_id else scoped_orders.order_by("-id").first()
         shipment = Shipment.objects.filter(order=target_order).first() if target_order else Shipment.objects.first()
         if shipment:
-            TrackingEvent.objects.create(
+            import re
+            fiscal_match = re.search(r"s=([0-9]+(?:\.[0-9]+)?)", code) if ("fn=" in code and "s=" in code) else None
+            if fiscal_match:
+                amt = fiscal_match.group(1)
+                loc_label = f"Партия {shipment.number}: чек QR ({amt}) / 批次 {shipment.number} 扫码登记票据凭证（金额 {amt}）"
+                t_zh = f"已为批次 {shipment.number} 登记扫码票据凭证（金额 {amt}）"
+                t_ru = f"Для партии {shipment.number} привязан чек по QR ({amt})"
+                t_en = f"Receipt QR bound to batch {shipment.number} (amount {amt})"
+            elif code.isdigit() and len(code) in (8, 12, 13, 14):
+                loc_label = f"Партия {shipment.number}: штрихкод упаковки / 批次 {shipment.number} 外箱条码核验"
+                t_zh = f"已完成批次 {shipment.number} 外箱条码核验"
+                t_ru = f"Проверен штрихкод упаковки партии {shipment.number}"
+                t_en = f"Packaging barcode verified for batch {shipment.number}"
+            else:
+                loc_label = f"Партия {shipment.number}: сканирование QR / 批次 {shipment.number} 二维码核验"
+                t_zh = f"已完成批次 {shipment.number} 扫码核验"
+                t_ru = f"Выполнено сканирование партии {shipment.number}"
+                t_en = f"QR scan verified for batch {shipment.number}"
+
+            recent_cutoff = timezone.now() - timedelta(minutes=10)
+            already_logged = TrackingEvent.objects.filter(
                 shipment=shipment,
-                location=f"EAN/QR: {code} ({shipment.number})",
                 status_code="SCANNED_CHECKPOINT",
-                source="mobile_scanner",
-            )
+                location=loc_label,
+                event_at__gte=recent_cutoff,
+            ).exists()
+            if not already_logged:
+                TrackingEvent.objects.create(
+                    shipment=shipment,
+                    location=loc_label,
+                    status_code="SCANNED_CHECKPOINT",
+                    source="mobile_scanner",
+                    created_by=request.user,
+                    payload={"raw_code": code},
+                )
+            short_code = code if len(code) <= 22 else f"{code[:10]}…{code[-6:]}"
             return Response({
                 "matched_type": "batch_bound",
                 "target_route": "documents",
                 "target_id": shipment.id,
                 "order_id": shipment.order_id,
                 "order_number": shipment.order.number,
-                "title_zh": f"条码 {code} 已绑定至批次 {shipment.number}（{shipment.order.number}）",
-                "title_ru": f"Код {code} привязан к партии {shipment.number} ({shipment.order.number})",
-                "title_en": f"Barcode {code} bound to batch {shipment.number} ({shipment.order.number})",
-                "code": code,
+                "title_zh": t_zh,
+                "title_ru": t_ru,
+                "title_en": t_en,
+                "code": short_code,
             })
 
         return Response({

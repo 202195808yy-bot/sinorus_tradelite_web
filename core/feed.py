@@ -48,6 +48,7 @@ TRACKING_STATUS_LABELS = {
     "IN_TRANSIT": ("运输途中", "В пути", "In transit"),
     "DEPARTED": ("已发车", "Отправлен", "Departed"),
     "DELIVERED": ("已送达", "Доставлен", "Delivered"),
+    "SCANNED_CHECKPOINT": ("扫码核验", "Сканирование", "Scanned"),
 }
 
 
@@ -203,22 +204,52 @@ def build_deal_events(user, orders_qs, limit: int = 15):
 
     # 3. Logistics tracking events
     if role != "finance":
+        seen_tracking_keys = set()
         for ev in (
             TrackingEvent.objects.filter(shipment__order__in=orders_qs)
             .select_related("shipment", "shipment__order", "created_by")
-            .order_by("-event_at")[:limit]
+            .order_by("-event_at")[: limit * 2]
         ):
             ts = ev.event_at
+            minute_key = ts.strftime("%Y-%m-%d %H:%M") if ts else ""
+            dedup_key = (ev.shipment_id, ev.status_code, ev.location, minute_key)
+            if dedup_key in seen_tracking_keys:
+                continue
+            seen_tracking_keys.add(dedup_key)
             actor = _actor_label(ev.created_by, "Логист / 物流专员")
             loc_zh, loc_ru = _split_bilingual(ev.location)
             k_zh, k_ru, k_en = _lbl(TRACKING_STATUS_LABELS, ev.status_code)
+            if ev.status_code == "SCANNED_CHECKPOINT" or (ev.location or "").startswith("EAN/QR:"):
+                import re
+                raw_loc = ev.location or ""
+                if "fn=" in raw_loc and "s=" in raw_loc:
+                    m_amt = re.search(r"s=([0-9]+(?:\.[0-9]+)?)", raw_loc)
+                    amt_txt = f"（金额 {m_amt.group(1)}）" if m_amt else ""
+                    amt_ru = f" ({m_amt.group(1)})" if m_amt else ""
+                    t_zh = f"批次 {ev.shipment.number} 扫码登记票据凭证{amt_txt}"
+                    t_ru = f"Партия {ev.shipment.number}: привязан чек по QR{amt_ru}"
+                    t_en = f"Batch {ev.shipment.number}: receipt QR bound{amt_ru}"
+                elif " / " in raw_loc:
+                    t_zh = loc_zh
+                    t_ru = loc_ru
+                    t_en = f"Batch {ev.shipment.number}: scan verified"
+                else:
+                    t_zh = f"批次 {ev.shipment.number} 完成扫码核验"
+                    t_ru = f"Партия {ev.shipment.number}: выполнено сканирование"
+                    t_en = f"Batch {ev.shipment.number}: scan verified"
+            else:
+                loc_zh = _truncate_clean(loc_zh, 40)
+                loc_ru = _truncate_clean(loc_ru, 40)
+                t_zh = f"口岸轨迹更新：{loc_zh}（{k_zh}）"
+                t_ru = f"Трекинг: {loc_ru} ({k_ru})"
+                t_en = f"Tracking update: {loc_ru} ({k_en})"
             events.append({
                 "event_type": "tracking",
                 "order_id": ev.shipment.order_id,
                 "order_number": ev.shipment.order.number,
-                "title_zh": f"口岸轨迹更新：{loc_zh}（{k_zh}）",
-                "title_ru": f"Трекинг: {loc_ru} ({k_ru})",
-                "title_en": f"Tracking update: {loc_ru} ({k_en})",
+                "title_zh": t_zh,
+                "title_ru": t_ru,
+                "title_en": t_en,
                 "actor_name": actor,
                 "timestamp": ts.isoformat() if ts else "",
                 "ts_dt": ts,
