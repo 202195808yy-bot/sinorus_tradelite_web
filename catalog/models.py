@@ -27,7 +27,10 @@ class Product(models.Model):
     hs_code = models.CharField(max_length=16, blank=True)
     unit = models.CharField(max_length=12, default="шт.")
     moq = models.DecimalField(max_digits=12, decimal_places=3, default=1)
-    photo_url = models.URLField(blank=True)
+    quality_grade = models.CharField(max_length=64, blank=True, default="")
+    specs_ru = models.CharField(max_length=240, blank=True, default="")
+    specs_cn = models.CharField(max_length=240, blank=True, default="")
+    photo_url = models.CharField(max_length=500, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

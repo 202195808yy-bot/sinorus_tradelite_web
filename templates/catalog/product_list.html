@@ -73,12 +73,18 @@
               {% endif %}
               <div>
                 <strong>{% if current_lang == 'zh-hans' %}{{ p.title_cn|default:p.title_ru }}{% else %}{{ p.title_ru }}{% endif %}</strong>
-                <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ p.title_ru }}{% else %}{{ p.title_cn }}{% endif %}</div>
+                {% if p.quality_grade %}<span class="badge bg-success-subtle text-success border border-success-subtle ms-1">{{ p.quality_grade }}</span>{% endif %}
+                <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ p.specs_cn|default:p.title_ru }}{% else %}{{ p.specs_ru|default:p.title_cn }}{% endif %}</div>
               </div>
             </div>
           </td>
           <td><code>{{ p.hs_code|default:"—" }}</code></td>
-          <td>{% if current_lang == 'zh-hans' %}{{ p.category.name_cn|default:p.category.name_ru }}{% else %}{{ p.category.name_ru }}{% endif %}</td>
+          <td>
+            {% if p.category.parent %}
+              <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ p.category.parent.name_cn|default:p.category.parent.name_ru }}{% else %}{{ p.category.parent.name_ru }}{% endif %}</div>
+            {% endif %}
+            {% if current_lang == 'zh-hans' %}{{ p.category.name_cn|default:p.category.name_ru }}{% else %}{{ p.category.name_ru }}{% endif %}
+          </td>
           <td class="text-nowrap">{{ p.moq|floatformat:"-3" }} {% if current_lang == 'zh-hans' and p.unit == 'шт.' %}件{% else %}{{ p.unit }}{% endif %}</td>
           <td>{% if current_lang == 'zh-hans' %}{{ p.supplier_company.name_cn|default:p.supplier_company.name_ru }}{% else %}{{ p.supplier_company.name_ru }}{% endif %}</td>
           <td class="text-end text-nowrap">
