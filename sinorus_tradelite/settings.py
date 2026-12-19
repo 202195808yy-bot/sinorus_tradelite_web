@@ -2,6 +2,7 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 from django.contrib.messages import constants as message_constants
 from dotenv import load_dotenv
@@ -73,8 +74,29 @@ TEMPLATES = [
 WSGI_APPLICATION = "sinorus_tradelite.wsgi.application"
 ASGI_APPLICATION = "sinorus_tradelite.asgi.application"
 
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 USE_POSTGRES = os.getenv("USE_POSTGRES", "False").lower() == "true"
-if USE_POSTGRES:
+if DATABASE_URL:
+    _parsed = urlparse(DATABASE_URL)
+    _qs = parse_qs(_parsed.query)
+    _sslmode = (_qs.get("sslmode") or [os.getenv("POSTGRES_SSLMODE", "require")])[0]
+    _pg_options = {"sslmode": _sslmode} if _sslmode else {}
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(_parsed.path.lstrip("/")) or "neondb",
+            "USER": unquote(_parsed.username or ""),
+            "PASSWORD": unquote(_parsed.password or ""),
+            "HOST": _parsed.hostname or "127.0.0.1",
+            "PORT": str(_parsed.port or 5432),
+            "OPTIONS": _pg_options,
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
+        }
+    }
+elif USE_POSTGRES:
+    _sslmode = os.getenv("POSTGRES_SSLMODE", "").strip()
+    _pg_options = {"sslmode": _sslmode} if _sslmode else {}
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -83,6 +105,9 @@ if USE_POSTGRES:
             "PASSWORD": os.getenv("POSTGRES_PASSWORD", "tradelite_pass"),
             "HOST": os.getenv("POSTGRES_HOST", "127.0.0.1"),
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
+            "OPTIONS": _pg_options,
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 else:
