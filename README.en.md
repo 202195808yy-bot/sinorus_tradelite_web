@@ -50,13 +50,13 @@
 
 ## 🏗 System Architecture
 
-The codebase comprises **10 Django apps**, **24 ORM models**, **11 database integrity constraints**, **15 composite indexes**, **24 web pages**, and **32 HTML templates**.
+The codebase comprises **10 Django apps**, **25 ORM models**, **11 database integrity constraints**, **15 composite indexes**, **24 web pages**, and **32 HTML templates** (deployed on Google Cloud Run with Google Cloud Storage media persistence).
 
 | Django App | Responsibilities & ORM Models | Web Pages |
 | :--- | :--- | :--- |
 | `core` | `base.html`, navigation context processor, `RoleRequiredMixin`, `_scoped_orders`, dashboard, global search, `seed_demo_data` | `P-01` (Dashboard), `P-05` (Search) |
 | `accounts` | `Role`, `Company` (with rejection workflow), `User`, `UserOrganization`, `Consent` (152-FZ), `Device`, `auth_security` (OTP, lockout, HMAC invite codes) | `P-02`–`P-04` (Login/OTP, Register/Join, Profile) |
-| `catalog` | `Category` (hierarchical), `Product` (HS code, MOQ, unit) | `P-06`, `P-07` (Catalog & Product Detail) |
+| `catalog` | `Category` (2-level hierarchy), `Product` (HS code, MOQ, quality grade, RU/CN specs, `ref_price`, `lead_days`), `UploadedImage` (Pillow compression + Google Cloud Storage `GCS_BUCKET_NAME` direct upload) | `P-06`, `P-07` (Catalog Lightbox & Upload Form) |
 | `procurement` | `Request` (RFQ + `qty_min`/`qty_max`, `title_translated`), `Offer` | `P-08`–`P-10` (RFQ List & Comparison) |
 | `orders` | `Order`, `OrderStage` (6 stages), `Incident` | `P-11`–`P-13` (Orders, Detail, Incidents) |
 | `logistics` | `Shipment`, `TrackingEvent` (border checkpoints) | `P-14`, `P-15` (Shipments & Tracking) |
