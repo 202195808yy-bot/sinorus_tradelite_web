@@ -53,6 +53,42 @@ class Command(BaseCommand):
                 "verified_at": timezone.now(),
             },
         )
+        cn_electronics, _ = Company.objects.get_or_create(
+            inn="9144030002",
+            defaults={
+                "name_ru": "Шэньчжэнь Хуачуан Электроникс",
+                "name_cn": "深圳华创电子科技有限公司",
+                "country": "CN",
+                "address": "Shenzhen, Guangdong, China",
+                "verified_at": timezone.now(),
+            },
+        )
+        cn_machinery, _ = Company.objects.get_or_create(
+            inn="9123010003",
+            defaults={
+                "name_ru": "Харбин Прецизионное Машиностроение",
+                "name_cn": "哈尔滨精密机电制造有限公司",
+                "country": "CN",
+                "address": "Harbin, Heilongjiang, China",
+                "verified_at": timezone.now(),
+            },
+        )
+        cn_consumer, _ = Company.objects.get_or_create(
+            inn="9133070004",
+            defaults={
+                "name_ru": "Иу Хэнтун Товары для Дома",
+                "name_cn": "义乌恒通日用百货有限公司",
+                "country": "CN",
+                "address": "Yiwu, Zhejiang, China",
+                "verified_at": timezone.now(),
+            },
+        )
+        suppliers_by_key = {
+            "textile": cn_supplier,
+            "electronics": cn_electronics,
+            "machinery": cn_machinery,
+            "consumer": cn_consumer,
+        }
         ru_carrier, _ = Company.objects.get_or_create(
             inn="7701987654",
             defaults={
@@ -156,130 +192,150 @@ class Command(BaseCommand):
 
         products_spec = [
             (
-                "5201009000", "CAT-01-A",
+                "5201009000", "CAT-01-A", "textile",
                 "Хлопковое волокно, сорт 2", "二级棉纤维",
-                "kg", Decimal("500.000"),
+                "kg", Decimal("500.000"), Decimal("18.50"), "CNY", 7,
                 "ISO 9001 · Grade 2",
                 "Длина волокна 28–30 мм · Влажность ≤8.5%",
                 "纤维长度 28–30mm · 回潮率 ≤8.5%",
                 "/static/img/catalog/cotton_grade2.png",
             ),
             (
-                "5201001000", "CAT-01-A",
+                "5201001000", "CAT-01-A", "textile",
                 "Гребенной длинноволокнистый хлопок (сорт 1)", "精梳长绒棉（一级品）",
-                "kg", Decimal("300.000"),
+                "kg", Decimal("300.000"), Decimal("26.00"), "CNY", 10,
                 "OEKO-TEX 100 · Grade 1",
                 "Длина волокна 33–36 мм · Засорённость ≤0.8%",
                 "纤维长度 33–36mm · 杂质率 ≤0.8%",
                 "/static/img/catalog/cotton_combed.png",
             ),
             (
-                "5402200000", "CAT-01-B",
+                "5402200000", "CAT-01-B", "textile",
                 "Высокопрочная полиэфирная нить 1000D", "高强涤纶工业长丝 1000D",
-                "kg", Decimal("1000.000"),
+                "kg", Decimal("1000.000"), Decimal("14.80"), "CNY", 8,
                 "ISO 9001 · AA",
                 "Прочность ≥7.5 cN/dtex · Для строп и лент",
                 "断裂强度 ≥7.5 cN/dtex · 工业织带专用",
                 "/static/img/catalog/polyester_1000d.png",
             ),
             (
-                "8542319001", "CAT-02-A",
+                "8542319001", "CAT-02-A", "electronics",
                 "32-битный промышленный ARM MCU", "32位工业级 ARM MCU 芯片",
-                "pcs", Decimal("1000.000"),
+                "pcs", Decimal("1000.000"), Decimal("11.50"), "CNY", 12,
                 "Industrial · RoHS / CE",
                 "-40°C..+85°C · LQFP-64 · 128KB Flash",
                 "-40°C~+85°C · LQFP-64 · 128KB Flash",
                 "/static/img/catalog/arm_mcu.png",
             ),
             (
-                "9025804000", "CAT-02-B",
+                "9025804000", "CAT-02-B", "electronics",
                 "Датчик температуры и влажности I2C", "高精度温湿度传感器模组",
-                "pcs", Decimal("500.000"),
+                "pcs", Decimal("500.000"), Decimal("19.00"), "CNY", 7,
                 "Class A · EAC / RoHS",
                 "Точность ±0.2°C / ±2%RH · Защита IP65",
                 "精度 ±0.2°C / ±2%RH · IP65 防护",
                 "/static/img/catalog/temp_sensor.png",
             ),
             (
-                "8536501907", "CAT-02-B",
+                "8536501907", "CAT-02-B", "electronics",
                 "Промышленный фотоэлектрический датчик", "工业光电接近开关",
-                "pcs", Decimal("300.000"),
+                "pcs", Decimal("300.000"), Decimal("36.00"), "CNY", 9,
                 "CE / EAC",
                 "DC 10–30V · Дистанция 2 м · Корпус IP67",
                 "DC 10–30V · 检测距离 2m · IP67 防水",
                 "/static/img/catalog/photo_switch.png",
             ),
             (
-                "8482109008", "CAT-03-A",
+                "8482109008", "CAT-03-A", "machinery",
                 "Шарикоподшипник радиальный 6205-2RS", "深沟球轴承 6205-2RS",
-                "pcs", Decimal("500.000"),
+                "pcs", Decimal("500.000"), Decimal("12.80"), "CNY", 10,
                 "P5 · GOST 520",
                 "25×52×15 мм · Сталь GCr15 · Уплотнение 2RS",
                 "25×52×15mm · 轴承钢 GCr15 · 双面密封",
                 "/static/img/catalog/bearing_6205.png",
             ),
             (
-                "8482200009", "CAT-03-A",
+                "8482200009", "CAT-03-A", "machinery",
                 "Конический роликоподшипник 30206", "圆锥滚子轴承 30206",
-                "pcs", Decimal("300.000"),
+                "pcs", Decimal("300.000"), Decimal("24.50"), "CNY", 12,
                 "P6 · ISO 355",
                 "30×62×17.25 мм · Повышенная радиальная нагрузка",
                 "30×62×17.25mm · 重载抗冲击结构",
                 "/static/img/catalog/bearing_30206.png",
             ),
             (
-                "8466937000", "CAT-03-B",
+                "8466937000", "CAT-03-B", "machinery",
                 "Высокоскоростной шпиндель ЧПУ 3.2 кВт", "高速数控电主轴 3.2kW",
-                "pcs", Decimal("10.000"),
+                "pcs", Decimal("10.000"), Decimal("1280.00"), "CNY", 15,
                 "Grade 1 · CE / EAC",
                 "24000 об/мин · Водяное охлаждение · Цанга ER20",
                 "24000 RPM · 水冷散热 · ER20 夹头",
                 "/static/img/catalog/cnc_spindle.png",
             ),
             (
-                "8708309109", "CAT-04-A",
+                "8708309109", "CAT-04-A", "machinery",
                 "Керамические тормозные колодки (тягачи)", "陶瓷配方重卡刹车片套装",
-                "pcs", Decimal("200.000"),
+                "pcs", Decimal("200.000"), Decimal("145.00"), "CNY", 14,
                 "ECE R90 / EAC",
                 "Термостойкость до 650°C · Безасбестовые",
                 "耐高温 650°C · 无石棉低噪音配方",
                 "/static/img/catalog/brake_pads.png",
             ),
             (
-                "7318158800", "CAT-04-B",
+                "7318158800", "CAT-04-B", "machinery",
                 "Болт шестигранный M12×60 класс 10.9", "10.9级镀锌六角螺栓 M12×60",
-                "kg", Decimal("2000.000"),
+                "kg", Decimal("2000.000"), Decimal("9.20"), "CNY", 10,
                 "Class 10.9 · DIN 933",
                 "Горячее цинкование · Предел прочности ≥1040 МПа",
                 "热浸镀锌 · 抗拉强度 ≥1040 MPa",
                 "/static/img/catalog/hex_bolt_m12.png",
             ),
             (
-                "9617000001", "CAT-05-A",
+                "9617000001", "CAT-05-A", "consumer",
                 "Термокружка из стали 316 (500 мл)", "316不锈钢真空保温杯 500ml",
-                "pcs", Decimal("1000.000"),
+                "pcs", Decimal("1000.000"), Decimal("28.00"), "CNY", 10,
                 "Food 316 · EAC",
                 "Сохранение тепла 12 ч · Герметичная крышка",
                 "12小时长效保温 · 防漏硅胶盖 · 支持定制",
                 "/static/img/catalog/thermos_316.png",
             ),
         ]
-        for hs, ccode, tru, tcn, u, moq_val, qgrade, sru, scn, purl in products_spec:
-            Product.objects.update_or_create(
-                supplier_company=cn_supplier,
-                hs_code=hs,
-                defaults={
-                    "category": cats[ccode],
-                    "title_ru": tru,
-                    "title_cn": tcn,
-                    "unit": u,
-                    "moq": moq_val,
-                    "quality_grade": qgrade,
-                    "specs_ru": sru,
-                    "specs_cn": scn,
-                    "photo_url": purl,
-                },
-            )
+        for hs, ccode, skey, tru, tcn, u, moq_val, rprice, rcur, ldays, qgrade, sru, scn, purl in products_spec:
+            sup = suppliers_by_key[skey]
+            existing = Product.objects.filter(hs_code=hs).order_by("id").first()
+            if existing:
+                existing.supplier_company = sup
+                existing.category = cats[ccode]
+                existing.title_ru = tru
+                existing.title_cn = tcn
+                existing.unit = u
+                existing.moq = moq_val
+                existing.ref_price = rprice
+                existing.ref_currency = rcur
+                existing.lead_days = ldays
+                existing.quality_grade = qgrade
+                existing.specs_ru = sru
+                existing.specs_cn = scn
+                if not existing.photo_url or existing.photo_url.startswith("/static/"):
+                    existing.photo_url = purl
+                existing.save()
+            else:
+                Product.objects.create(
+                    supplier_company=sup,
+                    category=cats[ccode],
+                    hs_code=hs,
+                    title_ru=tru,
+                    title_cn=tcn,
+                    unit=u,
+                    moq=moq_val,
+                    ref_price=rprice,
+                    ref_currency=rcur,
+                    lead_days=ldays,
+                    quality_grade=qgrade,
+                    specs_ru=sru,
+                    specs_cn=scn,
+                    photo_url=purl,
+                )
 
         doc_types_spec = [
             ("INVOICE", "Коммерческий инвойс", "商业发票", True),

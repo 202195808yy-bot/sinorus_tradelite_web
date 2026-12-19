@@ -26,13 +26,16 @@ class ProductListView(RoleRequiredMixin, View):
     }
 
     def get(self, request):
+        parent_code = request.GET.get("parent", "").strip()
         cat_code = request.GET.get("category", "").strip()
         q = request.GET.get("q", "").strip()
         sort = request.GET.get("sort", "newest").strip()
         mine = request.GET.get("mine", "") == "1"
 
         order_by = self.SORT_MAP.get(sort, "-created_at")
-        qs = Product.objects.select_related("category", "supplier_company").order_by(order_by, "-id")
+        qs = Product.objects.select_related("category", "category__parent", "supplier_company").order_by(order_by, "-id")
+        if parent_code:
+            qs = qs.filter(Q(category__code=parent_code) | Q(category__parent__code=parent_code))
         if cat_code:
             qs = qs.filter(category__code=cat_code)
         if mine and request.user.company_id:
@@ -49,7 +52,22 @@ class ProductListView(RoleRequiredMixin, View):
         paginator = Paginator(qs, 15)
         page_obj = paginator.get_page(request.GET.get("page"))
 
-        categories = Category.objects.annotate(product_count=Count("products")).order_by("code")
+        parent_categories = list(
+            Category.objects.filter(parent__isnull=True)
+            .annotate(
+                direct_count=Count("products", distinct=True),
+                child_count=Count("children__products", distinct=True),
+            )
+            .order_by("code")
+        )
+        for pc in parent_categories:
+            pc.total_count = pc.direct_count + pc.child_count
+
+        sub_qs = Category.objects.filter(parent__isnull=False)
+        if parent_code:
+            sub_qs = sub_qs.filter(parent__code=parent_code)
+        categories = sub_qs.annotate(product_count=Count("products")).order_by("code")
+
         return render(
             request,
             self.template_name,
@@ -57,7 +75,10 @@ class ProductListView(RoleRequiredMixin, View):
                 "products": page_obj,
                 "page_obj": page_obj,
                 "total_products": paginator.count,
+                "all_products_count": Product.objects.count(),
+                "parent_categories": parent_categories,
                 "categories": categories,
+                "active_parent": parent_code,
                 "active_cat": cat_code,
                 "sort": sort,
                 "mine": mine,

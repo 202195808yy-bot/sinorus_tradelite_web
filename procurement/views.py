@@ -305,13 +305,17 @@ class RFQCreateView(RoleRequiredMixin, View):
             return {}
         lang = get_request_lang(request)
         localized_title = (product.title_cn or product.title_ru) if lang == "zh-hans" else (product.title_ru or product.title_cn)
-        return {
+        initial = {
             "title": localized_title,
             "category_code": product.category.code,
             "unit": localize_unit_for_lang(product.unit, lang),
             "qty": product.moq,
             "qty_min": product.moq,
+            "currency": product.ref_currency or "CNY",
         }
+        if product.ref_price and product.moq:
+            initial["target_price"] = (product.ref_price * product.moq).quantize(product.ref_price.__class__("0.01"))
+        return initial
 
     def get(self, request):
         form = RFQCreateForm(initial=self._initial_from_product(request))

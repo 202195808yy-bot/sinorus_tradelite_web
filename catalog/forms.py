@@ -28,7 +28,21 @@ class ProductForm(forms.ModelForm):
 
     class Meta:
         model = Product
-        fields = ["category", "title_ru", "title_cn", "hs_code", "unit", "moq", "quality_grade", "specs_ru", "specs_cn", "photo_url"]
+        fields = [
+            "category",
+            "title_ru",
+            "title_cn",
+            "hs_code",
+            "unit",
+            "moq",
+            "ref_price",
+            "ref_currency",
+            "lead_days",
+            "quality_grade",
+            "specs_ru",
+            "specs_cn",
+            "photo_url",
+        ]
         labels = {
             "category": "Категория / 商品分类",
             "title_ru": "Наименование (RU) / 俄文品名",
@@ -36,6 +50,9 @@ class ProductForm(forms.ModelForm):
             "hs_code": "Код ТН ВЭД / HS 编码",
             "unit": "Единица изм. / 计量单位",
             "moq": "Минимальный заказ (MOQ) / 最小起订量",
+            "ref_price": "Ориентировочная цена за ед. / 参考单价（可选）",
+            "ref_currency": "Валюта цены / 参考币种",
+            "lead_days": "Срок производства (дн.) / 常规交期（天）",
             "quality_grade": "Класс качества / 质量等级与认证",
             "specs_ru": "Характеристики (RU) / 俄文规格参数",
             "specs_cn": "Характеристики (CN) / 中文规格参数",
@@ -47,6 +64,9 @@ class ProductForm(forms.ModelForm):
             "hs_code": forms.TextInput(attrs={"class": "form-control", "placeholder": "5201009000"}),
             "unit": forms.TextInput(attrs=UNIT_WIDGET_ATTRS),
             "moq": forms.NumberInput(attrs={"class": "form-control", "step": "0.001", "min": "0.001"}),
+            "ref_price": forms.NumberInput(attrs={"class": "form-control", "step": "0.01", "min": "0.01", "placeholder": "28.00"}),
+            "ref_currency": forms.Select(choices=[("CNY", "CNY (¥)"), ("RUB", "RUB (₽)"), ("USD", "USD ($)")], attrs={"class": "form-select"}),
+            "lead_days": forms.NumberInput(attrs={"class": "form-control", "min": "1", "max": "180", "placeholder": "10"}),
             "quality_grade": forms.TextInput(attrs={"class": "form-control", "placeholder": "ISO 9001 / EAC / 一级品"}),
             "specs_ru": forms.TextInput(attrs={"class": "form-control"}),
             "specs_cn": forms.TextInput(attrs={"class": "form-control"}),

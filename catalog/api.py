@@ -35,6 +35,9 @@ class ProductSerializer(serializers.ModelSerializer):
             "quality_grade",
             "specs_ru",
             "specs_cn",
+            "ref_price",
+            "ref_currency",
+            "lead_days",
             "photo_url",
         )
 

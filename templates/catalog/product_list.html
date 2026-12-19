@@ -15,14 +15,35 @@
   {% endif %}
 </div>
 
+<!-- Level 1: Parent category quick tabs (aligned with Android) -->
+{% if parent_categories %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="?q={{ q|urlencode }}&sort={{ sort }}{% if mine %}&mine=1{% endif %}"
+     class="btn btn-sm rounded-pill {% if not active_parent %}btn-primary{% else %}btn-outline-secondary bg-white{% endif %}">
+    {% if current_lang == 'zh-hans' %}全部分类{% elif current_lang == 'en' %}All Categories{% else %}Все категории{% endif %}
+    <span class="badge {% if not active_parent %}bg-light text-primary{% else %}bg-secondary-subtle text-secondary{% endif %} ms-1">{{ all_products_count }}</span>
+  </a>
+  {% for pc in parent_categories %}
+  <a href="?parent={{ pc.code|urlencode }}&q={{ q|urlencode }}&sort={{ sort }}{% if mine %}&mine=1{% endif %}"
+     class="btn btn-sm rounded-pill {% if active_parent == pc.code %}btn-primary{% else %}btn-outline-secondary bg-white{% endif %}">
+    {% if current_lang == 'zh-hans' %}{{ pc.name_cn|default:pc.name_ru }}{% else %}{{ pc.name_ru }}{% endif %}
+    <span class="badge {% if active_parent == pc.code %}bg-light text-primary{% else %}bg-secondary-subtle text-secondary{% endif %} ms-1">{{ pc.total_count }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
 <div class="tl-card p-3 mb-3">
   <form method="get" class="row g-2 align-items-center">
+    {% if active_parent %}
+    <input type="hidden" name="parent" value="{{ active_parent }}">
+    {% endif %}
     <div class="col-md-4">
-      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по названию (RU/CN), ТН ВЭД, поставщику / 搜索品名、HS编码...">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по названию (RU/CN), ТН ВЭД, поставщику / 搜索品名、HS编码、供应商...">
     </div>
     <div class="col-md-3">
       <select name="category" class="form-select form-select-sm">
-        <option value="">Все категории / 全部分类</option>
+        <option value="">{% if current_lang == 'zh-hans' %}全部子类{% elif current_lang == 'en' %}All Subcategories{% else %}Все подкатегории{% endif %}</option>
         {% for c in categories %}
         <option value="{{ c.code }}" {% if active_cat == c.code %}selected{% endif %}>{{ c.code }} — {% if current_lang == 'zh-hans' %}{{ c.name_cn|default:c.name_ru }}{% else %}{{ c.name_ru }}{% endif %} ({{ c.product_count }})</option>
         {% endfor %}
@@ -43,8 +64,8 @@
       </div>
       {% endif %}
       <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
-      {% if q or active_cat or mine or sort != "newest" %}
-      <a href="{% url 'catalog:list' %}" class="btn btn-sm btn-outline-secondary">Сброс</a>
+      {% if q or active_cat or active_parent or mine or sort != "newest" %}
+      <a href="{% url 'catalog:list' %}" class="btn btn-sm btn-outline-secondary">{% if current_lang == 'zh-hans' %}重置{% elif current_lang == 'en' %}Reset{% else %}Сброс{% endif %}</a>
       {% endif %}
     </div>
   </form>
@@ -55,24 +76,48 @@
     <table class="table table-hover align-middle mb-0">
       <thead>
         <tr>
-          <th>Наименование (RU / CN)</th>
-          <th>Код ТН ВЭД</th>
-          <th>Категория</th>
-          <th>MOQ</th>
-          <th>Поставщик</th>
-          <th class="text-end">Действия</th>
+          <th>{% if current_lang == 'zh-hans' %}商品名称{% elif current_lang == 'en' %}Product{% else %}Наименование товара{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}HS 编码{% elif current_lang == 'en' %}HS Code{% else %}Код ТН ВЭД{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}商品分类{% elif current_lang == 'en' %}Category{% else %}Категория{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}参考单价 / 交期{% elif current_lang == 'en' %}Ref. Price / Lead{% else %}Ориент. цена / Срок{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}起订量{% elif current_lang == 'en' %}MOQ{% else %}Мин. заказ{% endif %}</th>
+          <th>{% if current_lang == 'zh-hans' %}供应商{% elif current_lang == 'en' %}Supplier{% else %}Поставщик{% endif %}</th>
+          <th class="text-end">{% if current_lang == 'zh-hans' %}操作{% elif current_lang == 'en' %}Actions{% else %}Действия{% endif %}</th>
         </tr>
       </thead>
       <tbody>
         {% for p in products %}
+        {% with unit_disp=p.unit %}
         <tr>
           <td>
             <div class="d-flex align-items-center gap-2">
               {% if p.photo_url %}
-              <img src="{{ p.photo_url }}" alt="{{ p.title_ru }}" class="rounded border" style="width:40px;height:40px;object-fit:cover;">
+              <img src="{{ p.photo_url }}"
+                   alt="{{ p.title_ru }}"
+                   role="button"
+                   title="{% if current_lang == 'zh-hans' %}点击查看大图与详情{% elif current_lang == 'en' %}Click to enlarge{% else %}Нажмите для увеличения{% endif %}"
+                   class="rounded border shadow-sm product-preview-trigger"
+                   style="width:46px;height:46px;object-fit:cover;cursor:zoom-in;flex-shrink:0;"
+                   data-photo="{{ p.photo_url }}"
+                   data-title="{% if current_lang == 'zh-hans' %}{{ p.title_cn|default:p.title_ru }}{% else %}{{ p.title_ru }}{% endif %}"
+                   data-subtitle="{% if current_lang == 'zh-hans' %}{{ p.title_ru }}{% else %}{{ p.title_cn }}{% endif %}"
+                   data-grade="{{ p.quality_grade }}"
+                   data-specs="{% if current_lang == 'zh-hans' %}{{ p.specs_cn|default:p.specs_ru }}{% else %}{{ p.specs_ru|default:p.specs_cn }}{% endif %}"
+                   data-hs="{{ p.hs_code|default:'—' }}"
+                   data-cat="{% if p.category.parent %}{% if current_lang == 'zh-hans' %}{{ p.category.parent.name_cn }} / {{ p.category.name_cn }}{% else %}{{ p.category.parent.name_ru }} / {{ p.category.name_ru }}{% endif %}{% else %}{% if current_lang == 'zh-hans' %}{{ p.category.name_cn }}{% else %}{{ p.category.name_ru }}{% endif %}{% endif %}"
+                   data-supplier="{% if current_lang == 'zh-hans' %}{{ p.supplier_company.name_cn|default:p.supplier_company.name_ru }}{% else %}{{ p.supplier_company.name_ru }}{% endif %}"
+                   data-price="{% if p.ref_price %}{% if p.ref_currency == 'RUB' %}₽{% elif p.ref_currency == 'USD' %}${% else %}¥{% endif %}{{ p.ref_price|floatformat:2 }}{% else %}—{% endif %}"
+                   data-lead="{% if p.lead_days %}{{ p.lead_days }}{% if current_lang == 'zh-hans' %} 天{% elif current_lang == 'en' %} d{% else %} дн.{% endif %}{% else %}—{% endif %}"
+                   data-moq="{{ p.moq|floatformat:'-3' }} {% if current_lang == 'zh-hans' %}{% if p.unit == 'шт.' or p.unit == 'pcs' %}件{% elif p.unit == 'kg' or p.unit == 'кг' %}公斤{% elif p.unit == 't' or p.unit == 'т' %}吨{% elif p.unit == 'm' or p.unit == 'м' %}米{% elif p.unit == 'box' or p.unit == 'кор.' %}箱{% else %}{{ p.unit }}{% endif %}{% elif current_lang == 'en' %}{% if p.unit == 'шт.' or p.unit == '件' %}pcs{% elif p.unit == 'кг' or p.unit == '公斤' %}kg{% elif p.unit == 'т' or p.unit == '吨' %}t{% else %}{{ p.unit }}{% endif %}{% else %}{% if p.unit == 'pcs' or p.unit == '件' %}шт.{% elif p.unit == 'kg' or p.unit == '公斤' %}кг{% elif p.unit == 't' or p.unit == '吨' %}т{% else %}{{ p.unit }}{% endif %}{% endif %}"
+                   data-rfq-url="{% if user_role == 'buyer' and p.supplier_company_id != user.company_id %}{% url 'procurement:create' %}?product={{ p.pk }}{% endif %}"
+                   data-edit-url="{% if user_role == 'admin' or user_role == 'supplier' and p.supplier_company_id == user.company_id %}{% url 'catalog:edit' p.pk %}{% endif %}">
               {% endif %}
               <div>
-                <strong>{% if current_lang == 'zh-hans' %}{{ p.title_cn|default:p.title_ru }}{% else %}{{ p.title_ru }}{% endif %}</strong>
+                <a href="javascript:void(0)"
+                   class="text-decoration-none text-dark fw-bold product-title-trigger"
+                   onclick="this.closest('td').querySelector('.product-preview-trigger')?.click()">
+                  {% if current_lang == 'zh-hans' %}{{ p.title_cn|default:p.title_ru }}{% else %}{{ p.title_ru }}{% endif %}
+                </a>
                 {% if p.quality_grade %}<span class="badge bg-success-subtle text-success border border-success-subtle ms-1">{{ p.quality_grade }}</span>{% endif %}
                 <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ p.specs_cn|default:p.title_ru }}{% else %}{{ p.specs_ru|default:p.title_cn }}{% endif %}</div>
               </div>
@@ -84,6 +129,19 @@
               <div class="small text-muted">{% if current_lang == 'zh-hans' %}{{ p.category.parent.name_cn|default:p.category.parent.name_ru }}{% else %}{{ p.category.parent.name_ru }}{% endif %}</div>
             {% endif %}
             {% if current_lang == 'zh-hans' %}{{ p.category.name_cn|default:p.category.name_ru }}{% else %}{{ p.category.name_ru }}{% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if p.ref_price %}
+              <div class="fw-semibold text-primary">
+                {% if p.ref_currency == 'RUB' %}₽{% elif p.ref_currency == 'USD' %}${% else %}¥{% endif %}{{ p.ref_price|floatformat:2 }}
+                <span class="small text-muted fw-normal">/ {% if current_lang == 'zh-hans' %}{% if p.unit == 'шт.' or p.unit == 'pcs' %}件{% elif p.unit == 'kg' or p.unit == 'кг' %}公斤{% elif p.unit == 't' or p.unit == 'т' %}吨{% elif p.unit == 'm' or p.unit == 'м' %}米{% elif p.unit == 'box' or p.unit == 'кор.' %}箱{% else %}{{ p.unit }}{% endif %}{% elif current_lang == 'en' %}{% if p.unit == 'шт.' or p.unit == '件' %}pcs{% elif p.unit == 'кг' or p.unit == '公斤' %}kg{% elif p.unit == 'т' or p.unit == '吨' %}t{% else %}{{ p.unit }}{% endif %}{% else %}{% if p.unit == 'pcs' or p.unit == '件' %}шт.{% elif p.unit == 'kg' or p.unit == '公斤' %}кг{% elif p.unit == 't' or p.unit == '吨' %}т{% else %}{{ p.unit }}{% endif %}{% endif %}</span>
+              </div>
+            {% else %}
+              <div class="text-muted small">—</div>
+            {% endif %}
+            {% if p.lead_days %}
+              <div class="small text-muted">{% if current_lang == 'zh-hans' %}交期 {{ p.lead_days }} 天{% elif current_lang == 'en' %}Lead {{ p.lead_days }}d{% else %}Срок {{ p.lead_days }} дн.{% endif %}</div>
+            {% endif %}
           </td>
           <td class="text-nowrap">{{ p.moq|floatformat:"-3" }} {% if current_lang == 'zh-hans' %}{% if p.unit == 'шт.' or p.unit == 'pcs' %}件{% elif p.unit == 'kg' or p.unit == 'кг' %}公斤{% elif p.unit == 't' or p.unit == 'т' %}吨{% elif p.unit == 'm' or p.unit == 'м' %}米{% elif p.unit == 'box' or p.unit == 'кор.' %}箱{% else %}{{ p.unit }}{% endif %}{% elif current_lang == 'en' %}{% if p.unit == 'шт.' or p.unit == '件' %}pcs{% elif p.unit == 'кг' or p.unit == '公斤' %}kg{% elif p.unit == 'т' or p.unit == '吨' %}t{% else %}{{ p.unit }}{% endif %}{% else %}{% if p.unit == 'pcs' or p.unit == '件' %}шт.{% elif p.unit == 'kg' or p.unit == '公斤' %}кг{% elif p.unit == 't' or p.unit == '吨' %}т{% else %}{{ p.unit }}{% endif %}{% endif %}</td>
           <td>{% if current_lang == 'zh-hans' %}{{ p.supplier_company.name_cn|default:p.supplier_company.name_ru }}{% else %}{{ p.supplier_company.name_ru }}{% endif %}</td>
@@ -102,9 +160,10 @@
             {% endif %}
           </td>
         </tr>
+        {% endwith %}
         {% empty %}
         <tr>
-          <td colspan="6" class="text-center text-muted py-4">
+          <td colspan="7" class="text-center text-muted py-4">
             <div class="mb-2">
               {% if current_lang == 'zh-hans' %}暂无符合条件的商品。{% elif current_lang == 'en' %}No matching products found.{% else %}Товары не найдены.{% endif %}
             </div>
@@ -125,13 +184,122 @@
     <span class="text-muted">Стр. {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
     <ul class="pagination pagination-sm mb-0">
       {% if page_obj.has_previous %}
-      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&category={{ active_cat|urlencode }}&sort={{ sort }}&mine={% if mine %}1{% endif %}&page={{ page_obj.previous_page_number }}">←</a></li>
+      <li class="page-item"><a class="page-link" href="?parent={{ active_parent|urlencode }}&q={{ q|urlencode }}&category={{ active_cat|urlencode }}&sort={{ sort }}&mine={% if mine %}1{% endif %}&page={{ page_obj.previous_page_number }}">←</a></li>
       {% endif %}
       {% if page_obj.has_next %}
-      <li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&category={{ active_cat|urlencode }}&sort={{ sort }}&mine={% if mine %}1{% endif %}&page={{ page_obj.next_page_number }}">→</a></li>
+      <li class="page-item"><a class="page-link" href="?parent={{ active_parent|urlencode }}&q={{ q|urlencode }}&category={{ active_cat|urlencode }}&sort={{ sort }}&mine={% if mine %}1{% endif %}&page={{ page_obj.next_page_number }}">→</a></li>
       {% endif %}
     </ul>
   </nav>
   {% endif %}
 </div>
+
+<!-- Product Image Lightbox & Detail Modal -->
+<div class="modal fade" id="productDetailModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header border-bottom-0 pb-1">
+        <div>
+          <h5 class="modal-title fw-bold mb-0" id="pmTitle"></h5>
+          <div class="small text-muted" id="pmSubtitle"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body pt-2">
+        <div class="row g-3 align-items-center">
+          <div class="col-md-5 text-center">
+            <img id="pmPhoto" src="" alt="" class="img-fluid rounded-3 border bg-light" style="max-height: 300px; width: 100%; object-fit: contain;">
+          </div>
+          <div class="col-md-7">
+            <div class="mb-2">
+              <span id="pmGrade" class="badge bg-success-subtle text-success border border-success-subtle"></span>
+            </div>
+            <p id="pmSpecs" class="text-muted small mb-3"></p>
+            <div class="row g-2 small">
+              <div class="col-6">
+                <div class="p-2 rounded bg-light">
+                  <div class="text-muted">{% if current_lang == 'zh-hans' %}参考单价{% elif current_lang == 'en' %}Ref. Unit Price{% else %}Ориент. цена{% endif %}</div>
+                  <div class="fw-bold text-primary fs-6" id="pmPrice"></div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="p-2 rounded bg-light">
+                  <div class="text-muted">{% if current_lang == 'zh-hans' %}最小起订量{% elif current_lang == 'en' %}MOQ{% else %}Мин. заказ{% endif %}</div>
+                  <div class="fw-bold fs-6" id="pmMoq"></div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="p-2 rounded bg-light">
+                  <div class="text-muted">{% if current_lang == 'zh-hans' %}常规交期{% elif current_lang == 'en' %}Lead Time{% else %}Срок производства{% endif %}</div>
+                  <div class="fw-semibold" id="pmLead"></div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="p-2 rounded bg-light">
+                  <div class="text-muted">{% if current_lang == 'zh-hans' %}HS 编码{% elif current_lang == 'en' %}HS Code{% else %}Код ТН ВЭД{% endif %}</div>
+                  <div><code id="pmHs"></code></div>
+                </div>
+              </div>
+            </div>
+            <div class="mt-3 small text-muted">
+              <div><strong>{% if current_lang == 'zh-hans' %}分类{% elif current_lang == 'en' %}Category{% else %}Категория{% endif %}:</strong> <span id="pmCat"></span></div>
+              <div><strong>{% if current_lang == 'zh-hans' %}供应商{% elif current_lang == 'en' %}Supplier{% else %}Поставщик{% endif %}:</strong> <span id="pmSupplier"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-top-0 pt-0">
+        <a id="pmRfqBtn" href="#" class="btn btn-success d-none">{% if current_lang == 'zh-hans' %}立即发起询价 (RFQ){% elif current_lang == 'en' %}Request Quote (RFQ){% else %}Создать запрос RFQ{% endif %}</a>
+        <a id="pmEditBtn" href="#" class="btn btn-primary d-none">{% if current_lang == 'zh-hans' %}编辑商品{% elif current_lang == 'en' %}Edit Product{% else %}Редактировать{% endif %}</a>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% if current_lang == 'zh-hans' %}关闭{% elif current_lang == 'en' %}Close{% else %}Закрыть{% endif %}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var modalEl = document.getElementById('productDetailModal');
+  if (!modalEl || typeof bootstrap === 'undefined') return;
+  var modal = new bootstrap.Modal(modalEl);
+
+  document.querySelectorAll('.product-preview-trigger').forEach(function (el) {
+    el.addEventListener('click', function () {
+      document.getElementById('pmPhoto').src = el.dataset.photo || '';
+      document.getElementById('pmTitle').textContent = el.dataset.title || '';
+      document.getElementById('pmSubtitle').textContent = el.dataset.subtitle || '';
+      var gradeEl = document.getElementById('pmGrade');
+      if (el.dataset.grade) {
+        gradeEl.textContent = el.dataset.grade;
+        gradeEl.classList.remove('d-none');
+      } else {
+        gradeEl.classList.add('d-none');
+      }
+      document.getElementById('pmSpecs').textContent = el.dataset.specs || '';
+      document.getElementById('pmPrice').textContent = el.dataset.price || '—';
+      document.getElementById('pmMoq').textContent = el.dataset.moq || '—';
+      document.getElementById('pmLead').textContent = el.dataset.lead || '—';
+      document.getElementById('pmHs').textContent = el.dataset.hs || '—';
+      document.getElementById('pmCat').textContent = el.dataset.cat || '—';
+      document.getElementById('pmSupplier').textContent = el.dataset.supplier || '—';
+
+      var rfqBtn = document.getElementById('pmRfqBtn');
+      if (el.dataset.rfqUrl) {
+        rfqBtn.href = el.dataset.rfqUrl;
+        rfqBtn.classList.remove('d-none');
+      } else {
+        rfqBtn.classList.add('d-none');
+      }
+      var editBtn = document.getElementById('pmEditBtn');
+      if (el.dataset.editUrl) {
+        editBtn.href = el.dataset.editUrl;
+        editBtn.classList.remove('d-none');
+      } else {
+        editBtn.classList.add('d-none');
+      }
+      modal.show();
+    });
+  });
+});
+</script>
 {% endblock %}
