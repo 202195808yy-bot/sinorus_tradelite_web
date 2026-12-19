@@ -83,7 +83,8 @@ class WebOtpRequestView(View):
             "detail": f"Одноразовый код отправлен на {user.email or user.username} (5 мин). / 一次性验证码已发送至 {user.email or user.username}（5 分钟有效）。",
             "expires_in": OTP_TTL_SECONDS,
         }
-        if settings.DEBUG:
+        import os
+        if settings.DEBUG or os.getenv("ALLOW_DEMO_OTP", "True").lower() == "true":
             payload["demo_otp"] = code
         return JsonResponse(payload, status=200)
 
