@@ -25,11 +25,25 @@ SEVEN_STAGES = (
 class RequestSerializer(serializers.ModelSerializer):
     company_name_ru = serializers.CharField(source="company.name_ru", read_only=True)
     company_name_cn = serializers.CharField(source="company.name_cn", read_only=True)
+    title_translated = serializers.SerializerMethodField()
 
     class Meta:
         model = Request
         fields = "__all__"
-        read_only_fields = ("buyer", "company", "number")
+        read_only_fields = ("buyer", "company", "number", "title_translated")
+
+    def get_title_translated(self, obj):
+        tr = (obj.title_translated or "").strip()
+        if tr:
+            return tr
+        if not (obj.title or "").strip():
+            return ""
+        from procurement.views import _auto_translate_rfq_title
+        tr = _auto_translate_rfq_title(obj.title)
+        if tr:
+            Request.objects.filter(pk=obj.pk).update(title_translated=tr)
+            obj.title_translated = tr
+        return tr
 
 
 class RequestViewSet(viewsets.ModelViewSet):
@@ -49,6 +63,7 @@ class RequestViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
+        from procurement.views import _auto_translate_rfq_title
         now = timezone.now()
         num = f"RFQ-{now.year}-{random.randint(1000, 9999)}"
         while Request.objects.filter(number=num).exists():
@@ -57,7 +72,9 @@ class RequestViewSet(viewsets.ModelViewSet):
         if company is None:
             from accounts.models import Company
             company = Company.objects.first()
-        serializer.save(buyer=self.request.user, company=company, number=num)
+        title_val = serializer.validated_data.get("title", "")
+        tr = _auto_translate_rfq_title(title_val)
+        serializer.save(buyer=self.request.user, company=company, number=num, title_translated=tr)
 
     @action(detail=True, methods=["get"])
     def compare_offers(self, request, pk=None):

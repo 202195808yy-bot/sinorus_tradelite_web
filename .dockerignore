@@ -1,0 +1,17 @@
+.git
+.gitignore
+.idea
+.venv
+venv
+.pytest_cache
+__pycache__
+*.pyc
+*.pyo
+.env
+*.docx
+*.pdf
+*.pptx
+docs
+tests
+start_web_backend.bat
+docker-compose.yml

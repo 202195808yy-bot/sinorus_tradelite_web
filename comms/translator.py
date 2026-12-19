@@ -51,8 +51,17 @@ TRADE_TEMPLATES = [
     },
 ]
 
+_PRODUCT_GLOSSARY = [
+    ("Хлопковое волокно, сорт 2", "二级棉纤维"),
+    ("Хлопковое волокно", "棉纤维"),
+    ("Стакан (кружка)", "水杯"),
+]
+
 _RU_TO_CN = {t["ru"]: t["cn"] for t in TRADE_TEMPLATES}
 _CN_TO_RU = {t["cn"]: t["ru"] for t in TRADE_TEMPLATES}
+for _ru, _cn in _PRODUCT_GLOSSARY:
+    _RU_TO_CN[_ru] = _cn
+    _CN_TO_RU[_cn] = _ru
 
 
 def _norm_lang(code: str, for_provider: str = "mymemory") -> str:

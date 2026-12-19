@@ -50,6 +50,7 @@ class OrderSerializer(serializers.ModelSerializer):
     buyer_company_ru = serializers.CharField(source="buyer_company.name_ru", read_only=True)
     buyer_company_cn = serializers.CharField(source="buyer_company.name_cn", read_only=True)
     request_title = serializers.CharField(source="request.title", read_only=True)
+    request_title_translated = serializers.SerializerMethodField()
     request_qty = serializers.DecimalField(source="request.qty", max_digits=14, decimal_places=3, read_only=True)
     request_unit = serializers.CharField(source="request.unit", read_only=True)
 
@@ -59,9 +60,26 @@ class OrderSerializer(serializers.ModelSerializer):
             "id", "number", "request", "offer",
             "buyer_company", "buyer_company_ru", "buyer_company_cn",
             "supplier_company", "supplier_company_ru", "supplier_company_cn",
-            "request_title", "request_qty", "request_unit",
+            "request_title", "request_title_translated", "request_qty", "request_unit",
             "total_amount", "currency", "status", "version", "signed_at", "created_at", "stages",
         )
+
+    def get_request_title_translated(self, obj):
+        rfq = getattr(obj, "request", None)
+        if rfq is None:
+            return ""
+        tr = (rfq.title_translated or "").strip()
+        if tr:
+            return tr
+        if not (rfq.title or "").strip():
+            return ""
+        from procurement.models import Request
+        from procurement.views import _auto_translate_rfq_title
+        tr = _auto_translate_rfq_title(rfq.title)
+        if tr:
+            Request.objects.filter(pk=rfq.pk).update(title_translated=tr)
+            rfq.title_translated = tr
+        return tr
 
 
 class OrderViewSet(viewsets.ModelViewSet):
