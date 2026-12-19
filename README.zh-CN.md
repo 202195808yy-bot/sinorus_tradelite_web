@@ -23,7 +23,7 @@
 **SinoRus TradeLite** 覆盖中俄跨境 B2B 贸易的全业务闭环——从商品目录与 HS 编码管理、询报价（RFQ / Offer）多维比价，到事务性成单、六阶段履约追踪、口岸物流轨迹、报关单证 SHA-256 校验与临期预警、中俄双语沟通以及多币种（CNY / RUB）结算对账。
 
 ### 核心特性
-- **端到端跨境交易闭环**：商品目录（HS 编码、MOQ、未收录商品一键转自由询价）→ RFQ 询价与供应商多维比价 → 原子化生成订单与 6 阶段履约节点 → 口岸物流追踪与异常双向闭环 → 报关单证合规库 → 财务结算与对账单（CNY / RUB）。
+- **端到端跨境交易闭环**：二级双语商品目录（5 大类 × 10 小类、4 家行业对口中国供应商、质量认证、参考单价与常规交期、点击上传图片自动压缩直传 Google Cloud Storage / 数据库持久化、点击大图详情弹窗）→ RFQ 询价（自动按参考单价 × MOQ 预填目标总价）与多维比价 → 原子化生成订单与 6 阶段履约节点 → 口岸物流追踪与异常双向闭环 → 报关单证合规库 → 财务结算与对账单（CNY / RUB）。
 - **6 角色严格 RBAC 与多租户数据隔离**：基于服务端 `RoleRequiredMixin` 与 `_scoped_orders` 隔离，`buyer`/`supplier`/`finance` 严格限定仅查看本企业订单；财务角色与商品目录/询报价/物流/单证隔离；物流与报关角色隐藏合同价格与结算敏感信息，并内置防自买自卖约束（`buyer_company ≠ supplier_company`）。
 - **报关单证职责分离（Maker-Checker）与清关门禁**：按真实外贸分工限制上传权限（`CONTRACT` 供需双签上传、`INVOICE`/`CERT_ORIG` 仅供应商上传、`PACKING` 供应商/物流商上传）；报关代理专职核验并禁止自审及放行过期单证；`CUSTOMS` 清关阶段强制校验必备单证全部核验通过后方可完成；单证中心支持按订单折叠分组与平铺切换。
 - **统一身份认证与多组织切换（SoD 职责分离）**：支持工作邮箱/用户名 + 密码或 6 位一次性验证码（OTP）登录，内置 5 次失败自动锁定 15 分钟防爆破保护（HTTP `429`）并签发 JWT；支持集团用户通过 `UserOrganization` 在关联企业间一键切换，实时同步数据视野、操作权限与重签 JWT，严格防止跨交易对手越权。
@@ -50,13 +50,13 @@
 
 ## 🏗 系统架构
 
-项目包含 **10 个 Django 应用**、**24 个 ORM 数据模型**、**11 项数据库完整性约束**、**15 个复合查询索引**、**24 个核心网页**与 **32 个 HTML 模板**。
+项目包含 **10 个 Django 应用**、**25 个 ORM 数据模型**、**11 项数据库完整性约束**、**15 个复合查询索引**、**24 个核心网页**与 **32 个 HTML 模板**（支持 Google Cloud Run 持续部署与 Google Cloud Storage 图片持久化）。
 
 | Django 应用 | 核心职责与 ORM 模型 | 对应页面 |
 | :--- | :--- | :--- |
 | `core` | 基础模板 `base.html`、导航上下文处理器、RBAC 混入（`RoleRequiredMixin`）、`_scoped_orders`、工作台、全局检索、`seed_demo_data` | `P-01`（工作台）、`P-05`（全局检索） |
 | `accounts` | `Role`、`Company`（含驳回状态）、`User`、`UserOrganization`（多组织关联）、`Consent`（152-ФЗ）、`Device`、`auth_security`（OTP/防爆破/HMAC 邀请码） | `P-02`–`P-04`（登录/OTP、企业注册/邀请加入、个人中心） |
-| `catalog` | `Category`（多级分类）、`Product`（HS 编码、MOQ、计量单位） | `P-06`、`P-07`（商品目录与详情） |
+| `catalog` | `Category`（二级分类）、`Product`（HS 编码、MOQ、质量认证、双语规格、`ref_price`、`lead_days`）、`UploadedImage`（Pillow 压缩 + Google Cloud Storage `GCS_BUCKET_NAME` 直传持久化） | `P-06`、`P-07`（商品目录大图弹窗与上传编辑） |
 | `procurement` | `Request`（RFQ 询价、`qty_min`/`qty_max`、`title_translated`）、`Offer`（供应商报价） | `P-08`–`P-10`（询价列表与报价对比） |
 | `orders` | `Order`、`OrderStage`（6 阶段履约）、`Incident`（异常事件） | `P-11`–`P-13`（订单列表、详情、异常处理） |
 | `logistics` | `Shipment`（运单）、`TrackingEvent`（口岸轨迹节点） | `P-14`、`P-15`（物流运单与轨迹追踪） |
