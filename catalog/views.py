@@ -1,5 +1,9 @@
+import os
+import uuid
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -83,9 +87,14 @@ class ProductEditView(RoleRequiredMixin, View):
 
     def post(self, request, pk=None):
         instance = self._get_product_or_403(request, pk)
-        form = ProductForm(request.POST, instance=instance)
+        form = ProductForm(request.POST, request.FILES, instance=instance)
         if form.is_valid():
             obj = form.save(commit=False)
+            uploaded = form.cleaned_data.get("photo_file")
+            if uploaded:
+                ext = os.path.splitext(uploaded.name or "")[1].lower() or ".png"
+                saved_path = default_storage.save(f"catalog_photos/{uuid.uuid4().hex}{ext}", uploaded)
+                obj.photo_url = default_storage.url(saved_path)
             if not obj.supplier_company_id:
                 obj.supplier_company = request.user.company
             obj.save()

@@ -5,13 +5,115 @@
   <h4 class="fw-bold mb-3">
     {% if product %}Редактирование товара / 编辑商品{% else %}Добавление товара в каталог / 新增商品{% endif %}
   </h4>
-  <form method="post">
+  <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
-    {{ form.as_p }}
-    <div class="d-flex gap-2">
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    {% for field in form %}
+      {% if field.name != "photo_file" and field.name != "photo_url" %}
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}:</label>
+        {{ field }}
+        {% if field.errors %}
+        <div class="text-danger small mt-1">{{ field.errors }}</div>
+        {% endif %}
+      </div>
+      {% endif %}
+    {% endfor %}
+
+    <!-- Click-to-upload product image with live preview -->
+    <div class="mb-3">
+      <label class="form-label fw-semibold">
+        {% if ui_lang == 'zh-hans' %}商品图片（点击上传）{% elif ui_lang == 'en' %}Product Image (Click to Upload){% else %}Фото товара (нажмите для загрузки){% endif %}:
+      </label>
+      {{ form.photo_file }}
+      <div id="photoUploadZone"
+           role="button"
+           tabindex="0"
+           onclick="document.getElementById('id_photo_file').click()"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('id_photo_file').click();}"
+           class="d-flex align-items-center gap-3 p-3 rounded-3 border bg-light"
+           style="border-style: dashed !important; border-width: 1.5px !important; cursor: pointer;">
+        <div style="width: 76px; height: 76px; flex-shrink: 0;"
+             class="rounded-3 border bg-white d-flex align-items-center justify-content-center overflow-hidden">
+          <img id="photoPreviewImg"
+               src="{{ form.photo_url.value|default:'' }}"
+               alt="preview"
+               style="width: 100%; height: 100%; object-fit: cover; {% if not form.photo_url.value %}display: none;{% endif %}">
+          <span id="photoPreviewPlaceholder"
+                class="text-muted small text-center px-1"
+                style="{% if form.photo_url.value %}display: none;{% endif %}">
+            📷
+          </span>
+        </div>
+        <div class="flex-grow-1">
+          <div class="fw-semibold text-primary">
+            {% if ui_lang == 'zh-hans' %}点击选择本地图片上传{% elif ui_lang == 'en' %}Click to choose an image file{% else %}Нажмите, чтобы выбрать фото{% endif %}
+          </div>
+          <div id="photoFileName" class="small text-muted mt-1">
+            {% if ui_lang == 'zh-hans' %}支持 PNG / JPG / WebP / GIF，大小不超过 5 MB{% elif ui_lang == 'en' %}Supports PNG, JPG, WebP, GIF (max 5 MB){% else %}PNG / JPG / WebP / GIF, не более 5 МБ{% endif %}
+          </div>
+        </div>
+        <span class="btn btn-sm btn-outline-primary flex-shrink-0">
+          {% if ui_lang == 'zh-hans' %}选择图片{% elif ui_lang == 'en' %}Upload{% else %}Выбрать{% endif %}
+        </span>
+      </div>
+      {% if form.photo_file.errors %}
+      <div class="text-danger small mt-1">{{ form.photo_file.errors }}</div>
+      {% endif %}
+
+      <div class="mt-2">
+        <label class="form-label small text-muted mb-1" for="{{ form.photo_url.id_for_label }}">{{ form.photo_url.label }}:</label>
+        {{ form.photo_url }}
+        {% if form.photo_url.errors %}
+        <div class="text-danger small mt-1">{{ form.photo_url.errors }}</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-4">
       <button type="submit" class="btn btn-primary">Сохранить / 保存</button>
       <a href="{% url 'catalog:list' %}" class="btn btn-outline-secondary">Отмена / 取消</a>
     </div>
   </form>
 </div>
+
+<script>
+(function () {
+  var fileInput = document.getElementById('id_photo_file');
+  var previewImg = document.getElementById('photoPreviewImg');
+  var placeholder = document.getElementById('photoPreviewPlaceholder');
+  var fileNameEl = document.getElementById('photoFileName');
+  var urlInput = document.getElementById('id_photo_url');
+
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      var objectUrl = URL.createObjectURL(file);
+      previewImg.src = objectUrl;
+      previewImg.style.display = 'block';
+      placeholder.style.display = 'none';
+      fileNameEl.textContent = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
+    });
+  }
+
+  if (urlInput) {
+    urlInput.addEventListener('input', function () {
+      if (fileInput && fileInput.files && fileInput.files.length > 0) return;
+      var val = (urlInput.value || '').trim();
+      if (val) {
+        previewImg.src = val;
+        previewImg.style.display = 'block';
+        placeholder.style.display = 'none';
+      } else {
+        previewImg.style.display = 'none';
+        placeholder.style.display = 'block';
+      }
+    });
+  }
+})();
+</script>
 {% endblock %}

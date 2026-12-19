@@ -1,14 +1,29 @@
+import os
 from django import forms
 from procurement.forms import UNIT_WIDGET_ATTRS
 from .models import Product
 
+ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+
 
 class ProductForm(forms.ModelForm):
+    photo_file = forms.FileField(
+        required=False,
+        label="Фото товара (загрузка файла) / 上传商品图片",
+        widget=forms.FileInput(
+            attrs={
+                "class": "d-none",
+                "accept": "image/png,image/jpeg,image/webp,image/gif",
+                "id": "id_photo_file",
+            }
+        ),
+    )
     photo_url = forms.CharField(
         required=False,
         max_length=500,
-        label="Ссылка на фото / 商品图片链接（可选）",
-        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "/static/img/catalog/... 或 https://..."}),
+        label="Или ссылка на фото (необязательно) / 或填写图片链接（可选）",
+        widget=forms.TextInput(attrs={"class": "form-control form-control-sm", "placeholder": "/static/img/catalog/... 或 https://..."}),
     )
 
     class Meta:
@@ -53,3 +68,15 @@ class ProductForm(forms.ModelForm):
         if moq is not None and moq <= 0:
             raise forms.ValidationError("MOQ должен быть больше 0 / 最小起订量必须大于 0。")
         return moq
+
+    def clean_photo_file(self):
+        f = self.cleaned_data.get("photo_file")
+        if not f:
+            return None
+        ext = os.path.splitext(f.name or "")[1].lower()
+        content_type = (getattr(f, "content_type", "") or "").lower()
+        if ext not in ALLOWED_IMAGE_EXTS or (content_type and not content_type.startswith("image/")):
+            raise forms.ValidationError("Поддерживаются только изображения PNG, JPG, WebP или GIF. / 仅支持上传 PNG、JPG、WebP 或 GIF 格式图片。")
+        if f.size > MAX_IMAGE_SIZE_BYTES:
+            raise forms.ValidationError("Размер изображения не должен превышать 5 МБ. / 图片大小不能超过 5 MB。")
+        return f
