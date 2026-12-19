@@ -63,18 +63,31 @@ class RequestViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
+        from rest_framework.exceptions import PermissionDenied, ValidationError
         from procurement.views import _auto_translate_rfq_title
+
+        user = self.request.user
+        role = getattr(user, "role_code", "")
+        if role not in ("buyer", "admin"):
+            raise PermissionDenied(
+                "Только покупатели (R1) и администраторы (R6) могут создавать запросы КП. / 仅采购商（R1）和管理员（R6）可创建询价单。"
+            )
         now = timezone.now()
         num = f"RFQ-{now.year}-{random.randint(1000, 9999)}"
         while Request.objects.filter(number=num).exists():
             num = f"RFQ-{now.year}-{random.randint(1000, 9999)}"
-        company = getattr(self.request.user, "company", None)
+        company = getattr(user, "company", None)
         if company is None:
-            from accounts.models import Company
-            company = Company.objects.first()
+            if role == "admin":
+                from accounts.models import Company
+                company = Company.objects.first()
+            else:
+                raise ValidationError(
+                    "Пользователь не привязан к компании. / 当前账号未关联企业，无法创建询价单。"
+                )
         title_val = serializer.validated_data.get("title", "")
         tr = _auto_translate_rfq_title(title_val)
-        serializer.save(buyer=self.request.user, company=company, number=num, title_translated=tr)
+        serializer.save(buyer=user, company=company, number=num, title_translated=tr)
 
     @action(detail=True, methods=["get"])
     def compare_offers(self, request, pk=None):
@@ -103,10 +116,12 @@ class OfferViewSet(viewsets.ModelViewSet):
 
         user = self.request.user
         if getattr(user, "role_code", "") != "supplier":
-            raise PermissionDenied("Only suppliers (R2) can submit commercial offers.")
+            raise PermissionDenied("Только поставщики (R2) могут подавать оферты. / 仅供应商（R2）可提交商业报价。")
         rfq = serializer.validated_data["request"]
+        if rfq.status == Request.Status.CONFIRMED or hasattr(rfq, "order"):
+            raise ValidationError("Невозможно подать оферту: заказ по этому RFQ уже оформлен. / 无法报价：该询价单已确认生成订单。")
         if user.company_id and rfq.company_id == user.company_id:
-            raise ValidationError("Cannot submit an offer on your own company's RFQ.")
+            raise ValidationError("Нельзя подать оферту на собственный RFQ. / 不能对本企业发起的询价单报价。")
         offer = serializer.save(supplier=user, supplier_company=user.company)
         if rfq.status == Request.Status.OPEN:
             rfq.status = Request.Status.QUOTED
@@ -124,8 +139,23 @@ class OfferViewSet(viewsets.ModelViewSet):
     def confirm(self, request, pk=None):
         offer = self.get_object()
         rfq = offer.request
-        if hasattr(rfq, "order"):
-            return Response({"detail": "Order already exists for this RFQ."}, status=status.HTTP_409_CONFLICT)
+        user = request.user
+        role = getattr(user, "role_code", "")
+        if role not in ("buyer", "admin"):
+            return Response(
+                {"detail": "Подтверждать оферту и создавать заказ может только покупатель (R1) или администратор. / 仅采购商（R1）或管理员可确认中标并生成订单。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if role == "buyer" and user.company_id and rfq.company_id != user.company_id:
+            return Response(
+                {"detail": "Нет прав для подтверждения чужого RFQ. / 无权确认其他企业的询价单。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if hasattr(rfq, "order") or rfq.status == Request.Status.CONFIRMED:
+            return Response(
+                {"detail": "Заказ по этому RFQ уже существует. / 该询价单已生成订单。"},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         now = timezone.now()
         order = Order.objects.create(

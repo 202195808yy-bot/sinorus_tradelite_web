@@ -35,7 +35,7 @@
         <button type="submit" name="lang" value="en" class="btn btn-sm {% if current_lang == 'en' %}btn-light text-primary fw-semibold{% else %}btn-outline-light{% endif %}">EN</button>
       </form>
       <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-light d-none d-sm-inline-flex align-items-center">
-        Задачи {% if unread_notifications %}<span class="badge bg-danger ms-1">{{ unread_notifications }}</span>{% endif %}
+        {% if current_lang == 'zh-hans' %}待办{% elif current_lang == 'en' %}Tasks{% else %}Задачи{% endif %}{% if unread_notifications %}<span class="badge bg-danger ms-1">{{ unread_notifications }}</span>{% endif %}
       </a>
       {% if user_organizations %}
       <div class="dropdown d-none d-md-inline-block">
@@ -80,7 +80,7 @@
       </a>
       <form action="{% url 'accounts:logout' %}" method="post" class="d-inline">
         {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-light">Выйти</button>
+        <button type="submit" class="btn btn-sm btn-light">{% if current_lang == 'zh-hans' %}退出{% elif current_lang == 'en' %}Sign out{% else %}Выйти{% endif %}</button>
       </form>
     </div>
     {% else %}

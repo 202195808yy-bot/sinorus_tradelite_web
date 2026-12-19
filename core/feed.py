@@ -62,6 +62,34 @@ def _actor_label(user_obj, fallback="System"):
     return user_obj.full_name or user_obj.username
 
 
+def _split_bilingual(text: str):
+    """Split 'RU / ZH' bilingual strings into (zh, ru) parts."""
+    raw = (text or "").strip()
+    if not raw:
+        return "—", "—"
+    if " / " in raw:
+        left, right = [p.strip() for p in raw.split(" / ", 1)]
+        has_cjk_left = any("\u4e00" <= ch <= "\u9fff" for ch in left)
+        has_cjk_right = any("\u4e00" <= ch <= "\u9fff" for ch in right)
+        if has_cjk_right and not has_cjk_left:
+            return right, left
+        if has_cjk_left and not has_cjk_right:
+            return left, right
+        return right, left
+    return raw, raw
+
+
+def _truncate_clean(text: str, max_len: int = 80) -> str:
+    """Truncate text cleanly at a word boundary with ellipsis."""
+    raw = " ".join((text or "").split())
+    if len(raw) <= max_len:
+        return raw
+    cut = raw[:max_len].rstrip()
+    if " " in cut and len(cut.rsplit(" ", 1)[0]) >= max_len // 2:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(".,;:!?-") + "…"
+
+
 def compute_fm2_metrics(orders_qs, role_code: str):
     """FR-008: Pending payment amount (role-scoped), expiring docs (<=30d), and overdue tasks."""
     today = timezone.localdate()
@@ -159,15 +187,15 @@ def build_deal_events(user, orders_qs, limit: int = 15):
         ):
             ts = ev.event_at
             actor = _actor_label(ev.created_by, "Логист / 物流专员")
-            loc = ev.location or "—"
+            loc_zh, loc_ru = _split_bilingual(ev.location)
             k_zh, k_ru, k_en = _lbl(TRACKING_STATUS_LABELS, ev.status_code)
             events.append({
                 "event_type": "tracking",
                 "order_id": ev.shipment.order_id,
                 "order_number": ev.shipment.order.number,
-                "title_zh": f"口岸轨迹更新：{loc}（{k_zh}）",
-                "title_ru": f"Трекинг: {loc} ({k_ru})",
-                "title_en": f"Tracking update: {loc} ({k_en})",
+                "title_zh": f"口岸轨迹更新：{loc_zh}（{k_zh}）",
+                "title_ru": f"Трекинг: {loc_ru} ({k_ru})",
+                "title_en": f"Tracking update: {loc_ru} ({k_en})",
                 "actor_name": actor,
                 "timestamp": ts.isoformat() if ts else "",
                 "ts_dt": ts,
@@ -204,7 +232,7 @@ def build_deal_events(user, orders_qs, limit: int = 15):
         ts = inc.created_at
         actor = _actor_label(inc.reporter, "Участник / 参与方")
         i_zh, i_ru, i_en = _lbl(INCIDENT_TYPE_LABELS, inc.incident_type)
-        desc = (inc.description or "")[:40]
+        desc = _truncate_clean(inc.description, 80)
         events.append({
             "event_type": "incident",
             "order_id": inc.order_id,
