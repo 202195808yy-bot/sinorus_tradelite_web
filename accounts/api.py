@@ -164,7 +164,8 @@ class MobileOtpRequestAPIView(APIView):
             "expires_in": OTP_TTL_SECONDS,
             "target": user.email or user.username,
         }
-        if settings.DEBUG:
+        import os
+        if settings.DEBUG or os.getenv("ALLOW_DEMO_OTP", "True").lower() == "true":
             payload["demo_otp"] = code
         return Response(payload, status=status.HTTP_200_OK)
 
