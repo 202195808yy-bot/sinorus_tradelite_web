@@ -6,6 +6,7 @@ from documents.models import Document
 from finance.models import Payment
 from logistics.models import TrackingEvent
 from orders.models import Incident, OrderStage
+from procurement.models import Request
 
 COMMERCIAL_ROLES = ("buyer", "supplier", "finance", "admin")
 
@@ -130,6 +131,28 @@ def build_deal_events(user, orders_qs, limit: int = 15):
     role = user.role_code
     can_commercial = role in COMMERCIAL_ROLES
     events = []
+
+    # 0. Procurement RFQs (newly created / open requests)
+    if role in ("buyer", "supplier", "admin"):
+        rfqs_qs = Request.objects.select_related("buyer", "company")
+        if role == "buyer":
+            rfqs_qs = rfqs_qs.filter(company_id=user.company_id) if user.company_id else rfqs_qs.none()
+        for req in rfqs_qs.order_by("-created_at")[:limit]:
+            ts = req.created_at
+            actor = _actor_label(req.buyer, "Покупатель / 采购商")
+            title_short = _truncate_clean(req.title, 48)
+            title_trans = _truncate_clean(req.title_translated or req.title, 48)
+            events.append({
+                "event_type": "rfq",
+                "order_id": req.id,
+                "order_number": req.number,
+                "title_zh": f"发起询价单「{title_short}」",
+                "title_ru": f"Создан запрос цены «{title_trans}»",
+                "title_en": f"RFQ created: {title_short}",
+                "actor_name": actor,
+                "timestamp": ts.isoformat() if ts else "",
+                "ts_dt": ts,
+            })
 
     # 1. Order stage updates
     for st in (
