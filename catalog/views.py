@@ -1,17 +1,56 @@
+import io
 import os
-import uuid
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
 from core.permissions import RoleRequiredMixin
 from .forms import ProductForm
-from .models import Category, Product
+from .models import Category, Product, UploadedImage
+
+
+def _compress_and_store_image(uploaded_file, user) -> str:
+    """Resize/compress uploaded image and persist bytes in PostgreSQL, returning /media/db/<uuid>/."""
+    raw_bytes = uploaded_file.read()
+    filename = os.path.basename(getattr(uploaded_file, "name", "") or "photo.jpg")[:255]
+    content_type = (getattr(uploaded_file, "content_type", "") or "image/jpeg").lower()
+    out_bytes = raw_bytes
+
+    try:
+        from PIL import Image, ImageOps
+
+        img = Image.open(io.BytesIO(raw_bytes))
+        if getattr(img, "format", "").upper() != "GIF":
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+            if has_alpha:
+                img.save(buf, format="PNG", optimize=True)
+                content_type = "image/png"
+            else:
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
+                img.save(buf, format="JPEG", quality=85, optimize=True)
+                content_type = "image/jpeg"
+            out_bytes = buf.getvalue()
+    except Exception:
+        # Fall back to original bytes if Pillow is unavailable or image format is non-standard
+        pass
+
+    record = UploadedImage.objects.create(
+        filename=filename,
+        content_type=content_type or "image/jpeg",
+        data=out_bytes,
+        size_bytes=len(out_bytes),
+        uploaded_by=user if getattr(user, "is_authenticated", False) else None,
+    )
+    return f"/media/db/{record.id}/"
 
 
 class ProductListView(RoleRequiredMixin, View):
@@ -122,15 +161,23 @@ class ProductEditView(RoleRequiredMixin, View):
             obj = form.save(commit=False)
             uploaded = form.cleaned_data.get("photo_file")
             if uploaded:
-                ext = os.path.splitext(uploaded.name or "")[1].lower() or ".png"
-                saved_path = default_storage.save(f"catalog_photos/{uuid.uuid4().hex}{ext}", uploaded)
-                obj.photo_url = default_storage.url(saved_path)
+                obj.photo_url = _compress_and_store_image(uploaded, request.user)
             if not obj.supplier_company_id:
                 obj.supplier_company = request.user.company
             obj.save()
             messages.success(request, "Карточка товара сохранена. / 商品信息已保存。")
             return redirect("catalog:list")
         return render(request, self.template_name, {"form": form, "product": instance})
+
+
+class UploadedImageServeView(View):
+    """Serve DB-persisted product images at /media/db/<uuid>/ with long-lived HTTP caching."""
+
+    def get(self, request, pk):
+        img = get_object_or_404(UploadedImage, pk=pk)
+        resp = HttpResponse(bytes(img.data), content_type=img.content_type or "image/jpeg")
+        resp["Cache-Control"] = "public, max-age=604800"
+        return resp
 
 
 class ProductDeleteView(RoleRequiredMixin, View):

@@ -1,3 +1,5 @@
+import uuid
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -46,3 +48,28 @@ class Product(models.Model):
 
     def __str__(self):
         return f"{self.title_ru} / {self.title_cn}"
+
+
+class UploadedImage(models.Model):
+    """Persistent DB-backed image storage so Cloud Run uploads survive container restarts."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    filename = models.CharField(max_length=255, blank=True, default="")
+    content_type = models.CharField(max_length=64, default="image/jpeg")
+    data = models.BinaryField()
+    size_bytes = models.PositiveIntegerField(default=0)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_catalog_images",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "catalog_uploaded_images"
+        verbose_name = "Загруженное изображение"
+        verbose_name_plural = "Загруженные изображения"
+
+    def __str__(self):
+        return f"{self.filename or self.id} ({self.size_bytes} B)"

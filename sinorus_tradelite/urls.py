@@ -5,6 +5,8 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve as static_serve
 
+from catalog.views import UploadedImageServeView
+
 admin.site.site_header = "SinoRus TradeLite — Администрирование / 后台管理"
 admin.site.site_title = "SinoRus TradeLite Admin"
 admin.site.index_title = "Управление данными платформы / 平台数据模型总览"
@@ -23,6 +25,7 @@ urlpatterns = [
     path("finance/", include("finance.urls")),
     path("admin-panel/", include("admin_panel.urls")),
     path("api/v1/", include("sinorus_tradelite.api_urls")),
+    path("media/db/<uuid:pk>/", UploadedImageServeView.as_view(), name="catalog_media_db"),
     re_path(r"^media/(?P<path>.*)$", static_serve, {"document_root": settings.MEDIA_ROOT}),
 ]
 
