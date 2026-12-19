@@ -85,7 +85,7 @@
             {% endif %}
             {% if current_lang == 'zh-hans' %}{{ p.category.name_cn|default:p.category.name_ru }}{% else %}{{ p.category.name_ru }}{% endif %}
           </td>
-          <td class="text-nowrap">{{ p.moq|floatformat:"-3" }} {% if current_lang == 'zh-hans' and p.unit == 'шт.' %}件{% else %}{{ p.unit }}{% endif %}</td>
+          <td class="text-nowrap">{{ p.moq|floatformat:"-3" }} {% if current_lang == 'zh-hans' %}{% if p.unit == 'шт.' or p.unit == 'pcs' %}件{% elif p.unit == 'kg' or p.unit == 'кг' %}公斤{% elif p.unit == 't' or p.unit == 'т' %}吨{% elif p.unit == 'm' or p.unit == 'м' %}米{% elif p.unit == 'box' or p.unit == 'кор.' %}箱{% else %}{{ p.unit }}{% endif %}{% elif current_lang == 'en' %}{% if p.unit == 'шт.' or p.unit == '件' %}pcs{% elif p.unit == 'кг' or p.unit == '公斤' %}kg{% elif p.unit == 'т' or p.unit == '吨' %}t{% else %}{{ p.unit }}{% endif %}{% else %}{% if p.unit == 'pcs' or p.unit == '件' %}шт.{% elif p.unit == 'kg' or p.unit == '公斤' %}кг{% elif p.unit == 't' or p.unit == '吨' %}т{% else %}{{ p.unit }}{% endif %}{% endif %}</td>
           <td>{% if current_lang == 'zh-hans' %}{{ p.supplier_company.name_cn|default:p.supplier_company.name_ru }}{% else %}{{ p.supplier_company.name_ru }}{% endif %}</td>
           <td class="text-end text-nowrap">
             {% if user_role == "buyer" and p.supplier_company_id != user.company_id %}
