@@ -27,54 +27,125 @@ _HAS_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 UNIT_RU_TO_ZH = {
     "шт.": "件",
     "шт": "件",
+    "pcs": "件",
+    "pc": "件",
     "компл.": "套",
     "компл": "套",
+    "set": "套",
     "кг": "公斤",
     "kg": "公斤",
     "т": "吨",
+    "t": "吨",
     "м": "米",
+    "m": "米",
     "м²": "平方米",
+    "m²": "平方米",
     "м³": "立方米",
+    "m³": "立方米",
     "рул.": "卷",
+    "roll": "卷",
     "кор.": "箱",
+    "box": "箱",
     "уп.": "包",
+    "pack": "包",
     "боч.": "桶",
+    "drum": "桶",
     "пал.": "托盘",
+    "pallet": "托盘",
 }
 UNIT_ZH_TO_RU = {
     "件": "шт.",
     "个": "шт.",
     "台": "шт.",
+    "pcs": "шт.",
+    "pc": "шт.",
     "套": "компл.",
+    "set": "компл.",
     "公斤": "кг",
     "千克": "кг",
     "kg": "кг",
     "吨": "т",
+    "t": "т",
     "米": "м",
+    "m": "м",
     "平方米": "м²",
+    "m²": "м²",
     "立方米": "м³",
+    "m³": "м³",
     "卷": "рул.",
+    "roll": "рул.",
     "箱": "кор.",
+    "box": "кор.",
     "包": "уп.",
+    "pack": "уп.",
     "桶": "боч.",
+    "drum": "боч.",
     "托盘": "пал.",
+    "pallet": "пал.",
+}
+UNIT_TO_EN = {
+    "шт.": "pcs",
+    "шт": "pcs",
+    "件": "pcs",
+    "个": "pcs",
+    "台": "pcs",
+    "компл.": "set",
+    "компл": "set",
+    "套": "set",
+    "кг": "kg",
+    "公斤": "kg",
+    "千克": "kg",
+    "т": "t",
+    "吨": "t",
+    "м": "m",
+    "米": "m",
+    "м²": "m²",
+    "平方米": "m²",
+    "м³": "m³",
+    "立方米": "m³",
+    "рул.": "roll",
+    "卷": "roll",
+    "кор.": "box",
+    "箱": "box",
+    "уп.": "pack",
+    "包": "pack",
+    "боч.": "drum",
+    "桶": "drum",
+    "пал.": "pallet",
+    "托盘": "pallet",
 }
 
 
-def _is_zh_request(request) -> bool:
+def get_request_lang(request) -> str:
     cookie_lang = request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME)
-    lang = cookie_lang if cookie_lang in ("ru", "zh-hans", "en") else (translation.get_language() or "ru")
-    return lang == "zh-hans"
+    if cookie_lang in ("ru", "zh-hans", "en"):
+        return cookie_lang
+    lang = (translation.get_language() or "ru").lower()
+    if lang.startswith("zh"):
+        return "zh-hans"
+    if lang.startswith("en"):
+        return "en"
+    return "ru"
+
+
+def _is_zh_request(request) -> bool:
+    return get_request_lang(request) == "zh-hans"
+
+
+def localize_unit_for_lang(unit: str, lang: str) -> str:
+    raw = (unit or "").strip()
+    if not raw:
+        return "件" if lang == "zh-hans" else ("pcs" if lang == "en" else "шт.")
+    low = raw.lower()
+    if lang == "zh-hans":
+        return UNIT_RU_TO_ZH.get(raw, UNIT_RU_TO_ZH.get(low, raw))
+    if lang == "en":
+        return UNIT_TO_EN.get(raw, UNIT_TO_EN.get(low, raw))
+    return UNIT_ZH_TO_RU.get(raw, UNIT_ZH_TO_RU.get(low, raw))
 
 
 def _localize_unit(unit: str, is_zh: bool) -> str:
-    raw = (unit or "").strip()
-    if not raw:
-        return "件" if is_zh else "шт."
-    low = raw.lower()
-    if is_zh:
-        return UNIT_RU_TO_ZH.get(low, raw)
-    return UNIT_ZH_TO_RU.get(raw, UNIT_ZH_TO_RU.get(low, raw))
+    return localize_unit_for_lang(unit, "zh-hans" if is_zh else "ru")
 
 
 def _auto_translate_rfq_title(title: str, src_prod=None) -> str:
@@ -232,10 +303,12 @@ class RFQCreateView(RoleRequiredMixin, View):
         product = Product.objects.select_related("category").filter(pk=product_id).first()
         if not product:
             return {}
+        lang = get_request_lang(request)
+        localized_title = (product.title_cn or product.title_ru) if lang == "zh-hans" else (product.title_ru or product.title_cn)
         return {
-            "title": product.title_ru,
+            "title": localized_title,
             "category_code": product.category.code,
-            "unit": product.unit,
+            "unit": localize_unit_for_lang(product.unit, lang),
             "qty": product.moq,
             "qty_min": product.moq,
         }

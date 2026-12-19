@@ -82,8 +82,17 @@ class ProductEditView(RoleRequiredMixin, View):
         return instance
 
     def get(self, request, pk=None):
+        from procurement.views import get_request_lang, localize_unit_for_lang
+
         instance = self._get_product_or_403(request, pk)
-        return render(request, self.template_name, {"form": ProductForm(instance=instance), "product": instance})
+        initial = {}
+        if instance and instance.unit:
+            initial["unit"] = localize_unit_for_lang(instance.unit, get_request_lang(request))
+        return render(
+            request,
+            self.template_name,
+            {"form": ProductForm(instance=instance, initial=initial), "product": instance},
+        )
 
     def post(self, request, pk=None):
         instance = self._get_product_or_403(request, pk)
