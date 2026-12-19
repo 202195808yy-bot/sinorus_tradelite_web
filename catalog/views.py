@@ -1,6 +1,9 @@
 import io
+import logging
 import os
+import uuid
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -13,13 +16,16 @@ from core.permissions import RoleRequiredMixin
 from .forms import ProductForm
 from .models import Category, Product, UploadedImage
 
+logger = logging.getLogger(__name__)
+
 
 def _compress_and_store_image(uploaded_file, user) -> str:
-    """Resize/compress uploaded image and persist bytes in PostgreSQL, returning /media/db/<uuid>/."""
+    """Resize/compress uploaded image, upload to GCS when GCS_BUCKET_NAME is set, else store in DB."""
     raw_bytes = uploaded_file.read()
     filename = os.path.basename(getattr(uploaded_file, "name", "") or "photo.jpg")[:255]
     content_type = (getattr(uploaded_file, "content_type", "") or "image/jpeg").lower()
     out_bytes = raw_bytes
+    out_ext = os.path.splitext(filename)[1].lower() or ".jpg"
 
     try:
         from PIL import Image, ImageOps
@@ -33,15 +39,33 @@ def _compress_and_store_image(uploaded_file, user) -> str:
             if has_alpha:
                 img.save(buf, format="PNG", optimize=True)
                 content_type = "image/png"
+                out_ext = ".png"
             else:
                 if img.mode != "RGB":
                     img = img.convert("RGB")
                 img.save(buf, format="JPEG", quality=85, optimize=True)
                 content_type = "image/jpeg"
+                out_ext = ".jpg"
             out_bytes = buf.getvalue()
     except Exception:
         # Fall back to original bytes if Pillow is unavailable or image format is non-standard
         pass
+
+    bucket_name = getattr(settings, "GCS_BUCKET_NAME", "").strip()
+    if bucket_name:
+        try:
+            from google.cloud import storage
+
+            client = storage.Client()
+            bucket = client.bucket(bucket_name)
+            blob_name = f"catalog_photos/{uuid.uuid4().hex}{out_ext}"
+            blob = bucket.blob(blob_name)
+            blob.cache_control = "public, max-age=604800"
+            blob.upload_from_string(out_bytes, content_type=content_type or "image/jpeg")
+            base_url = getattr(settings, "GCS_PUBLIC_BASE_URL", "https://storage.googleapis.com").rstrip("/")
+            return f"{base_url}/{bucket_name}/{blob_name}"
+        except Exception as exc:
+            logger.warning("GCS upload failed for bucket %s, falling back to DB storage: %s", bucket_name, exc)
 
     record = UploadedImage.objects.create(
         filename=filename,
