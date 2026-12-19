@@ -114,6 +114,9 @@ class Command(BaseCommand):
         demo_users = [
             ("buyer_ivan", "Иван Иванов", "buyer", ru_buyer, "ru-RU", False),
             ("supplier_li", "Ли Вэй (Li Wei)", "supplier", cn_supplier, "zh-CN", False),
+            ("supplier_chen", "Чэнь Минь (陈敏)", "supplier", cn_electronics, "zh-CN", False),
+            ("supplier_zhang", "Чжан Цян (张强)", "supplier", cn_machinery, "zh-CN", False),
+            ("supplier_wang", "Ван Лэй (王磊)", "supplier", cn_consumer, "zh-CN", False),
             ("logistics_sergey", "Сергей Петров", "logistics", ru_carrier, "ru-RU", False),
             ("customs_elena", "Елена Смирнова", "customs", ru_carrier, "ru-RU", False),
             ("finance_olga", "Ольга Соколова", "finance", ru_buyer, "ru-RU", False),
@@ -121,6 +124,7 @@ class Command(BaseCommand):
             ("admin_ru", "Дмитрий Морозов", "admin", platform_ops, "ru-RU", True),
         ]
         users = {}
+        users_by_name = {}
         for uname, fname, rcode, comp, loc, is_su in demo_users:
             u, created = User.objects.get_or_create(
                 username=uname,
@@ -138,7 +142,8 @@ class Command(BaseCommand):
                 u.set_password("TradeLite2026!")
                 u.save()
                 Consent.objects.create(user=u, purpose="pdn_processing_152fz", doc_version="2026.1")
-            users[rcode] = u
+            users.setdefault(rcode, u)
+            users_by_name[uname] = u
 
         # Mobile client devices (React Native integration)
         buyer_device, _ = Device.objects.get_or_create(
@@ -397,6 +402,81 @@ class Command(BaseCommand):
                 "signed_at": timezone.now(),
             },
         )
+
+        # Pre-seeded multi-supplier open RFQs for immediate UC-04 price comparison demo
+        demo_compare_rfqs = [
+            (
+                "RFQ-2026-0501",
+                "精梳长绒棉",
+                "Гребенной длинноволокнистый хлопок",
+                "CAT-01-A",
+                Decimal("1500.000"),
+                Decimal("300.000"),
+                Decimal("1500.000"),
+                "kg",
+                Decimal("39000.00"),
+                "CIF",
+                12,
+                [
+                    ("supplier_li", cn_supplier, Decimal("37500.00"), Decimal("300.000"), 10, "CIF"),
+                    ("supplier_wang", cn_consumer, Decimal("35800.00"), Decimal("500.000"), 16, "FOB"),
+                    ("supplier_zhang", cn_machinery, Decimal("40200.00"), Decimal("200.000"), 7, "DAP"),
+                ],
+            ),
+            (
+                "RFQ-2026-0502",
+                "工业控制板 PLC-M4",
+                "Промышленный контроллер PLC-M4",
+                "CAT-02-B",
+                Decimal("80.000"),
+                Decimal("20.000"),
+                Decimal("80.000"),
+                "pcs",
+                Decimal("36000.00"),
+                "CIF",
+                15,
+                [
+                    ("supplier_chen", cn_electronics, Decimal("35200.00"), Decimal("10.000"), 12, "CIF"),
+                    ("supplier_zhang", cn_machinery, Decimal("33600.00"), Decimal("20.000"), 18, "FOB"),
+                    ("supplier_wang", cn_consumer, Decimal("38400.00"), Decimal("10.000"), 9, "DDP"),
+                ],
+            ),
+        ]
+        for rnum, rtitle, rtrans, rcat, rqty, rmin, rmax, runit, rtarget, rinc, rdays, roffers in demo_compare_rfqs:
+            demo_rfq, _ = Request.objects.get_or_create(
+                number=rnum,
+                defaults={
+                    "buyer": users["buyer"],
+                    "company": ru_buyer,
+                    "title": rtitle,
+                    "title_translated": rtrans,
+                    "category_code": rcat,
+                    "qty": rqty,
+                    "qty_min": rmin,
+                    "qty_max": rmax,
+                    "unit": runit,
+                    "target_price": rtarget,
+                    "currency": "CNY",
+                    "incoterms": rinc,
+                    "deadline": today + timedelta(days=rdays),
+                    "status": "quoted",
+                },
+            )
+            for sup_uname, sup_comp, oprice, omoq, olead, oinc in roffers:
+                Offer.objects.get_or_create(
+                    request=demo_rfq,
+                    supplier=users_by_name[sup_uname],
+                    defaults={
+                        "supplier_company": sup_comp,
+                        "price": oprice,
+                        "currency": "CNY",
+                        "moq": omoq,
+                        "lead_days": olead,
+                        "incoterms": oinc,
+                        "valid_until": today + timedelta(days=25),
+                        "status": "sent",
+                    },
+                )
 
         for idx, scode in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED"]):
             OrderStage.objects.get_or_create(
