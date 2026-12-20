@@ -159,14 +159,6 @@ class DocumentViewSet(viewsets.ModelViewSet):
             ).hexdigest())[:64]
             size_kb = max(1, int(request.data.get("size_kb") or 512))
 
-        # Avoid UniqueConstraint collision on (order, doc_type, file_hash)
-        existing = Document.objects.filter(order=order, doc_type=doc_type, file_hash=file_hash).first()
-        if existing:
-            return Response(
-                DocumentSerializer(existing, context={"request": request}).data,
-                status=status.HTTP_200_OK,
-            )
-
         raw_expires = (request.data.get("expires_at") or "").strip()
         expires_at = None
         if raw_expires:
@@ -178,6 +170,43 @@ class DocumentViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             expires_at = parsed
+
+        # Enforce single active document per (order, doc_type):
+        # 1) Block re-upload once verified; 2) Replace existing uploaded/rejected record in-place.
+        same_type_qs = Document.objects.filter(order=order, doc_type=doc_type).order_by("-uploaded_at")
+        if same_type_qs.filter(status="verified").exists():
+            return Response(
+                {
+                    "detail": (
+                        f"Документ «{doc_type.name_ru}» по заказу {order.number} уже проверен и зафиксирован — повторная загрузка не требуется. / "
+                        f"订单 {order.number} 的「{doc_type.name_cn or doc_type.name_ru}」已核验通过，无需重复上传。"
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        existing = same_type_qs.first()
+        if existing:
+            if uploaded_file is not None:
+                existing.file = uploaded_file
+            existing.file_url = file_url
+            existing.file_hash = file_hash
+            existing.size_kb = size_kb
+            existing.status = "uploaded"
+            existing.expires_at = expires_at
+            existing.uploaded_by = request.user
+            existing.uploaded_at = timezone.now()
+            existing.verified_by = None
+            existing.verified_at = None
+            existing.save()
+            if existing.file:
+                existing.file_url = existing.file.url
+                existing.save(update_fields=["file_url"])
+            same_type_qs.exclude(pk=existing.pk).delete()
+            return Response(
+                DocumentSerializer(existing, context={"request": request}).data,
+                status=status.HTTP_200_OK,
+            )
 
         doc = Document.objects.create(
             order=order,

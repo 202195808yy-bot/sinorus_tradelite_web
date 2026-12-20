@@ -295,14 +295,36 @@ class DocumentUploadView(RoleRequiredMixin, View):
                 doc.file_hash = hashlib.sha256(f"{order.pk}-{doc.doc_type_id}-{timezone.now().timestamp()}".encode()).hexdigest()
                 doc.size_kb = 1
 
-            if Document.objects.filter(order=order, doc_type=doc.doc_type, file_hash=doc.file_hash).exists():
+            same_type_qs = Document.objects.filter(order=order, doc_type=doc.doc_type).order_by("-uploaded_at")
+            if same_type_qs.filter(status="verified").exists():
                 messages.warning(
                     request,
-                    "Дубликат файла: документ с таким же SHA-256 уже загружен для этого заказа. / 检测到重复文件（SHA-256 哈希一致），已拦截重复上传。",
+                    f"Документ «{doc.doc_type.name_ru}» по заказу {order.number} уже проверен и зафиксирован — повторная загрузка не требуется. / "
+                    f"订单 {order.number} 的「{doc.doc_type.name_cn or doc.doc_type.name_ru}」已核验通过，无需重复上传。",
                 )
                 return redirect("orders:documents", pk=order.pk)
 
-            doc.save()
+            existing = same_type_qs.first()
+            replaced = False
+            if existing:
+                if fobj:
+                    existing.file = fobj
+                existing.file_url = doc.file_url
+                existing.file_hash = doc.file_hash
+                existing.size_kb = doc.size_kb
+                existing.expires_at = doc.expires_at
+                existing.status = "uploaded"
+                existing.uploaded_by = request.user
+                existing.uploaded_at = timezone.now()
+                existing.verified_by = None
+                existing.verified_at = None
+                existing.save()
+                same_type_qs.exclude(pk=existing.pk).delete()
+                doc = existing
+                replaced = True
+            else:
+                doc.save()
+
             for broker in User.objects.filter(role__code="customs", is_active=True).exclude(pk=request.user.pk):
                 Notification.objects.create(
                     user=broker,
@@ -311,7 +333,13 @@ class DocumentUploadView(RoleRequiredMixin, View):
                     title=f"Новый документ {doc.doc_type.code} на проверку / 新单证待审核 ({doc.doc_type.code})",
                     body=f"Заказ {order.number} — {doc.doc_type.name_ru} / 订单 {order.number} — {doc.doc_type.name_cn}",
                 )
-            messages.success(request, "Документ успешно загружен (SHA-256 проверен). / 单证上传成功，已通知报关代理审核。")
+            if replaced:
+                messages.success(
+                    request,
+                    "Предыдущая версия документа заменена новой и отправлена на проверку. / 已覆盖更新该类型单证，并通知报关代理重新审核。",
+                )
+            else:
+                messages.success(request, "Документ успешно загружен (SHA-256 проверен). / 单证上传成功，已通知报关代理审核。")
             return redirect("orders:documents", pk=order.pk)
 
         lang = getattr(request, "LANGUAGE_CODE", "ru")
