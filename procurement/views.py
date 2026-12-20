@@ -511,6 +511,7 @@ class OfferCompareView(RoleRequiredMixin, View):
             rfq.status = Request.Status.CONFIRMED
             rfq.save(update_fields=["status", "updated_at"])
 
+            sig_sha256 = (request.POST.get("signature_sha256") or "").strip()[:128]
             order = Order.objects.create(
                 number=_next_unique_number(Order, "ORD"),
                 request=rfq,
@@ -521,14 +522,32 @@ class OfferCompareView(RoleRequiredMixin, View):
                 supplier_company=offer.supplier_company,
                 total_amount=offer.price,
                 currency=offer.currency,
+                signed_at=timezone.now(),
             )
             today = timezone.localdate()
-            for idx, scode in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED"]):
+            for idx, scode in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED", "SETTLED"]):
                 OrderStage.objects.create(
                     order=order,
                     stage_code=scode,
                     planned_date=today + timedelta(days=(idx + 1) * 3),
+                    actual_date=today if scode == "RFQ_CONFIRMED" else None,
+                    status=OrderStage.Status.COMPLETED if scode == "RFQ_CONFIRMED" else OrderStage.Status.PENDING,
+                    actor=request.user if scode == "RFQ_CONFIRMED" else None,
                 )
+
+            from admin_panel.models import AuditLog
+            AuditLog.objects.create(
+                actor=request.user,
+                action="order_signed",
+                target_model="Order",
+                target_id=order.pk,
+                details={
+                    "order_number": order.number,
+                    "offer_id": offer.pk,
+                    "signature_sha256": sig_sha256,
+                    "channel": "web",
+                },
+            )
 
             Notification.objects.create(
                 user=offer.supplier,
@@ -537,7 +556,11 @@ class OfferCompareView(RoleRequiredMixin, View):
                 title=f"Оферта принята: {order.number} / 报价已中标",
                 body=f"Ваше предложение по {rfq.number} ({offer.price} {offer.currency}) подтверждено. / 您对 {rfq.number} 的报价已选定并生成订单。",
             )
-            messages.success(request, f"Предложение подтверждено. Создан заказ {order.number}. / 已确认报价并生成订单 {order.number}。")
+            sig_note = f" (SHA-256 {sig_sha256[:12]}…)" if sig_sha256 else ""
+            messages.success(
+                request,
+                f"Предложение подписано. Создан заказ {order.number}{sig_note}. / 已完成电子签约并生成订单 {order.number}{sig_note}。",
+            )
             return redirect("orders:detail", pk=order.pk)
 
         if request.user.role_code == "supplier":

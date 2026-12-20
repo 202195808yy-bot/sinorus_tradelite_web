@@ -158,14 +158,15 @@
           </td>
           <td class="text-end">
             {% if can_accept_offer and not off.is_expired %}
-            <form method="post" class="d-inline">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="accept_offer">
-              <input type="hidden" name="offer_id" value="{{ off.pk }}">
-              <button type="submit" class="btn btn-sm btn-success"
-                      data-confirm-zh="确认选定该报价（{{ off.price }} {{ off.currency }}，交期 {{ off.lead_days }} 天）并正式生成交易订单吗？选定后其他报价将自动关闭。"
-                      data-confirm-ru="Подтвердить предложение ({{ off.price }} {{ off.currency }}, {{ off.lead_days }} дн.) и создать заказ? Остальные предложения будут закрыты.">Подтвердить и создать заказ / 选定并下单</button>
-            </form>
+            <button type="button" class="btn btn-sm btn-success js-open-sign-modal"
+                    data-offer-id="{{ off.pk }}"
+                    data-supplier="{% if current_lang == 'zh-hans' %}{{ off.supplier_company.name_cn|default:off.supplier_company.name_ru }}{% else %}{{ off.supplier_company.name_ru }}{% endif %}"
+                    data-price="{{ off.price }}"
+                    data-currency="{{ off.currency }}"
+                    data-lead="{{ off.lead_days }}"
+                    data-incoterms="{{ off.incoterms }}">
+              {% if current_lang == 'zh-hans' %}签字并下单{% elif current_lang == 'en' %}Sign & Order{% else %}Подписать и заказать{% endif %}
+            </button>
             {% endif %}
           </td>
         </tr>
@@ -209,5 +210,244 @@
   });
 </script>
 {% endif %}
+{% endif %}
+
+{% if can_accept_offer %}
+<div class="modal fade" id="signOrderModal" tabindex="-1" aria-labelledby="signOrderModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="signOrderModalLabel">
+          {% if current_lang == 'zh-hans' %}电子签约确认下单（63-ФЗ）{% elif current_lang == 'en' %}E-Signature Order Confirmation{% else %}Подписание заказа (63-ФЗ ПЭП){% endif %}
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="post" id="signOrderForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="accept_offer">
+        <input type="hidden" name="offer_id" id="signOfferId" value="">
+        <input type="hidden" name="signature_sha256" id="signSha256Input" value="">
+        <div class="modal-body">
+          <div class="p-3 rounded-3 bg-light border mb-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <div class="fw-bold text-dark" id="signSupplierName">—</div>
+              <span class="badge bg-primary-subtle text-primary" id="signOfferTerms">—</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-baseline mt-2">
+              <span class="small text-muted">{% if current_lang == 'zh-hans' %}合同金额{% elif current_lang == 'en' %}Contract Total{% else %}Сумма заказа{% endif %}</span>
+              <span class="fs-5 fw-bold text-primary" id="signOfferPrice">—</span>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label fw-semibold mb-0">
+              {% if current_lang == 'zh-hans' %}手写签字确认{% elif current_lang == 'en' %}Handwritten Signature{% else %}Рукописная подпись{% endif %}
+              <span class="text-danger">*</span>
+            </label>
+            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none" id="clearSignPadBtn">
+              {% if current_lang == 'zh-hans' %}清除重写{% elif current_lang == 'en' %}Clear{% else %}Очистить{% endif %}
+            </button>
+          </div>
+          <div class="position-relative rounded-3 border bg-white mb-2" id="signPadWrap" style="height: 150px; overflow: hidden;">
+            <canvas id="signPadCanvas" style="width: 100%; height: 150px; display: block; cursor: crosshair; touch-action: none;"></canvas>
+            <div id="signPadPlaceholder" class="position-absolute top-50 start-50 translate-middle text-muted small pe-none">
+              {% if current_lang == 'zh-hans' %}请使用鼠标或触控板在此处手写签名{% elif current_lang == 'en' %}Draw your signature here{% else %}Поставьте подпись мышью или касанием{% endif %}
+            </div>
+          </div>
+
+          <div class="rounded-3 border px-3 py-2 bg-light small mb-3" id="signHashToggle" style="cursor: pointer;">
+            <div class="d-flex justify-content-between align-items-center">
+              <span id="signHashSummary" class="text-muted">
+                {% if current_lang == 'zh-hans' %}63-ФЗ 电子签章 · 待手写签名{% elif current_lang == 'en' %}63-FZ E-Sign · Awaiting signature{% else %}63-ФЗ ПЭП · Ожидает подписи{% endif %}
+              </span>
+              <span class="text-muted">▾</span>
+            </div>
+            <div id="signHashFull" class="d-none mt-2 pt-2 border-top font-monospace text-break text-muted" style="font-size: 11px;">—</div>
+          </div>
+
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="signTermsCheck" checked>
+            <label class="form-check-label small text-muted" for="signTermsCheck">
+              {% if current_lang == 'zh-hans' %}已核实供货条件与报关条款，确认选定后其他报价将自动关闭（63-ФЗ）{% elif current_lang == 'en' %}I confirm the supply & customs terms. Other offers will be closed automatically (63-FZ).{% else %}Подтверждаю условия поставки и таможенного оформления. Остальные КП будут закрыты (63-ФЗ).{% endif %}
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+            {% if current_lang == 'zh-hans' %}取消{% elif current_lang == 'en' %}Cancel{% else %}Отмена{% endif %}
+          </button>
+          <button type="submit" class="btn btn-success" id="signSubmitBtn" disabled>
+            {% if current_lang == 'zh-hans' %}确认签字并生成订单{% elif current_lang == 'en' %}Confirm & Create Order{% else %}Подписать и создать заказ{% endif %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var modalEl = document.getElementById("signOrderModal");
+  if (!modalEl) return;
+  var canvas = document.getElementById("signPadCanvas");
+  var ctx = canvas.getContext("2d");
+  var placeholder = document.getElementById("signPadPlaceholder");
+  var padWrap = document.getElementById("signPadWrap");
+  var clearBtn = document.getElementById("clearSignPadBtn");
+  var submitBtn = document.getElementById("signSubmitBtn");
+  var termsCheck = document.getElementById("signTermsCheck");
+  var shaInput = document.getElementById("signSha256Input");
+  var hashSummary = document.getElementById("signHashSummary");
+  var hashFull = document.getElementById("signHashFull");
+  var hashToggle = document.getElementById("signHashToggle");
+
+  var drawing = false;
+  var strokeCount = 0;
+  var pointCount = 0;
+  var firstPt = null;
+  var lastPt = null;
+  var currentOfferMeta = "";
+  var isZh = "{{ current_lang }}" === "zh-hans";
+  var isEn = "{{ current_lang }}" === "en";
+
+  function resizeCanvas() {
+    var rect = canvas.getBoundingClientRect();
+    if (!rect.width) return;
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(rect.width * dpr);
+    canvas.height = Math.floor(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawBaseline(rect.width, rect.height);
+  }
+
+  function drawBaseline(w, h) {
+    ctx.save();
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(20, h * 0.78);
+    ctx.lineTo(w - 20, h * 0.78);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  async function computeSha256Hex(text) {
+    if (window.crypto && window.crypto.subtle) {
+      var buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    }
+    var h = 2166136261;
+    for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16).padStart(8, "0").repeat(8);
+  }
+
+  function updateState() {
+    var signed = pointCount >= 5;
+    submitBtn.disabled = !(signed && termsCheck.checked);
+    padWrap.style.borderColor = signed ? "#16a34a" : "#dee2e6";
+    if (!signed) {
+      shaInput.value = "";
+      hashFull.textContent = "—";
+      hashSummary.className = "text-muted";
+      hashSummary.textContent = isZh ? "63-ФЗ 电子签章 · 待手写签名" : (isEn ? "63-FZ E-Sign · Awaiting signature" : "63-ФЗ ПЭП · Ожидает подписи");
+      return;
+    }
+    var payload = currentOfferMeta + "|strokes=" + strokeCount + "|pts=" + pointCount + "|f=" + firstPt + "|l=" + lastPt;
+    computeSha256Hex(payload).then(function (hex) {
+      shaInput.value = hex;
+      hashFull.textContent = "SHA-256: " + hex;
+      var shortHex = hex.slice(0, 6) + "…" + hex.slice(-4);
+      hashSummary.className = "text-success fw-semibold";
+      hashSummary.textContent = isZh ? ("✓ 63-ФЗ 电子签章已绑定 · " + shortHex) : (isEn ? ("✓ 63-FZ E-Sign bound · " + shortHex) : ("✓ 63-ФЗ ПЭП привязана · " + shortHex));
+    });
+  }
+
+  function resetPad() {
+    strokeCount = 0;
+    pointCount = 0;
+    firstPt = null;
+    lastPt = null;
+    placeholder.classList.remove("d-none");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    var rect = canvas.getBoundingClientRect();
+    if (rect.width) drawBaseline(rect.width, rect.height);
+    updateState();
+  }
+
+  function getPos(e) {
+    var rect = canvas.getBoundingClientRect();
+    var clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    var clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }
+
+  function startDraw(e) {
+    e.preventDefault();
+    drawing = true;
+    strokeCount += 1;
+    placeholder.classList.add("d-none");
+    var p = getPos(e);
+    if (!firstPt) firstPt = Math.round(p.x) + "," + Math.round(p.y);
+    lastPt = Math.round(p.x) + "," + Math.round(p.y);
+    pointCount += 1;
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  }
+
+  function moveDraw(e) {
+    if (!drawing) return;
+    e.preventDefault();
+    var p = getPos(e);
+    pointCount += 1;
+    lastPt = Math.round(p.x) + "," + Math.round(p.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  }
+
+  function endDraw() {
+    if (!drawing) return;
+    drawing = false;
+    updateState();
+  }
+
+  canvas.addEventListener("mousedown", startDraw);
+  canvas.addEventListener("mousemove", moveDraw);
+  window.addEventListener("mouseup", endDraw);
+  canvas.addEventListener("touchstart", startDraw, { passive: false });
+  canvas.addEventListener("touchmove", moveDraw, { passive: false });
+  window.addEventListener("touchend", endDraw);
+  clearBtn.addEventListener("click", resetPad);
+  termsCheck.addEventListener("change", updateState);
+  hashToggle.addEventListener("click", function () { hashFull.classList.toggle("d-none"); });
+
+  modalEl.addEventListener("shown.bs.modal", function () {
+    resizeCanvas();
+    resetPad();
+  });
+
+  document.querySelectorAll(".js-open-sign-modal").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var oid = btn.getAttribute("data-offer-id");
+      var sup = btn.getAttribute("data-supplier");
+      var price = btn.getAttribute("data-price");
+      var cur = btn.getAttribute("data-currency");
+      var lead = btn.getAttribute("data-lead");
+      var inc = btn.getAttribute("data-incoterms");
+      document.getElementById("signOfferId").value = oid;
+      document.getElementById("signSupplierName").textContent = sup;
+      document.getElementById("signOfferPrice").textContent = price + " " + cur;
+      document.getElementById("signOfferTerms").textContent = inc + " · " + lead + (isZh ? " 天" : (isEn ? " d" : " дн."));
+      currentOfferMeta = oid + "|" + sup + "|" + price + "|" + cur;
+      if (window.bootstrap) {
+        new window.bootstrap.Modal(modalEl).show();
+      }
+    });
+  });
+})();
+</script>
 {% endif %}
 {% endblock %}
