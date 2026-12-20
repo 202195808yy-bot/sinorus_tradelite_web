@@ -3,7 +3,13 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
-    <h4 class="fw-bold mb-1">Сравнение предложений по {{ rfq.number }} / 报价对比</h4>
+    <h4 class="fw-bold mb-1">
+      {% if user_role == 'supplier' %}
+        {% if current_lang == 'zh-hans' %}我的报价 · {{ rfq.number }}{% elif current_lang == 'en' %}My Quotes · {{ rfq.number }}{% else %}Мои предложения по {{ rfq.number }}{% endif %}
+      {% else %}
+        {% if current_lang == 'zh-hans' %}报价对比 · {{ rfq.number }}{% elif current_lang == 'en' %}Compare Offers · {{ rfq.number }}{% else %}Сравнение предложений по {{ rfq.number }}{% endif %}
+      {% endif %}
+    </h4>
     <div class="text-muted small">
       {{ rfq.display_title }}{% if rfq.original_title_hint %} ({{ rfq.original_title_hint }}){% endif %} ·
       {% if current_lang == 'zh-hans' %}{{ rfq.company.name_cn|default:rfq.company.name_ru }}{% else %}{{ rfq.company.name_ru }}{% endif %}
@@ -12,11 +18,17 @@
   <div class="d-flex flex-wrap gap-2">
     {% if can_submit_offer %}
     <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#submitOfferModal">
-      {% if current_lang == 'zh-hans' %}+ 提交供应商报价{% else %}+ Подать предложение{% endif %}
+      {% if current_lang == 'zh-hans' %}+ 提交报价{% elif current_lang == 'en' %}+ Submit Quote{% else %}+ Подать предложение{% endif %}
     </button>
     {% endif %}
     {% if offers %}
-    <a href="?sort={{ sort }}&export=csv" class="btn btn-outline-primary btn-sm">⬇ Экспорт CSV / 导出对比表</a>
+    <a href="?sort={{ sort }}&export=csv" class="btn btn-outline-primary btn-sm">
+      {% if user_role == 'supplier' %}
+        {% if current_lang == 'zh-hans' %}⬇ 导出我的报价{% elif current_lang == 'en' %}⬇ Export CSV{% else %}⬇ Экспорт моих КП{% endif %}
+      {% else %}
+        {% if current_lang == 'zh-hans' %}⬇ 导出对比表{% elif current_lang == 'en' %}⬇ Export CSV{% else %}⬇ Экспорт CSV{% endif %}
+      {% endif %}
+    </a>
     {% endif %}
     {% if linked_order %}
     <a href="{% url 'orders:detail' linked_order.pk %}" class="btn btn-success btn-sm">Открыть заказ {{ linked_order.number }} / 查看订单</a>
@@ -91,7 +103,13 @@
   </div>
   {% endif %}
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h6 class="fw-bold mb-0">Коммерческие предложения поставщиков / 供应商报价表 ({{ offers|length }})</h6>
+    <h6 class="fw-bold mb-0">
+      {% if user_role == 'supplier' %}
+        {% if current_lang == 'zh-hans' %}本公司报价记录 ({{ offers|length }}){% elif current_lang == 'en' %}Our Company Quotes ({{ offers|length }}){% else %}Мои коммерческие предложения ({{ offers|length }}){% endif %}
+      {% else %}
+        {% if current_lang == 'zh-hans' %}供应商报价表 ({{ offers|length }}){% elif current_lang == 'en' %}Supplier Offers ({{ offers|length }}){% else %}Коммерческие предложения поставщиков ({{ offers|length }}){% endif %}
+      {% endif %}
+    </h6>
     <div class="btn-group btn-group-sm">
       <a href="?sort=price" class="btn {% if sort == 'price' or sort != 'lead_days' and sort != 'score' %}btn-primary{% else %}btn-outline-secondary{% endif %}">По цене / 按价格</a>
       <a href="?sort=lead_days" class="btn {% if sort == 'lead_days' %}btn-primary{% else %}btn-outline-secondary{% endif %}">По сроку / 按交期</a>

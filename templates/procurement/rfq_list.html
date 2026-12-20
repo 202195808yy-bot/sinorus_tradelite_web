@@ -88,7 +88,21 @@
             </span>
           </td>
           <td class="text-end text-nowrap">
-            <a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">Сравнение / 报价对比</a>
+            {% if user_role == 'supplier' %}
+              {% if r.status == 'confirmed' or r.status == 'cancelled' %}
+              <a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-secondary">
+                {% if current_lang == 'zh-hans' %}查看报价{% elif current_lang == 'en' %}View Quote{% else %}Моё КП{% endif %}
+              </a>
+              {% else %}
+              <a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">
+                {% if current_lang == 'zh-hans' %}去报价{% elif current_lang == 'en' %}Submit Quote{% else %}Подать КП{% endif %}
+              </a>
+              {% endif %}
+            {% else %}
+              <a href="{% url 'procurement:offers' r.pk %}" class="btn btn-sm btn-outline-primary">
+                {% if current_lang == 'zh-hans' %}报价对比{% elif current_lang == 'en' %}Compare{% else %}Сравнение{% endif %}
+              </a>
+            {% endif %}
           </td>
         </tr>
         {% empty %}

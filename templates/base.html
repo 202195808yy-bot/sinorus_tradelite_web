@@ -37,9 +37,9 @@
       <a href="{% url 'comms:tasks' %}" class="btn btn-sm btn-outline-light d-none d-sm-inline-flex align-items-center">
         {% if current_lang == 'zh-hans' %}待办{% elif current_lang == 'en' %}Tasks{% else %}Задачи{% endif %}{% if unread_notifications %}<span class="badge bg-danger ms-1">{{ unread_notifications }}</span>{% endif %}
       </a>
-      {% if user_organizations %}
+      {% if user_organizations|length > 1 %}
       <div class="dropdown d-none d-md-inline-block">
-        <button class="btn btn-sm btn-outline-light dropdown-toggle d-inline-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Переключить организацию / 切换企业组织">
+        <button class="btn btn-sm btn-outline-light dropdown-toggle d-inline-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{% if current_lang == 'zh-hans' %}切换关联企业组织{% else %}Переключить организацию{% endif %}">
           <span class="text-truncate" style="max-width: 150px;">
             {% if current_lang == 'zh-hans' %}{{ user.company.name_cn|default:user.company.name_ru|default:"选择企业" }}{% else %}{{ user.company.name_ru|default:"Организация" }}{% endif %}
           </span>
@@ -64,6 +64,12 @@
           {% endfor %}
         </ul>
       </div>
+      {% elif user.company %}
+      <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-outline-light d-none d-md-inline-flex align-items-center gap-1 opacity-90" title="{% if current_lang == 'zh-hans' %}当前所属企业（点击查看企业与账号信息）{% else %}Текущая организация (перейти в профиль){% endif %}">
+        <span class="text-truncate" style="max-width: 160px;">
+          {% if current_lang == 'zh-hans' %}{{ user.company.name_cn|default:user.company.name_ru }}{% else %}{{ user.company.name_ru }}{% endif %}
+        </span>
+      </a>
       {% endif %}
       <a href="{% url 'accounts:profile' %}" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center gap-1 fw-semibold" title="{{ user.full_name|default:user.username }}">
         <span class="rounded-circle bg-success d-inline-block flex-shrink-0" style="width: 8px; height: 8px;"></span>
