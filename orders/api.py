@@ -164,13 +164,15 @@ class OrderViewSet(viewsets.ModelViewSet):
             from documents.models import Document, DocumentType
             required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))
             verified_ids = set(Document.objects.filter(order=order, status="verified").values_list("doc_type_id", flat=True))
-            missing = [dt.code for dt in required_types if dt.id not in verified_ids]
+            missing = [dt for dt in required_types if dt.id not in verified_ids]
             if missing:
+                missing_ru = ", ".join(dt.name_ru or dt.code for dt in missing)
+                missing_cn = "、".join(dt.name_cn or dt.code for dt in missing)
                 return Response(
                     {
                         "detail": (
-                            f"Нельзя завершить таможню: не проверены документы ({', '.join(missing)}). / "
-                            f"无法完成口岸报关：以下必需单证尚未核验通过（{', '.join(missing)}）。"
+                            f"Нельзя завершить таможню: не проверены документы ({missing_ru}). / "
+                            f"无法完成口岸报关：以下必需单证尚未核验通过（{missing_cn}）。"
                         )
                     },
                     status=status.HTTP_400_BAD_REQUEST,

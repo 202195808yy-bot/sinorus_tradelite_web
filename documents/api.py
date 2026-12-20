@@ -180,16 +180,27 @@ class DocumentViewSet(viewsets.ModelViewSet):
         uploaded_file = request.FILES.get("file")
         if uploaded_file is not None:
             raw_bytes = uploaded_file.read()
+            if not raw_bytes:
+                return Response(
+                    {"detail": "Загружаемый файл пуст. / 上传的文件为空，请重新选择有效单证文件。"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             uploaded_file.seek(0)
             file_hash = hashlib.sha256(raw_bytes).hexdigest()
             size_kb = max(1, (len(raw_bytes) + 1023) // 1024)
             file_url = uploaded_file.name
         else:
-            file_url = (request.data.get("file_url") or "scan_document.pdf").strip()
+            raw_url = (request.data.get("file_url") or "").strip()
+            if not raw_url.startswith(("http://", "https://")):
+                return Response(
+                    {"detail": "Прикрепите файл или фото документа перед загрузкой. / 请先拍照或选择单证文件后再上传，不可提交空文件。"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            file_url = raw_url
             file_hash = (request.data.get("file_hash") or hashlib.sha256(
                 f"{order.id}:{doc_type.id}:{file_url}:{timezone.now().isoformat()}".encode()
             ).hexdigest())[:64]
-            size_kb = max(1, int(request.data.get("size_kb") or 512))
+            size_kb = max(1, int(request.data.get("size_kb") or 1))
 
         raw_expires = (request.data.get("expires_at") or "").strip()
         expires_at = None
