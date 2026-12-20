@@ -103,15 +103,109 @@ class ShipmentDetailView(RoleRequiredMixin, View):
     template_name = "logistics/shipment_detail.html"
 
     def get(self, request, pk):
+        import re
+
         shipment = get_object_or_404(
             Shipment.objects.filter(order__in=_scoped_orders(request.user)).select_related("order", "carrier"),
             pk=pk,
         )
-        events = shipment.events.select_related("created_by").order_by("-event_at")
+        lang = getattr(request, "LANGUAGE_CODE", "ru") or "ru"
+        is_zh = lang.startswith("zh")
+        is_en = lang.startswith("en")
+
+        status_labels = {
+            "PREPARED": ("备货待发", "Подготовлена", "Prepared", "bg-secondary-subtle text-dark", "#64748b"),
+            "DISPATCHED": ("已发运", "Отгружена", "Dispatched", "bg-primary-subtle text-primary", "#2563eb"),
+            "DEPARTED": ("已发运", "Отправлена", "Departed", "bg-primary-subtle text-primary", "#2563eb"),
+            "IN_TRANSIT": ("在途中", "В пути", "In Transit", "bg-primary-subtle text-primary", "#2563eb"),
+            "CUSTOMS": ("口岸报关", "Таможня", "Customs", "bg-warning-subtle text-dark", "#d97706"),
+            "RELEASED": ("已放行", "Выпущена", "Released", "bg-success-subtle text-success", "#16a34a"),
+            "DELIVERED": ("已签收", "Доставлена", "Delivered", "bg-success text-white", "#16a34a"),
+            "SCANNED_CHECKPOINT": ("扫码核验", "Сканирование", "Scan Verified", "bg-info-subtle text-primary", "#0284c7"),
+        }
+        source_labels = {
+            "web": ("Web 工作台", "Веб-кабинет", "Web"),
+            "mobile": ("移动端", "Мобильное прил.", "Mobile"),
+            "mobile_scanner": ("移动端扫码", "Мобильный сканер", "Mobile Scanner"),
+        }
+
+        raw_events = list(shipment.events.select_related("created_by").order_by("-event_at"))
+        display_events = []
+        seen_keys = {}
+        for ev in raw_events:
+            minute_key = ev.event_at.strftime("%Y-%m-%d %H:%M") if ev.event_at else ""
+            dedupe_key = (ev.status_code, (ev.location or "").strip(), minute_key)
+            if dedupe_key in seen_keys:
+                seen_keys[dedupe_key]["repeat_count"] += 1
+                continue
+
+            code_upper = (ev.status_code or "").upper()
+            st_meta = status_labels.get(code_upper)
+            if st_meta:
+                st_label = st_meta[0] if is_zh else (st_meta[2] if is_en else st_meta[1])
+                badge_cls, dot_color = st_meta[3], st_meta[4]
+            else:
+                st_label, badge_cls, dot_color = ev.status_code, "bg-secondary-subtle text-dark", "#64748b"
+
+            raw_loc = (ev.location or "").strip()
+            raw_code_hint = ""
+            if raw_loc.startswith(("EAN/QR:", "QR/Barcode:")):
+                payload_str = raw_loc.split(":", 1)[1].strip()
+                fiscal_m = re.search(r"s=([0-9]+(?:\.[0-9]+)?)", payload_str) if ("fn=" in payload_str and "s=" in payload_str) else None
+                if fiscal_m:
+                    amt = fiscal_m.group(1)
+                    title = (
+                        f"移动端扫码登记票据凭证（金额 {amt}）" if is_zh
+                        else (f"Receipt QR logged (amount {amt})" if is_en else f"Сканирование чека по QR ({amt})")
+                    )
+                else:
+                    title = (
+                        f"移动端扫码节点核验（{shipment.number}）" if is_zh
+                        else (f"Mobile barcode checkpoint ({shipment.number})" if is_en else f"Сканирование контрольной точки ({shipment.number})")
+                    )
+                raw_code_hint = payload_str if len(payload_str) <= 44 else f"{payload_str[:24]}…{payload_str[-12:]}"
+            elif " / " in raw_loc:
+                parts = [p.strip() for p in raw_loc.split(" / ", 1)]
+                title = parts[1] if is_zh else parts[0]
+            else:
+                title = raw_loc or st_label
+
+            if not raw_code_hint and isinstance(ev.payload, dict) and ev.payload.get("raw_code"):
+                rc = str(ev.payload["raw_code"])
+                raw_code_hint = rc if len(rc) <= 44 else f"{rc[:24]}…{rc[-12:]}"
+
+            src_tuple = source_labels.get((ev.source or "").lower())
+            src_label = (src_tuple[0] if is_zh else (src_tuple[2] if is_en else src_tuple[1])) if src_tuple else (ev.source or "")
+
+            item = {
+                "event": ev,
+                "status_label": st_label,
+                "badge_class": badge_cls,
+                "dot_color": dot_color,
+                "title": title,
+                "raw_code_hint": raw_code_hint,
+                "source_label": src_label,
+                "repeat_count": 1,
+            }
+            seen_keys[dedupe_key] = item
+            display_events.append(item)
+
+        ship_st = status_labels.get((shipment.status or "").upper())
+        shipment_status_label = (
+            (ship_st[0] if is_zh else (ship_st[2] if is_en else ship_st[1])) if ship_st else shipment.status
+        )
+        can_add_event = request.user.role_code in ("supplier", "logistics", "customs") and shipment.status != "delivered"
+
         return render(
             request,
             self.template_name,
-            {"shipment": shipment, "events": events, "form": TrackingEventForm()},
+            {
+                "shipment": shipment,
+                "shipment_status_label": shipment_status_label,
+                "events": display_events,
+                "can_add_event": can_add_event,
+                "form": TrackingEventForm(),
+            },
         )
 
     @transaction.atomic

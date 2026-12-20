@@ -3,7 +3,10 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
-    <h4 class="fw-bold mb-1">Карточка отгрузки {{ shipment.number }} <span class="badge bg-primary ms-2">{{ shipment.status }}</span></h4>
+    <h4 class="fw-bold mb-1">
+      {% if current_lang == 'zh-hans' %}运单详情{% elif current_lang == 'en' %}Shipment{% else %}Карточка отгрузки{% endif %} {{ shipment.number }}
+      <span class="badge bg-primary ms-2">{{ shipment_status_label }}</span>
+    </h4>
     <div class="small text-muted">
       {% if current_lang == 'zh-hans' %}
         订单：<a href="{% url 'orders:detail' shipment.order.pk %}">{{ shipment.order.number }}</a> ·
@@ -19,38 +22,68 @@
     </div>
   </div>
   <div class="d-flex gap-2">
-    <a href="{% url 'orders:documents' shipment.order.pk %}" class="btn btn-outline-primary btn-sm">Документы заказа / 订单单证</a>
-    <a href="{% url 'logistics:list' %}" class="btn btn-outline-secondary btn-sm">← К списку / 返回列表</a>
+    <a href="{% url 'orders:documents' shipment.order.pk %}" class="btn btn-outline-primary btn-sm">
+      {% if current_lang == 'zh-hans' %}订单单证{% elif current_lang == 'en' %}Order Docs{% else %}Документы заказа{% endif %}
+    </a>
+    <a href="{% url 'logistics:list' %}" class="btn btn-outline-secondary btn-sm">
+      {% if current_lang == 'zh-hans' %}← 返回列表{% elif current_lang == 'en' %}← Back{% else %}← К списку{% endif %}
+    </a>
   </div>
 </div>
 
 <div class="row g-4">
-  <div class="col-lg-7">
+  <div class="{% if can_add_event %}col-lg-7{% else %}col-lg-12{% endif %}">
     <div class="tl-card p-4">
-      <h6 class="fw-bold mb-3">История трекинга / 跨境物流轨迹 ({{ events|length }})</h6>
-      <ul class="list-group list-group-flush">
-        {% for ev in events %}
-        <li class="list-group-item px-0">
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="badge bg-info text-dark">{{ ev.status_code }}</span>
-            <span class="text-muted small">{{ ev.event_at|date:"Y-m-d H:i" }}</span>
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">
+          {% if current_lang == 'zh-hans' %}跨境物流轨迹{% elif current_lang == 'en' %}Cross-Border Tracking Timeline{% else %}История трекинга{% endif %}
+          <span class="text-muted fw-normal">({{ events|length }})</span>
+        </h6>
+      </div>
+      {% if events %}
+      <div class="position-relative ps-3" style="border-left: 2px solid #e2e8f0;">
+        {% for item in events %}
+        <div class="position-relative pb-3 {% if not forloop.last %}mb-2 border-bottom{% endif %}">
+          <span class="position-absolute rounded-circle"
+                style="width:10px;height:10px;left:-22px;top:6px;background:{{ item.dot_color }};box-shadow:0 0 0 3px #fff;"></span>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge {{ item.badge_class }}">{{ item.status_label }}</span>
+              {% if item.repeat_count > 1 %}
+              <span class="badge bg-light text-muted border">×{{ item.repeat_count }}</span>
+              {% endif %}
+            </div>
+            <span class="text-muted small">{{ item.event.event_at|date:"Y-m-d H:i" }}</span>
           </div>
-          <div class="fw-semibold mt-1">{{ ev.location }}</div>
-          {% if ev.created_by %}
-          <div class="small text-muted">Обновил: {{ ev.created_by.full_name|default:ev.created_by.username }} ({{ ev.source }})</div>
+          <div class="fw-semibold mt-1 text-dark">{{ item.title }}</div>
+          {% if item.raw_code_hint %}
+          <div class="small text-muted mt-1">
+            {% if current_lang == 'zh-hans' %}条码凭证：{% elif current_lang == 'en' %}Scan code: {% else %}Код сканирования: {% endif %}<code>{{ item.raw_code_hint }}</code>
+          </div>
           {% endif %}
-        </li>
-        {% empty %}
-        <li class="list-group-item px-0 text-muted">Событий маршрута пока нет. / 暂无物流轨迹记录。</li>
+          <div class="small text-muted mt-1">
+            {% if item.event.created_by %}
+              {% if current_lang == 'zh-hans' %}操作人：{% elif current_lang == 'en' %}Updated by: {% else %}Обновил: {% endif %}{{ item.event.created_by.full_name|default:item.event.created_by.username }}
+              {% if item.source_label %} · {{ item.source_label }}{% endif %}
+            {% elif item.source_label %}
+              {% if current_lang == 'zh-hans' %}来源：{% elif current_lang == 'en' %}Source: {% else %}Источник: {% endif %}{{ item.source_label }}
+            {% endif %}
+          </div>
+        </div>
         {% endfor %}
-      </ul>
+      </div>
+      {% else %}
+      <div class="text-muted small">
+        {% if current_lang == 'zh-hans' %}暂无物流轨迹记录。{% elif current_lang == 'en' %}No tracking events yet.{% else %}Событий маршрута пока нет.{% endif %}
+      </div>
+      {% endif %}
     </div>
   </div>
 
-  {% if user_role in "supplier logistics customs" and shipment.status != "delivered" %}
+  {% if can_add_event %}
   <div class="col-lg-5">
     <div class="tl-card p-4">
-      <h6 class="fw-bold mb-3">Добавить событие маршрута / 新增轨迹节点</h6>
+      <h6 class="fw-bold mb-3">{% if current_lang == 'zh-hans' %}新增轨迹节点{% elif current_lang == 'en' %}Add Tracking Event{% else %}Добавить событие маршрута{% endif %}</h6>
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}

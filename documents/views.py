@@ -150,6 +150,8 @@ class DocumentListView(RoleRequiredMixin, View):
             o_docs = docs_by_order.get(o.id, [])
             present_ids = present_by_order.get(o.id, set())
             missing_types = [dt for dt in required_types if dt.id not in present_ids]
+            my_missing_types = [dt for dt in missing_types if can_role_upload_doc_type(request.user.role_code, dt.code)]
+            other_missing_types = [dt for dt in missing_types if not can_role_upload_doc_type(request.user.role_code, dt.code)]
             pending_cnt = sum(1 for d in o_docs if d.status == "uploaded")
             alert_cnt = sum(1 for d in o_docs if d.is_expired or d.is_expiring_soon)
             should_expand = bool(q or status_filter)
@@ -164,6 +166,8 @@ class DocumentListView(RoleRequiredMixin, View):
                     "present_count": required_count - len(missing_types),
                     "required_count": required_count,
                     "missing_types": missing_types,
+                    "my_missing_types": my_missing_types,
+                    "other_missing_types": other_missing_types,
                     "pending_count": pending_cnt,
                     "alert_count": alert_cnt,
                     "expanded": should_expand,

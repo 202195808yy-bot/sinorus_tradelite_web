@@ -63,9 +63,19 @@
           {% if current_lang == 'zh-hans' %}{{ g.order.buyer_company.name_cn|default:g.order.buyer_company.name_ru }} ↔ {{ g.order.supplier_company.name_cn|default:g.order.supplier_company.name_ru }}{% else %}{{ g.order.buyer_company.name_ru }} ↔ {{ g.order.supplier_company.name_ru }}{% endif %}
         </span>
         {% if g.missing_types %}
-        <span class="badge bg-warning text-dark">
-          {{ g.present_count }}/{{ g.required_count }} · {% if current_lang == 'zh-hans' %}缺 {% for dt in g.missing_types %}{{ dt.name_cn|default:dt.code }}{% if not forloop.last %}、{% endif %}{% endfor %}{% elif current_lang == 'en' %}Missing {% for dt in g.missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Нет {% for dt in g.missing_types %}{{ dt.name_ru|default:dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+        <span class="badge bg-secondary-subtle text-dark">
+          {{ g.present_count }}/{{ g.required_count }} {% if current_lang == 'zh-hans' %}齐套{% elif current_lang == 'en' %}Docs{% else %}Комплект{% endif %}
         </span>
+          {% if g.my_missing_types %}
+          <span class="badge bg-warning text-dark">
+            {% if current_lang == 'zh-hans' %}待我方上传：{% for dt in g.my_missing_types %}{{ dt.name_cn|default:dt.code }}{% if not forloop.last %}、{% endif %}{% endfor %}{% elif current_lang == 'en' %}Your upload: {% for dt in g.my_missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Нужно загрузить: {% for dt in g.my_missing_types %}{{ dt.name_ru|default:dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+          </span>
+          {% endif %}
+          {% if g.other_missing_types %}
+          <span class="badge bg-light text-muted border">
+            {% if current_lang == 'zh-hans' %}待对方上传：{% for dt in g.other_missing_types %}{{ dt.name_cn|default:dt.code }}{% if not forloop.last %}、{% endif %}{% endfor %}{% elif current_lang == 'en' %}Awaiting partner: {% for dt in g.other_missing_types %}{{ dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Ожидается от стороны: {% for dt in g.other_missing_types %}{{ dt.name_ru|default:dt.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+          </span>
+          {% endif %}
         {% else %}
         <span class="badge bg-success">{{ g.present_count }}/{{ g.required_count }} {% if current_lang == 'zh-hans' %}齐套{% elif current_lang == 'en' %}Complete{% else %}Комплект{% endif %}</span>
         {% endif %}
@@ -82,7 +92,7 @@
           {% if current_lang == 'zh-hans' %}单证清单{% elif current_lang == 'en' %}Checklist{% else %}Чек-лист{% endif %}
         </a>
         {% if can_upload_docs %}
-        <a href="{% url 'orders:documents_upload' g.order.pk %}" class="btn btn-sm btn-primary py-0 px-2">
+        <a href="{% url 'orders:documents_upload' g.order.pk %}" class="btn btn-sm {% if g.my_missing_types %}btn-primary{% else %}btn-outline-secondary{% endif %} py-0 px-2">
           {% if current_lang == 'zh-hans' %}+ 上传{% elif current_lang == 'en' %}+ Upload{% else %}+ Загрузить{% endif %}
         </a>
         {% endif %}
