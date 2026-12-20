@@ -92,6 +92,11 @@
                 </span>
               </td>
               <td class="text-end text-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-primary js-doc-preview"
+                        data-preview-url="{% url 'documents:download' d.pk %}?inline=1"
+                        data-download-url="{% url 'documents:download' d.pk %}"
+                        data-doc-title="{{ d.doc_type.code }} — {% if current_lang == 'zh-hans' %}{{ d.doc_type.name_cn }}{% else %}{{ d.doc_type.name_ru }}{% endif %} ({{ order.number }})"
+                        data-file-name="{{ d.file.name|default:d.file_url|default:'' }}">👁 {% if current_lang == 'zh-hans' %}预览{% elif current_lang == 'en' %}Preview{% else %}Просмотр{% endif %}</button>
                 {% if d.file or d.file_url %}
                 <a href="{% url 'documents:download' d.pk %}" class="btn btn-sm btn-outline-secondary">⬇ Файл / 下载</a>
                 {% endif %}
@@ -132,4 +137,49 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="docPreviewModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold mb-0" id="docPreviewTitle"></h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-2 bg-light" id="docPreviewBody" style="min-height: 60vh;"></div>
+      <div class="modal-footer py-2">
+        <a href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" id="docPreviewNewTab">{% if current_lang == 'zh-hans' %}新窗口打开{% elif current_lang == 'en' %}Open in new tab{% else %}В новой вкладке{% endif %}</a>
+        <a href="#" class="btn btn-sm btn-primary" id="docPreviewDownload">⬇ {% if current_lang == 'zh-hans' %}下载原件{% elif current_lang == 'en' %}Download{% else %}Скачать{% endif %}</a>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const modalEl = document.getElementById('docPreviewModal');
+  if (!modalEl) return;
+  const titleEl = document.getElementById('docPreviewTitle');
+  const bodyEl = document.getElementById('docPreviewBody');
+  const newTabEl = document.getElementById('docPreviewNewTab');
+  const dlEl = document.getElementById('docPreviewDownload');
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.js-doc-preview');
+    if (!btn) return;
+    const previewUrl = btn.dataset.previewUrl;
+    const downloadUrl = btn.dataset.downloadUrl;
+    const fileName = (btn.dataset.fileName || '').toLowerCase().split('?')[0];
+    titleEl.textContent = btn.dataset.docTitle || '';
+    newTabEl.href = previewUrl;
+    dlEl.href = downloadUrl;
+    if (/\.(png|jpe?g|webp|gif|bmp)$/.test(fileName)) {
+      bodyEl.innerHTML = '<div class="d-flex justify-content-center align-items-center p-2"><img src="' + previewUrl + '" class="img-fluid rounded shadow-sm" style="max-height:72vh;" alt="preview"></div>';
+    } else {
+      bodyEl.innerHTML = '<iframe src="' + previewUrl + '" style="width:100%;height:72vh;border:0;border-radius:6px;background:#fff;"></iframe>';
+    }
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  });
+  modalEl.addEventListener('hidden.bs.modal', function () {
+    bodyEl.innerHTML = '';
+  });
+})();
+</script>
 {% endblock %}

@@ -1,11 +1,13 @@
 import hashlib
+import html
+import mimetypes
 from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
@@ -25,6 +27,24 @@ from .rules import (
 )
 
 
+def _dedupe_active_docs(docs):
+    """Keep one active document per (order_id, doc_type_id): verified wins, else latest uploaded_at."""
+    winners = {}
+    for d in docs:
+        key = (d.order_id, d.doc_type_id)
+        cur = winners.get(key)
+        if cur is None:
+            winners[key] = d
+        elif cur.status != "verified" and d.status == "verified":
+            winners[key] = d
+        elif cur.status == d.status and d.uploaded_at and (
+            not cur.uploaded_at or d.uploaded_at > cur.uploaded_at
+        ):
+            winners[key] = d
+    keep_ids = {d.pk for d in winners.values()}
+    return [d for d in docs if d.pk in keep_ids]
+
+
 class DocumentListView(RoleRequiredMixin, View):
     """M6 Global Document Center: grouped by order (collapsible) with optional flat list, filter & search."""
     allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
@@ -40,8 +60,14 @@ class DocumentListView(RoleRequiredMixin, View):
         expiring_cutoff = today + timedelta(days=30)
 
         scoped_orders = _scoped_orders(request.user)
-        qs = (
+        base_docs = list(
             Document.objects.filter(order__in=scoped_orders)
+            .only("id", "order_id", "doc_type_id", "status", "uploaded_at")
+            .order_by("-uploaded_at")
+        )
+        active_ids = [d.pk for d in _dedupe_active_docs(base_docs)]
+        qs = (
+            Document.objects.filter(pk__in=active_ids)
             .select_related("order", "doc_type", "shipment", "uploaded_by", "verified_by")
             .order_by("-uploaded_at")
         )
@@ -170,7 +196,9 @@ class DocumentChecklistView(RoleRequiredMixin, View):
         today = timezone.localdate()
         expiring_cutoff = today + timedelta(days=30)
 
-        docs = list(order.documents.select_related("doc_type", "shipment", "uploaded_by", "verified_by").order_by("-uploaded_at"))
+        docs = _dedupe_active_docs(
+            list(order.documents.select_related("doc_type", "shipment", "uploaded_by", "verified_by").order_by("-uploaded_at"))
+        )
         for d in docs:
             d.is_expired = bool(d.expires_at and d.expires_at < today)
             d.is_expiring_soon = bool(d.expires_at and today <= d.expires_at <= expiring_cutoff)
@@ -354,20 +382,93 @@ class DocumentUploadView(RoleRequiredMixin, View):
         )
 
 
+def _render_doc_preview_html(doc):
+    """Fallback bilingual HTML preview sheet when binary attachment is absent (e.g. demo seed or pre-GCS record)."""
+    status_map = {
+        "verified": ("已核验 / Проверен", "#198754", "#d1e7dd"),
+        "rejected": ("已驳回 / Отклонён", "#dc3545", "#f8d7da"),
+        "uploaded": ("待审核 / На проверке", "#6c757d", "#e2e3e5"),
+    }
+    st_label, st_fg, st_bg = status_map.get(doc.status, (doc.status, "#495057", "#e9ecef"))
+    esc = html.escape
+    uploader = doc.uploaded_by.get_full_name() or doc.uploaded_by.username if doc.uploaded_by else "—"
+    verifier = doc.verified_by.get_full_name() or doc.verified_by.username if doc.verified_by else "—"
+    uploaded_str = timezone.localtime(doc.uploaded_at).strftime("%Y-%m-%d %H:%M") if doc.uploaded_at else "—"
+    expires_str = doc.expires_at.isoformat() if doc.expires_at else "—"
+    return f"""<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>{esc(doc.doc_type.code)} · {esc(doc.order.number)}</title>
+<style>
+  body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 24px; background: #f8fafc; color: #1e293b; }}
+  .sheet {{ max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px 28px; box-shadow: 0 2px 10px rgba(15,23,42,.04); }}
+  .head {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 14px; margin-bottom: 18px; }}
+  .title {{ font-size: 18px; font-weight: 700; margin: 0 0 4px; }}
+  .sub {{ font-size: 13px; color: #64748b; margin: 0; }}
+  .badge {{ display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: {st_fg}; background: {st_bg}; white-space: nowrap; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 14px; }}
+  th, td {{ text-align: left; padding: 9px 6px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }}
+  th {{ width: 38%; color: #64748b; font-weight: 500; }}
+  code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; word-break: break-all; }}
+  .note {{ margin-top: 18px; padding: 10px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; font-size: 12px; color: #1e40af; }}
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="head">
+      <div>
+        <h1 class="title">{esc(doc.doc_type.code)} — {esc(doc.doc_type.name_cn or doc.doc_type.name_ru)}</h1>
+        <p class="sub">{esc(doc.doc_type.name_ru)}</p>
+      </div>
+      <span class="badge">{esc(st_label)}</span>
+    </div>
+    <table>
+      <tr><th>订单编号 / Заказ</th><td><strong>{esc(doc.order.number)}</strong></td></tr>
+      <tr><th>上传人 / Загрузил</th><td>{esc(uploader)}</td></tr>
+      <tr><th>上传时间 / Дата загрузки</th><td>{esc(uploaded_str)}</td></tr>
+      <tr><th>核验人 / Проверил</th><td>{esc(verifier)}</td></tr>
+      <tr><th>有效期 / Срок действия</th><td>{esc(expires_str)}</td></tr>
+      <tr><th>文件大小 / Размер</th><td>{esc(str(doc.size_kb))} KB</td></tr>
+      <tr><th>SHA-256 校验码</th><td><code>{esc(doc.file_hash or '—')}</code></td></tr>
+    </table>
+    <div class="note">当前记录为系统归档元数据单证（无原始二进制附件），重新上传新文件后即可直接在线预览原件（PDF / 图片）。<br>Архивная карточка документа (исходный файл не прикреплён). Загрузите новый файл для просмотра оригинала.</div>
+  </div>
+</body>
+</html>"""
+
+
 class DocumentDownloadView(RoleRequiredMixin, View):
-    """Authenticated document download endpoint."""
+    """Authenticated document download & inline preview endpoint (?inline=1)."""
     allowed_roles = ("buyer", "supplier", "logistics", "customs", "admin")
 
     def get(self, request, pk):
-        doc = get_object_or_404(Document.objects.filter(order__in=_scoped_orders(request.user)), pk=pk)
+        doc = get_object_or_404(
+            Document.objects.select_related("order", "doc_type", "uploaded_by", "verified_by").filter(
+                order__in=_scoped_orders(request.user)
+            ),
+            pk=pk,
+        )
+        inline = request.GET.get("inline") in ("1", "true", "yes")
         if doc.file:
             try:
-                return FileResponse(doc.file.open("rb"), as_attachment=True, filename=doc.file.name.split("/")[-1])
-            except FileNotFoundError as exc:
-                raise Http404("Файл не найден на сервере.") from exc
-        if doc.file_url:
+                filename = doc.file.name.split("/")[-1]
+                ctype = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+                return FileResponse(
+                    doc.file.open("rb"),
+                    as_attachment=not inline,
+                    filename=filename,
+                    content_type=ctype,
+                )
+            except (FileNotFoundError, OSError):
+                pass
+        if doc.file_url and doc.file_url.startswith(("http://", "https://")):
             return redirect(doc.file_url)
-        raise Http404("Файл отсутствует.")
+        body = _render_doc_preview_html(doc)
+        resp = HttpResponse(body, content_type="text/html; charset=utf-8")
+        if not inline:
+            resp["Content-Disposition"] = f'attachment; filename="{doc.order.number}_{doc.doc_type.code}.html"'
+        return resp
 
 
 class DocumentDeleteView(LoginRequiredMixin, View):
