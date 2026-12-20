@@ -70,5 +70,18 @@ class ProductSerializer(serializers.ModelSerializer):
 
 
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.select_related("category", "category__parent", "supplier_company").order_by("id")
     serializer_class = ProductSerializer
+
+    def get_queryset(self):
+        qs = Product.objects.select_related("category", "category__parent", "supplier_company").order_by("id")
+        user = getattr(self.request, "user", None)
+        if user and user.is_authenticated and getattr(user, "role_code", "") == "supplier" and user.company_id:
+            qs = qs.filter(supplier_company_id=user.company_id)
+        return qs
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if getattr(user, "role_code", "") == "supplier" and user.company_id:
+            serializer.save(supplier_company=user.company)
+        else:
+            serializer.save()

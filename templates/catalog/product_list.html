@@ -3,11 +3,16 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
-    <h4 class="fw-bold mb-0">Каталог номенклатуры / 双语商品目录</h4>
-    <div class="small text-muted">Найдено позиций / 共计商品: {{ total_products }}</div>
+    {% if user_role == "supplier" %}
+    <h4 class="fw-bold mb-0">{% if current_lang == 'zh-hans' %}本公司商品管理{% elif current_lang == 'en' %}My Company Catalog{% else %}Товары моей компании{% endif %}</h4>
+    <div class="small text-muted">{% if current_lang == 'zh-hans' %}本厂在售商品：{{ total_products }} 件{% elif current_lang == 'en' %}Company SKUs: {{ total_products }}{% else %}Товаров компании: {{ total_products }}{% endif %}</div>
+    {% else %}
+    <h4 class="fw-bold mb-0">{% if current_lang == 'zh-hans' %}双语商品目录{% elif current_lang == 'en' %}Bilingual Product Catalog{% else %}Каталог номенклатуры{% endif %}</h4>
+    <div class="small text-muted">{% if current_lang == 'zh-hans' %}共计商品：{{ total_products }} 件{% elif current_lang == 'en' %}Total products: {{ total_products }}{% else %}Найдено позиций: {{ total_products }}{% endif %}</div>
+    {% endif %}
   </div>
   {% if user_role == "supplier" %}
-  <a href="{% url 'catalog:create' %}" class="btn btn-primary">+ Добавить товар / 新增商品</a>
+  <a href="{% url 'catalog:create' %}" class="btn btn-primary">{% if current_lang == 'zh-hans' %}+ 新增商品{% elif current_lang == 'en' %}+ Add Product{% else %}+ Добавить товар{% endif %}</a>
   {% elif user_role == "buyer" %}
   <a href="{% url 'procurement:create' %}" class="btn btn-primary">
     {% if current_lang == 'zh-hans' %}+ 没找到商品？直接发布询价单 (RFQ){% elif current_lang == 'en' %}+ Not listed? Post Custom RFQ{% else %}+ Нет нужного товара? Создать RFQ{% endif %}
@@ -18,13 +23,13 @@
 <!-- Level 1: Parent category quick tabs (aligned with Android) -->
 {% if parent_categories %}
 <div class="d-flex flex-wrap gap-2 mb-3">
-  <a href="?q={{ q|urlencode }}&sort={{ sort }}{% if mine %}&mine=1{% endif %}"
+  <a href="?q={{ q|urlencode }}&sort={{ sort }}{% if mine and not is_supplier_scoped %}&mine=1{% endif %}"
      class="btn btn-sm rounded-pill {% if not active_parent %}btn-primary{% else %}btn-outline-secondary bg-white{% endif %}">
     {% if current_lang == 'zh-hans' %}全部分类{% elif current_lang == 'en' %}All Categories{% else %}Все категории{% endif %}
     <span class="badge {% if not active_parent %}bg-light text-primary{% else %}bg-secondary-subtle text-secondary{% endif %} ms-1">{{ all_products_count }}</span>
   </a>
   {% for pc in parent_categories %}
-  <a href="?parent={{ pc.code|urlencode }}&q={{ q|urlencode }}&sort={{ sort }}{% if mine %}&mine=1{% endif %}"
+  <a href="?parent={{ pc.code|urlencode }}&q={{ q|urlencode }}&sort={{ sort }}{% if mine and not is_supplier_scoped %}&mine=1{% endif %}"
      class="btn btn-sm rounded-pill {% if active_parent == pc.code %}btn-primary{% else %}btn-outline-secondary bg-white{% endif %}">
     {% if current_lang == 'zh-hans' %}{{ pc.name_cn|default:pc.name_ru }}{% else %}{{ pc.name_ru }}{% endif %}
     <span class="badge {% if active_parent == pc.code %}bg-light text-primary{% else %}bg-secondary-subtle text-secondary{% endif %} ms-1">{{ pc.total_count }}</span>
@@ -39,7 +44,7 @@
     <input type="hidden" name="parent" value="{{ active_parent }}">
     {% endif %}
     <div class="col-md-4">
-      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Поиск по названию (RU/CN), ТН ВЭД, поставщику / 搜索品名、HS编码、供应商...">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="{% if current_lang == 'zh-hans' %}搜索品名、HS 编码...{% elif current_lang == 'en' %}Search product name, HS code...{% else %}Поиск по названию (RU/CN), ТН ВЭД...{% endif %}">
     </div>
     <div class="col-md-3">
       <select name="category" class="form-select form-select-sm">
@@ -51,20 +56,14 @@
     </div>
     <div class="col-md-2">
       <select name="sort" class="form-select form-select-sm">
-        <option value="newest" {% if sort == "newest" %}selected{% endif %}>Сначала новые / 最新</option>
-        <option value="moq_asc" {% if sort == "moq_asc" %}selected{% endif %}>MOQ по возрастанию / 起订量升序</option>
-        <option value="title" {% if sort == "title" %}selected{% endif %}>По названию / 按品名</option>
+        <option value="newest" {% if sort == "newest" %}selected{% endif %}>{% if current_lang == 'zh-hans' %}最新上架{% elif current_lang == 'en' %}Newest{% else %}Сначала новые{% endif %}</option>
+        <option value="moq_asc" {% if sort == "moq_asc" %}selected{% endif %}>{% if current_lang == 'zh-hans' %}起订量升序{% elif current_lang == 'en' %}MOQ: Low to High{% else %}MOQ по возрастанию{% endif %}</option>
+        <option value="title" {% if sort == "title" %}selected{% endif %}>{% if current_lang == 'zh-hans' %}按品名排序{% elif current_lang == 'en' %}By Name{% else %}По названию{% endif %}</option>
       </select>
     </div>
     <div class="col-md-3 d-flex align-items-center gap-2">
-      {% if user_role == "supplier" %}
-      <div class="form-check form-check-inline mb-0 small text-nowrap">
-        <input class="form-check-input" type="checkbox" id="mineCheck" name="mine" value="1" {% if mine %}checked{% endif %}>
-        <label class="form-check-label" for="mineCheck">Мои / 本厂</label>
-      </div>
-      {% endif %}
-      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Фильтр / 筛选</button>
-      {% if q or active_cat or active_parent or mine or sort != "newest" %}
+      <button type="submit" class="btn btn-sm btn-primary flex-grow-1">{% if current_lang == 'zh-hans' %}筛选{% elif current_lang == 'en' %}Filter{% else %}Фильтр{% endif %}</button>
+      {% if q or active_cat or active_parent or sort != "newest" %}
       <a href="{% url 'catalog:list' %}" class="btn btn-sm btn-outline-secondary">{% if current_lang == 'zh-hans' %}重置{% elif current_lang == 'en' %}Reset{% else %}Сброс{% endif %}</a>
       {% endif %}
     </div>
