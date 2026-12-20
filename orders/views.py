@@ -190,9 +190,17 @@ class OrderDetailView(LoginRequiredMixin, View):
         stages = list(order.stages.all().order_by("planned_date", "id"))
         role = request.user.role_code
         is_order_open = order.status not in (Order.Status.COMPLETED, Order.Status.CANCELLED)
+        prev_all_done = True
         for st in stages:
             st.display_label = STAGE_LABELS.get(st.stage_code, st.stage_code)
-            st.can_update = is_order_open and st.status != OrderStage.Status.COMPLETED and role in STAGE_ALLOWED_ROLES.get(st.stage_code, ())
+            st.can_update = (
+                is_order_open
+                and prev_all_done
+                and st.status != OrderStage.Status.COMPLETED
+                and role in STAGE_ALLOWED_ROLES.get(st.stage_code, ())
+            )
+            if st.status != OrderStage.Status.COMPLETED:
+                prev_all_done = False
         total_stages = len(stages)
         done_stages = sum(1 for st in stages if st.status == OrderStage.Status.COMPLETED)
         progress_pct = int((done_stages / total_stages) * 100) if total_stages else 0
@@ -251,6 +259,18 @@ class OrderDetailView(LoginRequiredMixin, View):
         valid_statuses = {c[0] for c in OrderStage.Status.choices}
         if new_status not in valid_statuses:
             new_status = OrderStage.Status.COMPLETED
+
+        if new_status == OrderStage.Status.COMPLETED:
+            ordered_stages = list(order.stages.all().order_by("planned_date", "id"))
+            for prev in ordered_stages:
+                if prev.pk == stage.pk:
+                    break
+                if prev.status != OrderStage.Status.COMPLETED:
+                    messages.warning(
+                        request,
+                        f"Сначала завершите предыдущий этап ({prev.stage_code}). / 请先完成前置阶段（{prev.stage_code}），不可越级操作。",
+                    )
+                    return redirect("orders:detail", pk=order.pk)
 
         # Customs clearance guard: require all mandatory document types to be verified before completing CUSTOMS
         if stage.stage_code == "CUSTOMS" and new_status == OrderStage.Status.COMPLETED:

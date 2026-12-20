@@ -127,6 +127,21 @@ class OrderViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        ordered_stages = list(order.stages.all().order_by("planned_date", "id"))
+        for prev in ordered_stages:
+            if prev.pk == stage.pk:
+                break
+            if prev.status != OrderStage.Status.COMPLETED:
+                return Response(
+                    {
+                        "detail": (
+                            f"Сначала завершите предыдущий этап ({prev.stage_code}). / "
+                            f"请先完成前置阶段（{prev.stage_code}），不可越级标记完成。"
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         if stage.stage_code == "CUSTOMS":
             from documents.models import Document, DocumentType
             required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))

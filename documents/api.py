@@ -328,7 +328,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         """FR-023: Customs broker verifies a document."""
         if getattr(request.user, "role_code", "") != "customs":
             return Response(
-                {"detail": "Проверка и подтверждение документов доступны только таможенному представителю (R4). / 仅报关代理 (R4) 可核验单证。"},
+                {"detail": "Проверка и подтверждение документов доступны только таможенному представителю. / 仅报关代理可核验单证。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
         doc = self.get_object()
@@ -336,6 +336,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         doc.verified_by = request.user
         doc.verified_at = timezone.now()
         doc.save(update_fields=["status", "verified_by", "verified_at"])
+        Document.objects.filter(order_id=doc.order_id, doc_type_id=doc.doc_type_id).exclude(pk=doc.pk).delete()
         return Response(DocumentSerializer(doc, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])
@@ -343,7 +344,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         """FR-023: Customs broker rejects a document requiring re-upload."""
         if getattr(request.user, "role_code", "") != "customs":
             return Response(
-                {"detail": "Отклонение документов доступно только таможенному представителю (R4). / 仅报关代理 (R4) 可退回单证。"},
+                {"detail": "Отклонение документов доступно только таможенному представителю. / 仅报关代理可退回单证。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
         doc = self.get_object()
@@ -351,6 +352,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         doc.verified_by = request.user
         doc.verified_at = timezone.now()
         doc.save(update_fields=["status", "verified_by", "verified_at"])
+        Document.objects.filter(order_id=doc.order_id, doc_type_id=doc.doc_type_id).exclude(pk=doc.pk).delete()
         return Response(DocumentSerializer(doc, context={"request": request}).data)
 
     @action(detail=False, methods=["post"])

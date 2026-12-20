@@ -83,10 +83,32 @@ class Command(BaseCommand):
                 "verified_at": timezone.now(),
             },
         )
+        cn_textile_qd, _ = Company.objects.get_or_create(
+            inn="9137020005",
+            defaults={
+                "name_ru": "Циндао Хайсы Текстиль Импорт-Экспорт",
+                "name_cn": "青岛海丝纺织进出口有限公司",
+                "country": "CN",
+                "address": "Qingdao, Shandong, China",
+                "verified_at": timezone.now(),
+            },
+        )
+        cn_bearing_ly, _ = Company.objects.get_or_create(
+            inn="9141030006",
+            defaults={
+                "name_ru": "Лоян Чжунчжоу Прецизионные Подшипники",
+                "name_cn": "洛阳中轴精密轴承有限公司",
+                "country": "CN",
+                "address": "Luoyang, Henan, China",
+                "verified_at": timezone.now(),
+            },
+        )
         suppliers_by_key = {
             "textile": cn_supplier,
+            "textile_qd": cn_textile_qd,
             "electronics": cn_electronics,
             "machinery": cn_machinery,
+            "bearing_ly": cn_bearing_ly,
             "consumer": cn_consumer,
         }
         ru_carrier, _ = Company.objects.get_or_create(
@@ -114,8 +136,10 @@ class Command(BaseCommand):
         demo_users = [
             ("buyer_ivan", "Иван Иванов", "buyer", ru_buyer, "ru-RU", False),
             ("supplier_li", "Ли Вэй (Li Wei)", "supplier", cn_supplier, "zh-CN", False),
+            ("supplier_zhao", "Чжао Мин (赵明)", "supplier", cn_textile_qd, "zh-CN", False),
             ("supplier_chen", "Чэнь Минь (陈敏)", "supplier", cn_electronics, "zh-CN", False),
             ("supplier_zhang", "Чжан Цян (张强)", "supplier", cn_machinery, "zh-CN", False),
+            ("supplier_liu", "Лю Фан (刘芳)", "supplier", cn_bearing_ly, "zh-CN", False),
             ("supplier_wang", "Ван Лэй (王磊)", "supplier", cn_consumer, "zh-CN", False),
             ("logistics_sergey", "Сергей Петров", "logistics", ru_carrier, "ru-RU", False),
             ("customs_elena", "Елена Смирнова", "customs", ru_carrier, "ru-RU", False),
@@ -304,10 +328,101 @@ class Command(BaseCommand):
                 "12小时长效保温 · 防漏硅胶盖 · 支持定制",
                 "/static/img/catalog/thermos_316.png",
             ),
+            # Competing multi-enterprise listings for the SAME products (side-by-side supplier comparison)
+            (
+                "5201009000", "CAT-01-A", "textile_qd",
+                "Хлопковое волокно, сорт 2", "二级棉纤维",
+                "kg", Decimal("1000.000"), Decimal("17.80"), "CNY", 10,
+                "ISO 9001 · Grade 2 (Порт Циндао)",
+                "Длина волокна 28–30 мм · Оптовая цена от 1 т",
+                "纤维长度 28–30mm · 青岛港直发 · 吨级低价",
+                "/static/img/catalog/cotton_grade2.png",
+            ),
+            (
+                "5201009000", "CAT-01-A", "consumer",
+                "Хлопковое волокно, сорт 2", "二级棉纤维",
+                "kg", Decimal("300.000"), Decimal("19.40"), "CNY", 5,
+                "ISO 9001 · Grade 2 (Складской запас)",
+                "Быстрая отгрузка за 5 дней · Малый MOQ 300 кг",
+                "现货快发 5天交期 · 300kg 小单起订",
+                "/static/img/catalog/cotton_grade2.png",
+            ),
+            (
+                "5201001000", "CAT-01-A", "textile_qd",
+                "Гребенной длинноволокнистый хлопок (сорт 1)", "精梳长绒棉（一级品）",
+                "kg", Decimal("500.000"), Decimal("24.90"), "CNY", 12,
+                "OEKO-TEX 100 · Grade 1",
+                "Длина волокна 34–36 мм · Экспортная упаковка",
+                "纤维长度 34–36mm · 出口防潮真空压缩包",
+                "/static/img/catalog/cotton_combed.png",
+            ),
+            (
+                "5201001000", "CAT-01-A", "consumer",
+                "Гребенной длинноволокнистый хлопок (сорт 1)", "精梳长绒棉（一级品）",
+                "kg", Decimal("200.000"), Decimal("27.20"), "CNY", 6,
+                "OEKO-TEX 100 · Express",
+                "Малая партия 200 кг · Ускоренная отгрузка",
+                "200kg 灵活起订 · 6天加急出货",
+                "/static/img/catalog/cotton_combed.png",
+            ),
+            (
+                "8542319001", "CAT-02-A", "machinery",
+                "32-битный промышленный ARM MCU", "32位工业级 ARM MCU 芯片",
+                "pcs", Decimal("500.000"), Decimal("12.40"), "CNY", 8,
+                "Industrial · CE / EAC",
+                "-40°C..+85°C · LQFP-64 · Отгрузка со склада в Харбине",
+                "-40°C~+85°C · LQFP-64 · 哈尔滨现货 8天发运",
+                "/static/img/catalog/arm_mcu.png",
+            ),
+            (
+                "8542319001", "CAT-02-A", "bearing_ly",
+                "32-битный промышленный ARM MCU", "32位工业级 ARM MCU 芯片",
+                "pcs", Decimal("2000.000"), Decimal("11.10"), "CNY", 15,
+                "Industrial · RoHS (Крупный опт)",
+                "-40°C..+85°C · Заводская лента 2000 шт.",
+                "-40°C~+85°C · 原厂编带 2000片起批底价",
+                "/static/img/catalog/arm_mcu.png",
+            ),
+            (
+                "8482109008", "CAT-03-A", "bearing_ly",
+                "Шарикоподшипник радиальный 6205-2RS", "深沟球轴承 6205-2RS",
+                "pcs", Decimal("1000.000"), Decimal("11.60"), "CNY", 12,
+                "P5 · ISO 492 (Завод Лоян)",
+                "25×52×15 мм · Сталь GCr15 · Прямая цена завода",
+                "25×52×15mm · 洛阳源头厂直供 · 低噪长寿命",
+                "/static/img/catalog/bearing_6205.png",
+            ),
+            (
+                "8482109008", "CAT-03-A", "electronics",
+                "Шарикоподшипник радиальный 6205-2RS", "深沟球轴承 6205-2RS",
+                "pcs", Decimal("200.000"), Decimal("13.50"), "CNY", 6,
+                "P6 · EAC (Экспресс-поставка)",
+                "25×52×15 мм · Со склада · Отправка за 6 дней",
+                "25×52×15mm · 现货速发 · 200件低起订",
+                "/static/img/catalog/bearing_6205.png",
+            ),
+            (
+                "9617000001", "CAT-05-A", "textile_qd",
+                "Термокружка из стали 316 (500 мл)", "316不锈钢真空保温杯 500ml",
+                "pcs", Decimal("1500.000"), Decimal("26.50"), "CNY", 14,
+                "Food 316 · OEM",
+                "Сохранение тепла 12 ч · Оптовая партия с логотипом",
+                "12小时保温 · 支持丝印/激光刻字 · 大货低价",
+                "/static/img/catalog/thermos_316.png",
+            ),
+            (
+                "9617000001", "CAT-05-A", "electronics",
+                "Термокружка из стали 316 (500 мл)", "316不锈钢真空保温杯 500ml",
+                "pcs", Decimal("500.000"), Decimal("30.50"), "CNY", 7,
+                "Food 316 · LED-индикатор",
+                "Смарт-крышка с датчиком температуры · Быстрая отгрузка",
+                "升级智能显温杯盖 · 500件起订 7天发货",
+                "/static/img/catalog/thermos_316.png",
+            ),
         ]
         for hs, ccode, skey, tru, tcn, u, moq_val, rprice, rcur, ldays, qgrade, sru, scn, purl in products_spec:
             sup = suppliers_by_key[skey]
-            existing = Product.objects.filter(hs_code=hs).order_by("id").first()
+            existing = Product.objects.filter(supplier_company=sup, hs_code=hs).order_by("id").first()
             if existing:
                 existing.supplier_company = sup
                 existing.category = cats[ccode]
@@ -439,6 +554,42 @@ class Command(BaseCommand):
                     ("supplier_chen", cn_electronics, Decimal("35200.00"), Decimal("10.000"), 12, "CIF"),
                     ("supplier_zhang", cn_machinery, Decimal("33600.00"), Decimal("20.000"), 18, "FOB"),
                     ("supplier_wang", cn_consumer, Decimal("38400.00"), Decimal("10.000"), 9, "DDP"),
+                ],
+            ),
+            (
+                "RFQ-2026-0503",
+                "深沟球轴承 6205-2RS",
+                "Шарикоподшипник радиальный 6205-2RS",
+                "CAT-03-A",
+                Decimal("2000.000"),
+                Decimal("500.000"),
+                Decimal("2000.000"),
+                "pcs",
+                Decimal("25000.00"),
+                "CIF",
+                14,
+                [
+                    ("supplier_liu", cn_bearing_ly, Decimal("23200.00"), Decimal("1000.000"), 12, "CIF"),
+                    ("supplier_zhang", cn_machinery, Decimal("25400.00"), Decimal("500.000"), 9, "DAP"),
+                    ("supplier_chen", cn_electronics, Decimal("26800.00"), Decimal("200.000"), 6, "DDP"),
+                ],
+            ),
+            (
+                "RFQ-2026-0504",
+                "316不锈钢真空保温杯 500ml",
+                "Термокружка из стали 316 (500 мл)",
+                "CAT-05-A",
+                Decimal("1500.000"),
+                Decimal("500.000"),
+                Decimal("1500.000"),
+                "pcs",
+                Decimal("42000.00"),
+                "FOB",
+                12,
+                [
+                    ("supplier_zhao", cn_textile_qd, Decimal("39600.00"), Decimal("1500.000"), 14, "CIF"),
+                    ("supplier_wang", cn_consumer, Decimal("41500.00"), Decimal("1000.000"), 10, "FOB"),
+                    ("supplier_chen", cn_electronics, Decimal("44800.00"), Decimal("500.000"), 7, "DDP"),
                 ],
             ),
         ]
