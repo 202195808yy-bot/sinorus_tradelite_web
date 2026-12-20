@@ -148,6 +148,18 @@ class OrderViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        if stage.stage_code == "DISPATCHED":
+            if not order.shipments.exists():
+                return Response(
+                    {
+                        "detail": (
+                            "Нельзя завершить отгрузку: сначала добавьте партию отгрузки. / "
+                            "无法完成批次发运：请先在「发运批次」中录入至少一条发运记录。"
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         if stage.stage_code == "CUSTOMS":
             from documents.models import Document, DocumentType
             required_types = list(DocumentType.objects.filter(is_required=True).order_by("code"))
@@ -155,7 +167,24 @@ class OrderViewSet(viewsets.ModelViewSet):
             missing = [dt.code for dt in required_types if dt.id not in verified_ids]
             if missing:
                 return Response(
-                    {"detail": f"Cannot clear CUSTOMS: missing verified docs ({', '.join(missing)})."},
+                    {
+                        "detail": (
+                            f"Нельзя завершить таможню: не проверены документы ({', '.join(missing)}). / "
+                            f"无法完成口岸报关：以下必需单证尚未核验通过（{', '.join(missing)}）。"
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        if stage.stage_code == "SETTLED":
+            if not order.payments.filter(status="confirmed").exists():
+                return Response(
+                    {
+                        "detail": (
+                            "Нельзя завершить расчёт: сначала подтвердите оплату в разделе «Финансы». / "
+                            "无法完成财务结算与归档：请先由财务在「财务结算」中核销确认该订单款项。"
+                        )
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 

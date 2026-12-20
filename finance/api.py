@@ -61,4 +61,21 @@ class PaymentViewSet(viewsets.ModelViewSet):
         payment.confirmed_by = request.user
         payment.version += 1
         payment.save()
+
+        # Auto-complete SETTLED stage if all prior stages (including DELIVERED) are already completed
+        order = payment.order
+        settled_stage = order.stages.filter(stage_code="SETTLED").first()
+        if settled_stage and settled_stage.status != "completed":
+            has_uncompleted_prev = order.stages.exclude(pk=settled_stage.pk).exclude(status="completed").exists()
+            if not has_uncompleted_prev:
+                from django.utils import timezone
+                settled_stage.status = "completed"
+                settled_stage.actual_date = timezone.localdate()
+                settled_stage.actor = request.user
+                settled_stage.version += 1
+                settled_stage.save()
+                order.status = "completed"
+                order.version += 1
+                order.save(update_fields=["status", "version", "updated_at"])
+
         return Response(PaymentSerializer(payment).data)

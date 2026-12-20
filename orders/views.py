@@ -272,6 +272,16 @@ class OrderDetailView(LoginRequiredMixin, View):
                     )
                     return redirect("orders:detail", pk=order.pk)
 
+        # Dispatch guard: require at least one shipment batch before completing DISPATCHED
+        if stage.stage_code == "DISPATCHED" and new_status == OrderStage.Status.COMPLETED:
+            if not order.shipments.exists():
+                messages.warning(
+                    request,
+                    "Нельзя завершить этап отгрузки: сначала зарегистрируйте партию отгрузки. / "
+                    "无法完成批次发运：请先录入至少一条发运批次记录。",
+                )
+                return redirect("orders:detail", pk=order.pk)
+
         # Customs clearance guard: require all mandatory document types to be verified before completing CUSTOMS
         if stage.stage_code == "CUSTOMS" and new_status == OrderStage.Status.COMPLETED:
             from documents.models import Document, DocumentType
@@ -287,6 +297,16 @@ class OrderDetailView(LoginRequiredMixin, View):
                     request,
                     f"Нельзя завершить этап таможенной очистки: не проверены обязательные документы ({codes_str}). / "
                     f"无法完成口岸清关：以下必填报关单证尚未核验通过（{codes_str}），请先在单证清单中补齐并核验。",
+                )
+                return redirect("orders:detail", pk=order.pk)
+
+        # Settlement guard: require at least one confirmed payment before completing SETTLED
+        if stage.stage_code == "SETTLED" and new_status == OrderStage.Status.COMPLETED:
+            if not order.payments.filter(status="confirmed").exists():
+                messages.warning(
+                    request,
+                    "Нельзя завершить расчёт: сначала подтвердите оплату в разделе «Финансы». / "
+                    "无法完成财务结算与归档：请先由财务在「财务结算」中核销确认该订单款项。",
                 )
                 return redirect("orders:detail", pk=order.pk)
 
