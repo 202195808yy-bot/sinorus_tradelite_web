@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from comms.models import Notification
 from .models import Shipment, TrackingEvent
+from .providers import get_provider, list_providers
 
 
 class TrackingEventSerializer(serializers.ModelSerializer):
@@ -73,12 +74,110 @@ class ShipmentViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def add_event(self, request, pk=None):
+        if getattr(request.user, "role_code", "") not in ("logistics", "customs", "admin"):
+            raise PermissionDenied("Only logistics (R3), customs (R4), or admin can report tracking milestones.")
         shipment = self.get_object()
+        status_code = (request.data.get("status_code") or "IN_TRANSIT").strip().upper()
         event = TrackingEvent.objects.create(
             shipment=shipment,
             location=request.data.get("location", "Checkpoint"),
-            status_code=request.data.get("status_code", "IN_TRANSIT"),
+            status_code=status_code,
             source=request.data.get("source", "mobile"),
             created_by=request.user,
         )
+        if status_code == "DELIVERED" and shipment.status != "delivered":
+            shipment.status = "delivered"
+            shipment.arrival_at = timezone.now()
+            shipment.save(update_fields=["status", "arrival_at", "updated_at"])
         return Response(TrackingEventSerializer(event).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"])
+    def providers(self, request):
+        """Return reserved third-party carrier tracking adapters and config status."""
+        return Response({"providers": list_providers()})
+
+    @action(detail=True, methods=["post"])
+    def sync_carrier(self, request, pk=None):
+        """Bind tracking_no and pull milestones via reserved third-party carrier adapter."""
+        if getattr(request.user, "role_code", "") not in ("logistics", "customs", "admin"):
+            raise PermissionDenied("Only logistics (R3), customs (R4), or admin can sync carrier tracking.")
+        shipment = self.get_object()
+        provider_code = (request.data.get("provider") or "17track").strip().lower()
+        provider = get_provider(provider_code)
+        if provider is None:
+            return Response(
+                {"detail": f"不支持的第三方物流接口：{provider_code} / Неподдерживаемый провайдер: {provider_code}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        incoming_no = (request.data.get("tracking_no") or "").strip()
+        tracking_no = incoming_no or (shipment.tracking_no or "").strip()
+        if not tracking_no:
+            return Response(
+                {"detail": "请先填写第三方运单号 / Укажите трек-номер перевозчика"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if incoming_no and incoming_no != (shipment.tracking_no or ""):
+            if Shipment.objects.filter(tracking_no=incoming_no).exclude(pk=shipment.pk).exists():
+                return Response(
+                    {"detail": "该运单号已绑定其他发运批次 / Этот трек-номер уже привязан к другой партии"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            shipment.tracking_no = incoming_no
+            shipment.save(update_fields=["tracking_no", "updated_at"])
+
+        if not provider.is_configured():
+            return Response(
+                {
+                    "synced": False,
+                    "configured": False,
+                    "provider": provider.code,
+                    "tracking_no": tracking_no,
+                    "created_count": 0,
+                    "detail": (
+                        f"运单号 {tracking_no} 已绑定；当前环境未配置 {provider.display_name_zh} API 密钥，暂由人工上报轨迹"
+                        f" / Трек-номер {tracking_no} сохранён; API-ключ {provider.display_name_ru} не настроен, используется ручной ввод"
+                    ),
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        fetched = provider.fetch_events(tracking_no)
+        created_count = 0
+        for item in fetched:
+            exists = TrackingEvent.objects.filter(
+                shipment=shipment,
+                status_code=item.status_code,
+                location=item.location,
+                source=f"api:{provider.code}",
+            ).exists()
+            if not exists:
+                TrackingEvent.objects.create(
+                    shipment=shipment,
+                    location=item.location,
+                    status_code=item.status_code,
+                    source=f"api:{provider.code}",
+                    created_by=request.user,
+                    payload=item.raw_payload,
+                )
+                created_count += 1
+                if item.status_code.upper() == "DELIVERED" and shipment.status != "delivered":
+                    shipment.status = "delivered"
+                    shipment.arrival_at = timezone.now()
+                    shipment.save(update_fields=["status", "arrival_at", "updated_at"])
+
+        return Response(
+            {
+                "synced": True,
+                "configured": True,
+                "provider": provider.code,
+                "tracking_no": tracking_no,
+                "created_count": created_count,
+                "detail": (
+                    f"已从 {provider.display_name_zh} 同步 {created_count} 条轨迹节点"
+                    f" / Синхронизировано событий ({provider.display_name_ru}): {created_count}"
+                ),
+            },
+            status=status.HTTP_200_OK,
+        )
