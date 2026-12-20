@@ -92,7 +92,15 @@ class RequestViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"])
     def compare_offers(self, request, pk=None):
         rfq = self.get_object()
+        user = request.user
+        role = getattr(user, "role_code", "")
         offers = rfq.offers.select_related("supplier_company").order_by("price", "lead_days")
+        if role == "supplier":
+            offers = offers.filter(supplier_company_id=user.company_id) if user.company_id else offers.none()
+        elif role == "buyer" and user.company_id and rfq.company_id != user.company_id:
+            offers = offers.none()
+        elif role not in ("buyer", "supplier", "finance", "admin"):
+            offers = offers.none()
         return Response(OfferSerializer(offers, many=True).data)
 
 
@@ -109,6 +117,18 @@ class OfferSerializer(serializers.ModelSerializer):
 class OfferViewSet(viewsets.ModelViewSet):
     queryset = Offer.objects.select_related("request", "supplier_company").order_by("price")
     serializer_class = OfferSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        role = getattr(user, "role_code", "")
+        if role == "supplier":
+            return qs.filter(supplier_company_id=user.company_id) if user.company_id else qs.none()
+        if role == "buyer":
+            return qs.filter(request__company_id=user.company_id) if user.company_id else qs.none()
+        if role in ("admin", "finance"):
+            return qs
+        return qs.none()
 
     def perform_create(self, serializer):
         from rest_framework.exceptions import PermissionDenied, ValidationError
