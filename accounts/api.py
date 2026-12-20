@@ -81,6 +81,56 @@ def _jwt_payload_for_user(user: User, auth_method: str = "password") -> dict:
     }
 
 
+def _register_mobile_device(user, request):
+    """Auto-register or refresh the calling mobile client in accounts.Device on JWT login."""
+    data = request.data if hasattr(request, "data") else {}
+    ua = (request.META.get("HTTP_USER_AGENT") or "").lower()
+    raw_platform = (data.get("platform") or "").strip().lower()
+    if not raw_platform:
+        if "ios" in ua or "iphone" in ua:
+            raw_platform = "ios"
+        elif "reactnative" in ua or "expo" in ua:
+            raw_platform = "react-native"
+        else:
+            raw_platform = "android"
+    platform = raw_platform[:16]
+    os_version = (data.get("os_version") or "").strip()[:32]
+    if not os_version and "okhttp" in ua:
+        os_version = "Android"
+    app_version = (data.get("app_version") or "1.0.0").strip()[:24] or "1.0.0"
+    push_token = (data.get("push_token") or "").strip()[:255] or None
+
+    try:
+        if push_token:
+            Device.objects.update_or_create(
+                push_token=push_token,
+                defaults={
+                    "user": user,
+                    "platform": platform,
+                    "os_version": os_version,
+                    "app_version": app_version,
+                },
+            )
+        else:
+            existing = (
+                Device.objects.filter(user=user, platform=platform, os_version=os_version)
+                .order_by("-last_seen_at")
+                .first()
+            )
+            if existing:
+                existing.app_version = app_version
+                existing.save(update_fields=["app_version", "last_seen_at"])
+            else:
+                Device.objects.create(
+                    user=user,
+                    platform=platform,
+                    os_version=os_version,
+                    app_version=app_version,
+                )
+    except Exception:
+        pass
+
+
 class MobileAuthLoginAPIView(APIView):
     """Unified JWT login (email/username + password OR otp_code) with brute-force attempt lockout."""
     permission_classes = [permissions.AllowAny]
@@ -102,6 +152,7 @@ class MobileAuthLoginAPIView(APIView):
             user, err, http_code = verify_otp(identifier, otp_code, ip)
             if err:
                 return Response({"detail": err, "locked": http_code == 429}, status=http_code)
+            _register_mobile_device(user, request)
             return Response(_jwt_payload_for_user(user, auth_method="otp"))
 
         if not password:
@@ -140,6 +191,7 @@ class MobileAuthLoginAPIView(APIView):
         clear_login_failures(user.username, ip)
         if user.email:
             clear_login_failures(user.email, ip)
+        _register_mobile_device(user, request)
         return Response(_jwt_payload_for_user(user, auth_method="password"))
 
 
@@ -186,6 +238,7 @@ class MobileOtpVerifyAPIView(APIView):
         user, err, http_code = verify_otp(identifier, code, ip)
         if err:
             return Response({"detail": err, "locked": http_code == 429}, status=http_code)
+        _register_mobile_device(user, request)
         return Response(_jwt_payload_for_user(user, auth_method="otp"), status=status.HTTP_200_OK)
 
 
