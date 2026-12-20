@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from logistics.models import Shipment, TrackingEvent
 from orders.models import Order
 from .models import Document, DocumentType
+from .rules import can_role_upload_doc_type, owner_label_for_doc_type
 
 
 class DocumentTypeSerializer(serializers.ModelSerializer):
@@ -75,7 +76,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
-    UPLOAD_ALLOWED_ROLES = {"buyer", "supplier", "logistics", "customs"}
+    UPLOAD_ALLOWED_ROLES = {"buyer", "supplier", "logistics"}
     SCAN_ALLOWED_ROLES = {"supplier", "logistics", "customs"}
 
     def _scoped_orders(self, user):
@@ -148,7 +149,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         role = getattr(request.user, "role_code", "")
         if role not in self.UPLOAD_ALLOWED_ROLES:
             return Response(
-                {"detail": "Загрузка документов доступна только покупателю, поставщику, логисту и таможенному представителю. / 仅买方、供应商、物流和报关代理可上传单证。"},
+                {"detail": "Загрузка документов доступна только покупателю, поставщику и логистическому партнёру. / 仅采购商、供应商和物流服务商可上传单证（报关代理仅负责核验）。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -162,6 +163,19 @@ class DocumentViewSet(viewsets.ModelViewSet):
         doc_type = DocumentType.objects.filter(id=doc_type_id).first() or DocumentType.objects.first()
         if not doc_type:
             return Response({"detail": "No DocumentType configured."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not can_role_upload_doc_type(role, doc_type.code):
+            owner_ru = owner_label_for_doc_type(doc_type.code, "ru")
+            owner_cn = owner_label_for_doc_type(doc_type.code, "zh-hans")
+            return Response(
+                {
+                    "detail": (
+                        f"Документ «{doc_type.name_ru}» загружает: {owner_ru}. / "
+                        f"「{doc_type.name_cn or doc_type.name_ru}」应由{owner_cn}上传，当前角色无权上传该类型单证。"
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         uploaded_file = request.FILES.get("file")
         if uploaded_file is not None:
