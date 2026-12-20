@@ -26,7 +26,7 @@
     <!-- Click-to-upload product image with live preview -->
     <div class="mb-3">
       <label class="form-label fw-semibold">
-        {% if ui_lang == 'zh-hans' %}商品图片（点击上传）{% elif ui_lang == 'en' %}Product Image (Click to Upload){% else %}Фото товара (нажмите для загрузки){% endif %}:
+        {% if current_lang == 'zh-hans' %}商品图片（点击上传）{% elif current_lang == 'en' %}Product Image (Click to Upload){% else %}Фото товара (нажмите для загрузки){% endif %}:
       </label>
       {{ form.photo_file }}
       <div id="photoUploadZone"
@@ -50,14 +50,14 @@
         </div>
         <div class="flex-grow-1">
           <div class="fw-semibold text-primary">
-            {% if ui_lang == 'zh-hans' %}点击选择本地图片上传{% elif ui_lang == 'en' %}Click to choose an image file{% else %}Нажмите, чтобы выбрать фото{% endif %}
+            {% if current_lang == 'zh-hans' %}点击选择本地图片上传{% elif current_lang == 'en' %}Click to choose an image file{% else %}Нажмите, чтобы выбрать фото{% endif %}
           </div>
           <div id="photoFileName" class="small text-muted mt-1">
-            {% if ui_lang == 'zh-hans' %}支持 PNG / JPG / WebP / GIF，大小不超过 5 MB{% elif ui_lang == 'en' %}Supports PNG, JPG, WebP, GIF (max 5 MB){% else %}PNG / JPG / WebP / GIF, не более 5 МБ{% endif %}
+            {% if current_lang == 'zh-hans' %}支持 PNG / JPG / WebP / GIF，大小不超过 5 MB{% elif current_lang == 'en' %}Supports PNG, JPG, WebP, GIF (max 5 MB){% else %}PNG / JPG / WebP / GIF, не более 5 МБ{% endif %}
           </div>
         </div>
         <span class="btn btn-sm btn-outline-primary flex-shrink-0">
-          {% if ui_lang == 'zh-hans' %}选择图片{% elif ui_lang == 'en' %}Upload{% else %}Выбрать{% endif %}
+          {% if current_lang == 'zh-hans' %}选择图片{% elif current_lang == 'en' %}Upload{% else %}Выбрать{% endif %}
         </span>
       </div>
       {% if form.photo_file.errors %}
