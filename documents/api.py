@@ -107,21 +107,21 @@ class DocumentViewSet(viewsets.ModelViewSet):
 
         if getattr(self, "action", None) == "list":
             candidates = list(
-                qs.only("id", "order_id", "doc_type_id", "status", "uploaded_at").order_by("-uploaded_at")
+                qs.values("id", "order_id", "doc_type_id", "status", "uploaded_at").order_by("-uploaded_at")
             )
             winners = {}
             for d in candidates:
-                key = (d.order_id, d.doc_type_id)
+                key = (d["order_id"], d["doc_type_id"])
                 cur = winners.get(key)
                 if cur is None:
                     winners[key] = d
-                elif cur.status != "verified" and d.status == "verified":
+                elif cur["status"] != "verified" and d["status"] == "verified":
                     winners[key] = d
-                elif cur.status == d.status and d.uploaded_at and (
-                    not cur.uploaded_at or d.uploaded_at > cur.uploaded_at
+                elif cur["status"] == d["status"] and d["uploaded_at"] and (
+                    not cur["uploaded_at"] or d["uploaded_at"] > cur["uploaded_at"]
                 ):
                     winners[key] = d
-            qs = qs.filter(pk__in=[d.pk for d in winners.values()])
+            qs = qs.filter(pk__in=[d["id"] for d in winners.values()])
 
         expiring_days = self.request.query_params.get("expiring")
         if expiring_days:
