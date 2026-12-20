@@ -49,9 +49,9 @@ class PaymentViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def confirm(self, request, pk=None):
         role = getattr(request.user, "role_code", "")
-        if role not in ("buyer", "finance", "admin"):
+        if role not in ("finance", "admin"):
             return Response(
-                {"detail": "Подтверждение оплаты доступно только покупателю, финансисту или администратору. / 仅采购商、财务专员或管理员可确认付款结算。"},
+                {"detail": "Подтверждение оплаты доступно только финансовому специалисту или администратору. / 仅财务专员或管理员可确认付款结算。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
         payment = self.get_object()
