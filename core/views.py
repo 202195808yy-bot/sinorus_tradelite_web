@@ -39,7 +39,7 @@ DJANGO_LANG_TO_USER_LOCALE = {
 
 
 def _scoped_orders(user):
-    """Scope orders to the user's company for buyer/supplier/finance roles; full visibility for logistics/customs/admin."""
+    """Scope orders to the user's company for buyer/supplier/finance; regional CN/RU scope for admins."""
     qs = Order.objects.all()
     role = getattr(user, "role_code", "")
     company_id = getattr(user, "company_id", None)
@@ -47,6 +47,12 @@ def _scoped_orders(user):
         if not company_id:
             return Order.objects.none()
         qs = qs.filter(Q(buyer_company_id=company_id) | Q(supplier_company_id=company_id))
+    elif role == "admin":
+        loc = (getattr(user, "locale", "") or "").lower()
+        if loc.startswith("zh"):
+            qs = qs.filter(Q(buyer_company__country="CN") | Q(supplier_company__country="CN"))
+        elif loc.startswith("ru"):
+            qs = qs.filter(Q(buyer_company__country="RU") | Q(supplier_company__country="RU"))
     return qs
 
 

@@ -96,6 +96,12 @@ class OrderViewSet(viewsets.ModelViewSet):
             if user.company_id:
                 return qs.filter(Q(buyer_company_id=user.company_id) | Q(supplier_company_id=user.company_id))
             return qs.none()
+        if role == "admin":
+            loc = (getattr(user, "locale", "") or "").lower()
+            if loc.startswith("zh"):
+                return qs.filter(Q(buyer_company__country="CN") | Q(supplier_company__country="CN"))
+            if loc.startswith("ru"):
+                return qs.filter(Q(buyer_company__country="RU") | Q(supplier_company__country="RU"))
         return qs
 
     @action(detail=True, methods=["post"])

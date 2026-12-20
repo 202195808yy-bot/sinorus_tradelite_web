@@ -1,6 +1,8 @@
+from django.db.models import Q
 from django.utils import timezone
-from rest_framework import serializers, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Payment
@@ -15,11 +17,43 @@ class PaymentSerializer(serializers.ModelSerializer):
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
-    queryset = Payment.objects.select_related("order").order_by("-updated_at")
+    queryset = Payment.objects.select_related("order", "order__buyer_company", "order__supplier_company").order_by("-updated_at")
     serializer_class = PaymentSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        role = getattr(user, "role_code", "")
+        if role in ("buyer", "supplier", "finance"):
+            if not user.company_id:
+                return qs.none()
+            qs = qs.filter(
+                Q(order__buyer_company_id=user.company_id)
+                | Q(order__supplier_company_id=user.company_id)
+            )
+        elif role == "admin":
+            loc = (getattr(user, "locale", "") or "").lower()
+            if loc.startswith("zh"):
+                qs = qs.filter(Q(order__buyer_company__country="CN") | Q(order__supplier_company__country="CN"))
+            elif loc.startswith("ru"):
+                qs = qs.filter(Q(order__buyer_company__country="RU") | Q(order__supplier_company__country="RU"))
+        else:
+            return qs.none()
+
+        order_id = self.request.query_params.get("order")
+        if order_id:
+            qs = qs.filter(order_id=order_id)
+        return qs
 
     @action(detail=True, methods=["post"])
     def confirm(self, request, pk=None):
+        role = getattr(request.user, "role_code", "")
+        if role not in ("buyer", "finance", "admin"):
+            return Response(
+                {"detail": "Подтверждение оплаты доступно только покупателю, финансисту или администратору. / 仅采购商、财务专员或管理员可确认付款结算。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         payment = self.get_object()
         payment.status = "confirmed"
         payment.paid_at = timezone.now()
