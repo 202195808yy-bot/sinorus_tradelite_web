@@ -20,17 +20,17 @@
 
 ## 📋 Overview
 
-**SinoRus TradeLite** digitizes the end-to-end Russia–China B2B trade lifecycle — from product catalog & HS code management and multi-supplier RFQ comparison to atomic order creation, six-stage fulfillment tracking, border logistics telemetry, SHA-256 customs document verification, bilingual order messaging, and CNY/RUB settlement reconciliation.
+**SinoRus TradeLite** digitizes the end-to-end Russia–China B2B trade lifecycle — from product catalog & HS code management and multi-supplier RFQ comparison to handwritten e-signature offer acceptance (`63-FZ`), seven-stage fulfillment tracking, third-party carrier logistics sync, SHA-256 customs document verification, bilingual order messaging, and CNY/RUB settlement reconciliation.
 
 ### Key Highlights
-- **End-to-End Trade Workflow**: Two-level Bilingual Catalog (5 parent × 10 subcategories, 4 industry-matched Chinese suppliers, quality grades, reference unit price & lead time, click-to-upload image with Pillow compression & Google Cloud Storage / DB persistence, zoom lightbox modal) → RFQ (auto target-total calculation) & Multi-Criteria Offer Comparison → Transactional Order (`Order` + 6 fulfillment stages) → Logistics & Bidirectional Incident Closure → Customs Document Registry (`SHA-256`, `≤30d` expiry alerts) → Settlements & Reconciliation (`CNY / RUB`).
+- **End-to-End Trade Workflow**: Two-level Bilingual Catalog (5 parent × 10 subcategories, 4 industry-matched Chinese suppliers, quality grades, reference unit price & lead time, click-to-upload image with Pillow compression & Google Cloud Storage / DB persistence, zoom lightbox modal) → RFQ (auto target-total calculation) & Multi-Criteria Offer Comparison → Handwritten E-Signature Modal on offer acceptance (`signed_at` + `Order` + **7 fulfillment stages** incl. auto-settled `SETTLED`) → Redesigned Logistics Timeline (pluggable third-party carrier tracking sync + scan dedupe) & Bidirectional Incident Closure → Customs Document Registry (non-empty upload guard, role-owned missing doc split, `SHA-256`, `≤30d` expiry alerts) → Finance-restricted Payment Confirmation (auto-completing `SETTLED`) & Reconciliation (`CNY / RUB`).
 - **Strict 6-Role RBAC & Tenant Isolation**: Server-side `RoleRequiredMixin` and `_scoped_orders` strictly scope `buyer`/`supplier`/`finance` to their own `company_id`; `finance` is isolated from catalog/RFQ/logistics/documents; commercial pricing is hidden from `logistics`/`customs`; DB-level self-dealing guard (`buyer_company ≠ supplier_company`).
 - **Maker-Checker Document Control & Customs Clearance Gate**: Role-scoped uploads (`CONTRACT` by supplier/buyer, `INVOICE`/`CERT_ORIG` by supplier, `PACKING` by supplier/logistics); `customs` brokers exclusively verify/reject with self-approval and expired-doc blocks; `CUSTOMS` stage completion requires all mandatory docs verified; collapsible grouped-by-order Document Center.
 - **Unified Auth (Password / OTP) & Multi-Org Switching (SoD)**: Work email/username + password or 6-digit one-time passcode (OTP) authentication with 5-attempt / 15-minute brute-force lockout (`429`) and JWT issuance; `UserOrganization` multi-company switcher that atomically refreshes data scope, role permissions, and JWTs while enforcing Segregation of Duties.
 - **KYB Review Loop & Zero-Schema HMAC Invite Codes**: Read-only admin compliance review with mandatory rejection reason and company self-edit/resubmit; verified companies unlock an HMAC-SHA256 colleague invite code (`SR-<id>-<6HEX>`) for onboarding other roles into the same organization.
 - **Neutral Oversight & Strict CN/RU Queryset PII Isolation (152-FZ + PIPL)**: Dedicated CN (`0000000002`) and RU (`0000000001`) platform operator entities; admin user and company tables enforce row-level jurisdictional filtering (CN admins see only CN, RU admins see only RU), strictly bound to operator entity and decoupled from UI locale.
 - **Trilingual Interface (`RU / 中文 / EN`) & Actionable Collaboration**: Instant language switching, localized missing-document labels in the customs center, single-column global search, domain-grouped task notifications, and `149-FZ` bilingual order messaging.
-- **Security, Compliance & Native Android REST API**: Personal data consents (`152-FZ` / `PIPL`), CSRF/XSS hardening, two-step confirmation guards (`data-confirm`), immutable `AuditLog`, plus `/api/v1/` (DRF + SimpleJWT) and idempotent `/api/v1/sync/` (`SyncLog`) for the native Kotlin/Compose Android client.
+- **Security, Compliance & Native Android REST API**: Personal data consents (`152-FZ` / `PIPL`), CSRF/XSS hardening, two-step confirmation guards (`data-confirm`), immutable `AuditLog`, plus `/api/v1/` (DRF + SimpleJWT) and idempotent `/api/v1/sync/batch/` (`SyncLog`) for the native Kotlin/Compose Android client.
 
 ---
 
@@ -42,7 +42,7 @@
 | ![Dashboard](docs/images/screen_dashboard_en.png) | ![RFQ Comparison](docs/images/screen_rfq_en.png) |
 
 ### Order Execution (`P-11`) & RBAC Admin Console (`P-23`)
-| Order Detail & 6-Stage Fulfillment | Users & Roles Admin Console (CN / RU) |
+| Order Detail & 7-Stage Fulfillment | Users & Roles Admin Console (CN / RU) |
 | :---: | :---: |
 | ![Order Detail](docs/images/screen_order_en.png) | ![RBAC Admin Console](docs/images/screen_admin_en.png) |
 
@@ -58,8 +58,8 @@ The codebase comprises **10 Django apps**, **25 ORM models**, **11 database inte
 | `accounts` | `Role`, `Company` (with rejection workflow), `User`, `UserOrganization`, `Consent` (152-FZ), `Device`, `auth_security` (OTP, lockout, HMAC invite codes) | `P-02`–`P-04` (Login/OTP, Register/Join, Profile) |
 | `catalog` | `Category` (2-level hierarchy), `Product` (HS code, MOQ, quality grade, RU/CN specs, `ref_price`, `lead_days`), `UploadedImage` (Pillow compression + Google Cloud Storage `GCS_BUCKET_NAME` direct upload) | `P-06`, `P-07` (Catalog Lightbox & Upload Form) |
 | `procurement` | `Request` (RFQ + `qty_min`/`qty_max`, `title_translated`), `Offer` | `P-08`–`P-10` (RFQ List & Comparison) |
-| `orders` | `Order`, `OrderStage` (6 stages), `Incident` | `P-11`–`P-13` (Orders, Detail, Incidents) |
-| `logistics` | `Shipment`, `TrackingEvent` (border checkpoints) | `P-14`, `P-15` (Shipments & Tracking) |
+| `orders` | `Order` (`signed_at`), `OrderStage` (7 stages with shipment/customs/payment guards), `Incident` | `P-11`–`P-13` (Orders, Detail, Incidents) |
+| `logistics` | `Shipment`, `TrackingEvent` (timeline + scan dedupe), third-party carrier tracking provider (`sync_carrier`) | `P-14`, `P-15` (Shipments & Tracking) |
 | `documents` | `DocumentType`, `Document` (`SHA-256`, `expires_at`, verification status) | `P-16`, `P-17` (Registry & Checklist) |
 | `comms` | `MessageThread`, `ThreadParticipant`, `Message` (RU↔ZH), `Notification` | `P-18`, `P-19` (Chat & Task Center) |
 | `finance` | `Payment` (invoices, bank references, confirmation) | `P-20`–`P-22` (Analytics, Payments, Reconciliation) |
@@ -149,12 +149,12 @@ python manage.py test
 | `GET` | `/api/v1/me/` | Authenticated user profile, role, jurisdiction, and company |
 | `GET / POST` | `/api/v1/rfq/` | List & create RFQs (`qty`, `qty_min`, `qty_max`) |
 | `GET / POST` | `/api/v1/offers/` | List & submit supplier commercial offers |
-| `GET / POST` | `/api/v1/orders/` | Orders & six-stage execution updates |
-| `GET / POST` | `/api/v1/shipments/` | Shipments & border tracking events |
-| `GET / POST` | `/api/v1/documents/` | Customs documents & SHA-256 compliance checks |
+| `GET / POST` | `/api/v1/orders/` · `{id}/sign/` · `stages/{code}/complete/` | Orders, 63-FZ e-signature & 7-stage guarded transitions |
+| `GET / POST` | `/api/v1/shipments/` · `{id}/sync_carrier/` | Shipments, border tracking timeline & carrier sync (RBAC-guarded) |
+| `GET / POST` | `/api/v1/documents/upload/` · `{id}/verify/` | Non-empty customs doc upload (GCS + SHA-256) & broker verification |
 | `GET / POST` | `/api/v1/messages/` | Bilingual order messaging threads |
-| `GET / POST` | `/api/v1/payments/` | Invoices & payment confirmation |
-| `POST` | `/api/v1/sync/` | Batch offline synchronization (`SyncLog`, idempotent via `operation_uid`) |
+| `GET / POST` | `/api/v1/payments/` · `{id}/confirm/` | Company-isolated invoices & finance/admin confirmation (auto-settles `SETTLED`) |
+| `POST` | `/api/v1/sync/batch/batch/` | Batch offline synchronization (`SyncLog`, idempotent via `operation_uid`) |
 
 ---
 
@@ -167,7 +167,7 @@ sinorus_tradelite_web/
 ├── accounts/            # Users, roles, companies, 152-FZ consents, devices
 ├── catalog/             # Categories and product catalog (HS codes)
 ├── procurement/         # RFQ requests and supplier offers
-├── orders/              # Orders, 6 fulfillment stages, incidents
+├── orders/              # Orders, 7 fulfillment stages & guards, incidents
 ├── logistics/           # Shipments and border tracking events
 ├── documents/           # Customs documents, SHA-256 hashing, expiry alerts
 ├── comms/               # Bilingual chat (RU↔ZH) and notifications
