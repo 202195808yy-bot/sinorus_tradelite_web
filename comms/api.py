@@ -35,12 +35,27 @@ class MessageViewSet(viewsets.ModelViewSet):
         src = serializer.validated_data.get("src_lang", "ru-RU")
         dst = serializer.validated_data.get("dst_lang", "zh-CN")
         try:
-            from .translator import translate_text
-            translated = translate_text(orig, src, dst)
+            from .translator import translate_trade_message
+            translated = translate_trade_message(orig, src, dst)
         except Exception:
             prefix = "[ZH перевод]" if dst.startswith("zh") else "[RU 翻译]"
             translated = f"{prefix} {orig}"
-        serializer.save(sender=self.request.user, body_translated=translated)
+        msg = serializer.save(sender=self.request.user, body_translated=translated)
+        thread = msg.thread
+        thread.save(update_fields=["updated_at"])
+        other_users = thread.participants.exclude(pk=self.request.user.pk)
+        Notification.objects.bulk_create(
+            [
+                Notification(
+                    user=recipient,
+                    order=thread.order,
+                    ntype="new_message",
+                    title=f"Новое сообщение по заказу {thread.order.number}",
+                    body=f"{self.request.user.full_name or self.request.user.username}: {msg.body_original[:120]}",
+                )
+                for recipient in other_users
+            ]
+        )
 
 
 class NotificationSerializer(serializers.ModelSerializer):

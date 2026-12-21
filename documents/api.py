@@ -447,19 +447,32 @@ class DocumentViewSet(viewsets.ModelViewSet):
             })
 
         # 4. Bind GS1/EAN-13/QR product batch code to selected or latest shipment/order
+        import re
+        fiscal_match = re.search(r"s=([0-9]+(?:\.[0-9]+)?)", code) if ("fn=" in code and "s=" in code) else None
+        is_ean_barcode = code.isdigit() and len(code) in (8, 12, 13, 14)
+        is_structured_qr = (
+            len(code) >= 6
+            and bool(re.match(r"^(https?://\S+|[A-Za-z0-9._:/=?&-]{6,})$", code))
+        )
+        if not (fiscal_match or is_ean_barcode or is_structured_qr):
+            return Response(
+                {
+                    "detail": "Код не распознан: введите номер заказа, партии, документа (DOC:ID) или штрихкод EAN/QR. / 未识别到有效的订单、运单、单证或条码格式。"
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         req_order_id = request.data.get("order_id")
         target_order = scoped_orders.filter(id=req_order_id).first() if req_order_id else scoped_orders.order_by("-id").first()
         shipment = Shipment.objects.filter(order=target_order).first() if target_order else Shipment.objects.first()
         if shipment:
-            import re
-            fiscal_match = re.search(r"s=([0-9]+(?:\.[0-9]+)?)", code) if ("fn=" in code and "s=" in code) else None
             if fiscal_match:
                 amt = fiscal_match.group(1)
                 loc_label = f"Партия {shipment.number}: чек QR ({amt}) / 批次 {shipment.number} 扫码登记票据凭证（金额 {amt}）"
                 t_zh = f"已为批次 {shipment.number} 登记扫码票据凭证（金额 {amt}）"
                 t_ru = f"Для партии {shipment.number} привязан чек по QR ({amt})"
                 t_en = f"Receipt QR bound to batch {shipment.number} (amount {amt})"
-            elif code.isdigit() and len(code) in (8, 12, 13, 14):
+            elif is_ean_barcode:
                 loc_label = f"Партия {shipment.number}: штрихкод упаковки / 批次 {shipment.number} 外箱条码核验"
                 t_zh = f"已完成批次 {shipment.number} 外箱条码核验"
                 t_ru = f"Проверен штрихкод упаковки партии {shipment.number}"
@@ -489,7 +502,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
             short_code = code if len(code) <= 22 else f"{code[:10]}…{code[-6:]}"
             return Response({
                 "matched_type": "batch_bound",
-                "target_route": "documents",
+                "target_route": "tracking",
                 "target_id": shipment.id,
                 "order_id": shipment.order_id,
                 "order_number": shipment.order.number,
