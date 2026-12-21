@@ -68,7 +68,7 @@ The codebase comprises **10 Django apps**, **25 ORM models**, **11 database inte
 ### Architecture & UML Diagrams
 
 <details>
-<summary><b>📐 Database ER Diagram (23 Tables across 9 Apps)</b></summary>
+<summary><b>📐 Database ER Diagram (25 Tables across 10 Apps)</b></summary>
 <br>
 <img src="docs/images/fig6_er_en.png" alt="SinoRus TradeLite ER Diagram" width="100%">
 </details>

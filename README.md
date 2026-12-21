@@ -68,7 +68,7 @@
 ### Диаграммы системы
 
 <details>
-<summary><b>📐 Обобщённая ER-диаграмма базы данных (23 таблицы, 9 приложений)</b></summary>
+<summary><b>📐 Обобщённая ER-диаграмма базы данных (25 таблиц, 10 приложений)</b></summary>
 <br>
 <img src="docs/images/fig6_er_ru.png" alt="ER-диаграмма SinoRus TradeLite" width="100%">
 </details>

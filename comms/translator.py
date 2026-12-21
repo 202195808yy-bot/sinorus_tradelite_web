@@ -77,6 +77,22 @@ def _norm_lang(code: str, for_provider: str = "mymemory") -> str:
     return "RU" if for_provider == "deepl" else "ru"
 
 
+def _call_google_gtx(text: str, src_lang: str, dst_lang: str, timeout: float) -> str | None:
+    sl = _norm_lang(src_lang, "mymemory")
+    tl = _norm_lang(dst_lang, "mymemory")
+    params = urllib.parse.urlencode({"client": "gtx", "sl": sl, "tl": tl, "dt": "t", "q": text[:1000]})
+    url = f"https://translate.googleapis.com/translate_a/single?{params}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (SinoRus-TradeLite/1.0)"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if isinstance(data, list) and data and isinstance(data[0], list):
+        parts = [seg[0] for seg in data[0] if isinstance(seg, list) and seg and isinstance(seg[0], str)]
+        joined = "".join(parts).strip()
+        if joined:
+            return joined
+    return None
+
+
 def _call_mymemory(text: str, src_lang: str, dst_lang: str, timeout: float) -> str | None:
     pair = f"{_norm_lang(src_lang, 'mymemory')}|{_norm_lang(dst_lang, 'mymemory')}"
     params = {"q": text[:500], "langpair": pair}
@@ -88,8 +104,10 @@ def _call_mymemory(text: str, src_lang: str, dst_lang: str, timeout: float) -> s
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     translated = (data.get("responseData") or {}).get("translatedText")
-    if translated and isinstance(translated, str) and translated.strip():
-        return translated.strip()
+    if translated and isinstance(translated, str):
+        cleaned = translated.strip()
+        if cleaned and "MYMEMORY WARNING" not in cleaned.upper():
+            return cleaned
     return None
 
 
@@ -149,7 +167,7 @@ def _call_deepl(text: str, src_lang: str, dst_lang: str, timeout: float) -> str 
 
 
 def translate_trade_message(text: str, src_lang: str, dst_lang: str) -> str:
-    """Translate message RU<->ZH using glossary first, then configured external API, with safe fallback."""
+    """Translate message RU<->ZH using glossary first, then configured external API with automatic fallback."""
     clean = (text or "").strip()
     if not clean:
         return ""
@@ -165,21 +183,26 @@ def translate_trade_message(text: str, src_lang: str, dst_lang: str) -> str:
     # 2. Skip live HTTP calls during pytest unless explicitly forced
     enabled = os.getenv("TRANSLATION_ENABLED", "True").lower() == "true"
     in_pytest = bool(os.getenv("PYTEST_CURRENT_TEST"))
-    provider = os.getenv("TRANSLATION_PROVIDER", "mymemory").strip().lower()
+    provider = os.getenv("TRANSLATION_PROVIDER", "google").strip().lower()
     if not enabled or provider == "mock" or (in_pytest and os.getenv("TRANSLATION_FORCE_IN_TEST") != "1"):
         return f"[Auto {src_lang}→{dst_lang}] {clean}"
 
-    timeout = float(os.getenv("TRANSLATION_TIMEOUT", "3.5"))
-    try:
-        if provider == "libretranslate":
-            translated = _call_libretranslate(clean, src_lang, dst_lang, timeout)
-        elif provider == "deepl":
-            translated = _call_deepl(clean, src_lang, dst_lang, timeout)
-        else:
-            translated = _call_mymemory(clean, src_lang, dst_lang, timeout)
-        if translated:
-            return translated
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        pass
+    timeout = float(os.getenv("TRANSLATION_TIMEOUT", "6.0"))
+    if provider == "libretranslate":
+        chain = (_call_libretranslate, _call_google_gtx, _call_mymemory)
+    elif provider == "deepl":
+        chain = (_call_deepl, _call_google_gtx, _call_mymemory)
+    elif provider == "mymemory":
+        chain = (_call_mymemory, _call_google_gtx)
+    else:
+        chain = (_call_google_gtx, _call_mymemory)
+
+    for fn in chain:
+        try:
+            translated = fn(clean, src_lang, dst_lang, timeout)
+            if translated and translated != clean:
+                return translated
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            continue
 
     return f"[Auto {src_lang}→{dst_lang}] {clean}"

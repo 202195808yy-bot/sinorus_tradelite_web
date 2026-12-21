@@ -68,7 +68,7 @@
 ### 架构与 UML 图表
 
 <details>
-<summary><b>📐 数据库广义 ER 图（23 张表，9 个业务应用）</b></summary>
+<summary><b>📐 完整数据库 ER 架构图（25 张表，10 个 Django 应用）</b></summary>
 <br>
 <img src="docs/images/fig6_er_zh.png" alt="SinoRus TradeLite ER 图" width="100%">
 </details>

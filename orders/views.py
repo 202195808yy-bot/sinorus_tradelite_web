@@ -24,6 +24,7 @@ STAGE_LABELS = {
     "DISPATCHED": "4. Отгрузка и транзит / 发运在途",
     "CUSTOMS": "5. Таможенная очистка / 口岸清关",
     "DELIVERED": "6. Доставка получателю / 送达签收",
+    "SETTLED": "7. Расчёты и закрытие / 财务结算与归档",
 }
 
 STAGE_TO_ORDER_STATUS = {
@@ -33,6 +34,7 @@ STAGE_TO_ORDER_STATUS = {
     "DISPATCHED": Order.Status.SHIPPED,
     "CUSTOMS": Order.Status.CUSTOMS,
     "DELIVERED": Order.Status.DELIVERED,
+    "SETTLED": Order.Status.COMPLETED,
 }
 
 ORDER_STATUS_RANK = {
@@ -173,11 +175,12 @@ STAGE_ALLOWED_ROLES = {
     "DISPATCHED": ("supplier", "logistics"),
     "CUSTOMS": ("customs",),
     "DELIVERED": ("logistics",),
+    "SETTLED": ("finance", "buyer"),
 }
 
 
 class OrderDetailView(LoginRequiredMixin, View):
-    """P-12: Order detail card with 6 fulfillment stages, status sync, and linked tabs."""
+    """P-12: Order detail card with 7 fulfillment stages, status sync, and linked tabs."""
     template_name = "orders/order_detail.html"
 
     def get(self, request, pk):

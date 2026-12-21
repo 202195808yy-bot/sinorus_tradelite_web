@@ -629,7 +629,7 @@ class Command(BaseCommand):
                     },
                 )
 
-        for idx, scode in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED"]):
+        for idx, scode in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED", "SETTLED"]):
             OrderStage.objects.get_or_create(
                 order=order,
                 stage_code=scode,
