@@ -101,9 +101,24 @@ class SfExpressIntlProvider(BaseTrackingProvider):
         return []
 
 
+class RzdRailTrackingProvider(BaseTrackingProvider):
+    code = "rzd_rail"
+    display_name_zh = "俄铁 / 中欧班列"
+    display_name_ru = "РЖД / ЖД-контейнер"
+    display_name_en = "RZD / CR Express Rail"
+    required_env_vars = ("RZD_API_KEY",)
+
+    def fetch_events(self, tracking_no: str) -> list[NormalizedTrackEvent]:
+        if not self.is_configured():
+            raise RuntimeError("RZD_API_KEY is not configured.")
+        # Extension point: RZD / SMGS container & rail wagon tracking API.
+        return []
+
+
 PROVIDER_REGISTRY: dict[str, BaseTrackingProvider] = {
     p.code: p
     for p in (
+        RzdRailTrackingProvider(),
         Track17Provider(),
         CdekTrackingProvider(),
         SfExpressIntlProvider(),

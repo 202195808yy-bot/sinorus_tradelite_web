@@ -30,6 +30,7 @@ class ShipmentSerializer(serializers.ModelSerializer):
     events = TrackingEventSerializer(many=True, read_only=True)
     order_number = serializers.CharField(source="order.number", read_only=True)
     carrier_name_ru = serializers.CharField(source="carrier.name_ru", read_only=True)
+    carrier_name_cn = serializers.CharField(source="carrier.name_cn", read_only=True)
     batch_index = serializers.SerializerMethodField()
     total_batches = serializers.SerializerMethodField()
     shipped_qty = serializers.SerializerMethodField()
@@ -45,7 +46,7 @@ class ShipmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Shipment
         fields = (
-            "id", "number", "order", "order_number", "carrier", "carrier_name_ru",
+            "id", "number", "order", "order_number", "carrier", "carrier_name_ru", "carrier_name_cn",
             "vehicle_no", "tracking_no", "departure_at", "status",
             "batch_index", "total_batches", "shipped_qty", "doc_ref",
             "transport_mode", "freight_cost", "freight_currency", "freight_payer",
@@ -181,11 +182,16 @@ class ShipmentViewSet(viewsets.ModelViewSet):
         create_freight_invoice = str(self.request.data.get("create_freight_invoice") or "").strip().lower() in ("true", "1", "yes")
 
         mode_cn = {"truck": "公路汽运", "rail": "中俄铁路", "sea": "海运", "air": "空运"}.get(transport_mode, "公路汽运")
+        mode_ru = {"truck": "Авто", "rail": "Ж/Д", "sea": "Море", "air": "Авиа"}.get(transport_mode, "Авто")
         batch_no = Shipment.objects.filter(order_id=shipment.order_id, id__lte=shipment.id).count()
-        origin_label = "工厂出货交接" if role_code == "supplier" else "跨境干线提货"
+        origin_cn = "工厂出货交接" if role_code == "supplier" else "跨境干线提货"
+        origin_ru = "Выдача с фабрики" if role_code == "supplier" else "Забор логистом"
+        qty_suffix = f" · {shipped_qty}" if shipped_qty else ""
+        loc_ru = f"{origin_ru} · {mode_ru} · Партия {batch_no} ({shipment.number}){qty_suffix}"
+        loc_cn = f"{origin_cn} · {mode_cn} · 第 {batch_no} 批 ({shipment.number}){qty_suffix}"
         TrackingEvent.objects.create(
             shipment=shipment,
-            location=f"{origin_label} · {mode_cn} · 批次#{batch_no} ({shipment.number})" + (f" · {shipped_qty}" if shipped_qty else ""),
+            location=f"{loc_ru} / {loc_cn}",
             status_code="DEPARTED",
             source="mobile",
             created_by=user,
@@ -222,7 +228,7 @@ class ShipmentViewSet(viewsets.ModelViewSet):
                 user=shipment.order.buyer,
                 order=shipment.order,
                 ntype="shipment",
-                title=f"Партия #{batch_no} ({shipment.number}) отгружена / 第{batch_no}批已发运（{mode_cn}）：{shipment.number}",
+                title=f"Партия {batch_no} ({shipment.number}) отгружена / 第 {batch_no} 批已发运（{mode_cn}）：{shipment.number}",
                 body=f"Заказ {shipment.order.number}" + (f" · Кол-во/数量: {shipped_qty}" if shipped_qty else "") + (f" · Док/箱唛: {doc_ref}" if doc_ref else "") + freight_note,
             )
         if role_code == "supplier":
@@ -233,7 +239,7 @@ class ShipmentViewSet(viewsets.ModelViewSet):
                         user=log_user,
                         order=shipment.order,
                         ntype="shipment",
-                        title=f"Забор партии #{batch_no} ({shipment.number}) / 待提货发运（{mode_cn}）：第{batch_no}批 {shipment.number}",
+                        title=f"Забор партии {batch_no} ({shipment.number}) / 待提货发运（{mode_cn}）：第 {batch_no} 批 {shipment.number}",
                         body=f"Поставщик подготовил отгрузку по заказу {shipment.order.number} / 供应商已备妥出货交接，请绑定国际运单并跟进跨境干线{freight_note}",
                     )
 
