@@ -21,7 +21,7 @@ from admin_panel.api import OfflineSyncAPIView
 from catalog.api import ProductViewSet
 from comms.api import MessageThreadViewSet, MessageViewSet, NotificationViewSet
 from documents.api import DocumentViewSet
-from finance.api import PaymentViewSet
+from finance.api import FxRatesAPIView, PaymentViewSet
 from logistics.api import ShipmentViewSet
 from orders.api import IncidentViewSet, OrderViewSet
 from orders.models import Order, OrderStage
@@ -126,5 +126,6 @@ urlpatterns = [
     path("organizations/switch/", SwitchOrganizationAPIView.as_view(), name="api-organizations-switch"),
     path("sync/", OfflineSyncAPIView.as_view(), name="api-sync"),
     path("sync/batch/", OfflineSyncAPIView.as_view(), name="api-sync-batch"),
+    path("fx/rates/", FxRatesAPIView.as_view(), name="api-fx-rates"),
     path("", include(router.urls)),
 ]

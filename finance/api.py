@@ -2,10 +2,22 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from .fx import get_live_fx_rates
 from .models import Payment
+
+
+class FxRatesAPIView(APIView):
+    """Live CNY / RUB / USD exchange rates (CBR primary, ER-API secondary, 1h cache)."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        force = str(request.query_params.get("refresh", "")).lower() in ("1", "true", "yes")
+        return Response(get_live_fx_rates(force_refresh=force))
 
 
 class PaymentSerializer(serializers.ModelSerializer):
