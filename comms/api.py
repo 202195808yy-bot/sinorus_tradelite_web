@@ -56,6 +56,9 @@ class MessageViewSet(viewsets.ModelViewSet):
                 for recipient in other_users
             ]
         )
+        from .ws import broadcast_new_message
+
+        broadcast_new_message(msg)
 
 
 class NotificationSerializer(serializers.ModelSerializer):

@@ -8,7 +8,10 @@ from django.contrib.messages import constants as message_constants
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+try:
+    load_dotenv(BASE_DIR / ".env")
+except PermissionError:
+    pass
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-sinorus-tradelite-secret-key")
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
