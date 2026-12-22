@@ -80,7 +80,6 @@ class PaymentViewSet(viewsets.ModelViewSet):
         if settled_stage and settled_stage.status != "completed":
             has_uncompleted_prev = order.stages.exclude(pk=settled_stage.pk).exclude(status="completed").exists()
             if not has_uncompleted_prev:
-                from django.utils import timezone
                 settled_stage.status = "completed"
                 settled_stage.actual_date = timezone.localdate()
                 settled_stage.actor = request.user

@@ -174,3 +174,16 @@ class Erp1CAndPaymentGatewayTests(TestCase):
         self.assertEqual(replay_resp.status_code, 200)
         self.assertEqual(replay_resp.data["status"], "duplicate_ignored")
         self.assertEqual(Notification.objects.filter(order=self.order, ntype="payment_confirmed").count(), 2)
+
+    def test_manual_payment_confirm_endpoint_succeeds_without_timezone_error(self):
+        self.client.force_authenticate(user=self.finance_user)
+        resp = self.client.post(
+            f"/api/v1/payments/{self.payment.id}/confirm/",
+            {"bank_ref": "CIPS-20261216-90421"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["status"], "confirmed")
+        self.assertEqual(resp.data["bank_ref"], "CIPS-20261216-90421")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "completed")
