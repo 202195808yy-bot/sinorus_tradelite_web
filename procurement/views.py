@@ -604,6 +604,9 @@ class OfferCompareView(RoleRequiredMixin, View):
                     actor=request.user if scode == "RFQ_CONFIRMED" else None,
                 )
 
+            from finance.models import ensure_order_payment
+            ensure_order_payment(order)
+
             from admin_panel.models import AuditLog
             AuditLog.objects.create(
                 actor=request.user,

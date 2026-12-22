@@ -35,3 +35,28 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"{self.number} ({self.amount} {self.currency})"
+
+
+def ensure_order_payment(order: Order):
+    """Idempotently create the primary goods invoice (INV-...) for an order if missing."""
+    if not order or not order.pk or not order.total_amount or order.total_amount <= 0:
+        return None
+    existing = order.payments.exclude(number__startswith="FRT-").first()
+    if existing:
+        return existing
+    from django.utils import timezone
+    year = (order.signed_at or order.created_at or timezone.now()).year
+    base_num = f"INV-{year}-{order.pk:04d}"
+    num = base_num
+    suffix = 1
+    while Payment.objects.filter(number=num).exists():
+        num = f"{base_num}-{suffix}"
+        suffix += 1
+    return Payment.objects.create(
+        order=order,
+        number=num,
+        amount=order.total_amount,
+        currency=order.currency or "CNY",
+        method="bank_transfer",
+        status=Payment.Status.PENDING,
+    )

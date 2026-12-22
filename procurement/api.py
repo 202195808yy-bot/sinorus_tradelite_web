@@ -210,6 +210,9 @@ class OfferViewSet(viewsets.ModelViewSet):
                 actor=rfq.buyer if idx == 0 else None,
             )
 
+        from finance.models import ensure_order_payment
+        ensure_order_payment(order)
+
         data = OrderSerializer(order).data
         data["signature_sha256"] = request.data.get("signature_sha256", "")
         return Response(data, status=status.HTTP_201_CREATED)

@@ -125,6 +125,33 @@ class PaymentViewSet(viewsets.ModelViewSet):
             qs = qs.filter(order_id=order_id)
         return qs
 
+    def _ensure_missing_order_payments(self, user, order_id=None):
+        from orders.models import Order
+        from .models import ensure_order_payment
+
+        qs = Order.objects.exclude(status=Order.Status.CANCELLED).filter(total_amount__gt=0)
+        if order_id:
+            qs = qs.filter(pk=order_id)
+        role = getattr(user, "role_code", "")
+        if role in ("buyer", "supplier", "finance"):
+            if not user.company_id:
+                return
+            qs = qs.filter(Q(buyer_company_id=user.company_id) | Q(supplier_company_id=user.company_id))
+        elif role != "admin":
+            return
+
+        existing_order_ids = set(
+            Payment.objects.filter(order__in=qs)
+            .exclude(number__startswith="FRT-")
+            .values_list("order_id", flat=True)
+        )
+        for ord_obj in qs.exclude(id__in=existing_order_ids)[:50]:
+            ensure_order_payment(ord_obj)
+
+    def list(self, request, *args, **kwargs):
+        self._ensure_missing_order_payments(request.user, request.query_params.get("order"))
+        return super().list(request, *args, **kwargs)
+
     @action(detail=True, methods=["post"], url_path="submit-payment")
     def submit_payment(self, request, pk=None):
         """Step 1 (Buyer / Buyer Finance): submit bank transfer proof (SWIFT/CIPS ref) & notify supplier."""
