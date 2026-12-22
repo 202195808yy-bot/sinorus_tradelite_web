@@ -83,42 +83,6 @@ def translate_message_async(message_id: int, force: bool = False) -> dict[str, A
         cache.delete(lock_key)
 
 
-def _send_fcm_push_if_configured(notification) -> bool:
-    """Optional N9 FCM HTTP v1 webhook dispatch when FCM_API_URL & FCM_ACCESS_TOKEN are set."""
-    fcm_url = os.getenv("FCM_API_URL", "").strip()
-    fcm_token = os.getenv("FCM_ACCESS_TOKEN", "").strip()
-    if not fcm_url or not fcm_token:
-        return False
-
-    payload = json.dumps(
-        {
-            "message": {
-                "topic": f"user_{notification.user_id}",
-                "notification": {
-                    "title": notification.title,
-                    "body": notification.body,
-                },
-                "data": {
-                    "notification_id": str(notification.id),
-                    "order_id": str(notification.order_id or ""),
-                    "ntype": notification.ntype,
-                },
-            }
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        fcm_url,
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {fcm_token}",
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=5.0) as resp:
-        return 200 <= resp.status < 300
-
-
 @shared_task(
     name="comms.tasks.dispatch_push_notification_async",
     queue="notifications",
@@ -127,7 +91,8 @@ def _send_fcm_push_if_configured(notification) -> bool:
     max_retries=3,
 )
 def dispatch_push_notification_async(notification_id: int) -> dict[str, Any]:
-    """Idempotently dispatch a Notification over WSS and optional N9 FCM, marking `sent_at`."""
+    """Idempotently dispatch a Notification over WSS and N9 FCM HTTP v1, marking `sent_at`."""
+    from .fcm import send_fcm_notification
     from .models import Notification
     from .ws import ws_hub
 
@@ -159,9 +124,9 @@ def dispatch_push_notification_async(notification_id: int) -> dict[str, Any]:
                 "created_at": notif.created_at.isoformat(),
             },
         )
-        fcm_sent = False
+        fcm_result: dict[str, Any] = {"configured": False, "delivered": 0, "failed": 0, "pruned_tokens": 0}
         try:
-            fcm_sent = _send_fcm_push_if_configured(notif)
+            fcm_result = send_fcm_notification(notif)
         except Exception:
             logger.warning("FCM push failed for notification %s", notification_id, exc_info=True)
 
@@ -171,7 +136,9 @@ def dispatch_push_notification_async(notification_id: int) -> dict[str, Any]:
             "status": "sent",
             "notification_id": notification_id,
             "ws_delivered": ws_delivered,
-            "fcm_sent": fcm_sent,
+            "fcm_sent": fcm_result.get("delivered", 0) > 0,
+            "fcm_delivered": fcm_result.get("delivered", 0),
+            "fcm_pruned_tokens": fcm_result.get("pruned_tokens", 0),
             "sent_at": notif.sent_at.isoformat(),
         }
     finally:

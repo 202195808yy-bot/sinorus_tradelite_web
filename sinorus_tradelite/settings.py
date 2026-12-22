@@ -269,3 +269,14 @@ CELERY_TASK_ROUTES = {
     "finance.tasks.refresh_fx_rates_cache_async": {"queue": "default"},
 }
 
+# ---------------------------------------------------------------------------
+# N9 — Firebase Cloud Messaging (FCM HTTP v1 API over HTTPS :443)
+# ---------------------------------------------------------------------------
+FCM_PROJECT_ID = os.getenv("FCM_PROJECT_ID", "").strip()
+FCM_API_URL = os.getenv("FCM_API_URL", "").strip()
+FCM_ACCESS_TOKEN = os.getenv("FCM_ACCESS_TOKEN", "").strip()
+FCM_SERVICE_ACCOUNT_FILE = os.getenv(
+    "FCM_SERVICE_ACCOUNT_FILE",
+    os.getenv("GOOGLE_APPLICATION_CREDENTIALS", ""),
+).strip()
+

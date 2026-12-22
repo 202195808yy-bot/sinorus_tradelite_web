@@ -281,6 +281,9 @@ class DeviceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Device
         fields = ("id", "platform", "os_version", "app_version", "push_token", "last_seen_at")
+        extra_kwargs = {
+            "push_token": {"validators": []},  # Handled via idempotent upsert in perform_create / register_token
+        }
 
 
 class DeviceViewSet(viewsets.ModelViewSet):
@@ -290,4 +293,55 @@ class DeviceViewSet(viewsets.ModelViewSet):
         return Device.objects.filter(user=self.request.user)
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        push_token = (serializer.validated_data.get("push_token") or "").strip() or None
+        if push_token:
+            device, _ = Device.objects.update_or_create(
+                push_token=push_token,
+                defaults={
+                    "user": self.request.user,
+                    "platform": serializer.validated_data.get("platform", "android"),
+                    "os_version": serializer.validated_data.get("os_version", ""),
+                    "app_version": serializer.validated_data.get("app_version", "1.0.0"),
+                },
+            )
+            serializer.instance = device
+        else:
+            serializer.save(user=self.request.user)
+
+    from rest_framework.decorators import action as _drf_action
+
+    @_drf_action(detail=False, methods=["post"], url_path="register-token")
+    def register_token(self, request):
+        """Idempotently register or refresh an FCM device push token for the authenticated user."""
+        push_token = (request.data.get("push_token") or request.data.get("token") or "").strip()[:255]
+        if not push_token:
+            return Response(
+                {"detail": "push_token is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        platform = (request.data.get("platform") or "android").strip().lower()[:16] or "android"
+        os_version = (request.data.get("os_version") or "").strip()[:32]
+        app_version = (request.data.get("app_version") or "1.0.0").strip()[:24] or "1.0.0"
+
+        device, created = Device.objects.update_or_create(
+            push_token=push_token,
+            defaults={
+                "user": request.user,
+                "platform": platform,
+                "os_version": os_version,
+                "app_version": app_version,
+            },
+        )
+        return Response(
+            DeviceSerializer(device).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    @_drf_action(detail=False, methods=["post"], url_path="unregister-token")
+    def unregister_token(self, request):
+        """Detach an FCM push token on mobile logout so the device stops receiving pushes."""
+        push_token = (request.data.get("push_token") or request.data.get("token") or "").strip()[:255]
+        if not push_token:
+            return Response({"detail": "push_token is required."}, status=status.HTTP_400_BAD_REQUEST)
+        updated = Device.objects.filter(user=request.user, push_token=push_token).update(push_token=None)
+        return Response({"status": "unregistered", "cleared": updated}, status=status.HTTP_200_OK)
