@@ -53,11 +53,12 @@ class OrderSerializer(serializers.ModelSerializer):
     request_title_translated = serializers.SerializerMethodField()
     request_qty = serializers.DecimalField(source="request.qty", max_digits=14, decimal_places=3, read_only=True)
     request_unit = serializers.CharField(source="request.unit", read_only=True)
+    incoterms = serializers.CharField(source="offer.incoterms", read_only=True)
 
     class Meta:
         model = Order
         fields = (
-            "id", "number", "request", "offer",
+            "id", "number", "request", "offer", "incoterms",
             "buyer_company", "buyer_company_ru", "buyer_company_cn",
             "supplier_company", "supplier_company_ru", "supplier_company_cn",
             "request_title", "request_title_translated", "request_qty", "request_unit",
@@ -84,7 +85,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
 class OrderViewSet(viewsets.ModelViewSet):
     queryset = Order.objects.select_related(
-        "request", "buyer_company", "supplier_company"
+        "request", "offer", "buyer_company", "supplier_company"
     ).prefetch_related("stages").order_by("-created_at")
     serializer_class = OrderSerializer
 
