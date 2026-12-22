@@ -22,14 +22,81 @@ class FxRatesAPIView(APIView):
 
 class PaymentSerializer(serializers.ModelSerializer):
     order_number = serializers.CharField(source="order.number", read_only=True)
+    buyer_company_id = serializers.IntegerField(source="order.buyer_company_id", read_only=True)
+    supplier_company_id = serializers.IntegerField(source="order.supplier_company_id", read_only=True)
+    buyer_company_ru = serializers.CharField(source="order.buyer_company.name_ru", read_only=True)
+    buyer_company_cn = serializers.CharField(source="order.buyer_company.name_cn", read_only=True)
+    supplier_company_ru = serializers.CharField(source="order.supplier_company.name_ru", read_only=True)
+    supplier_company_cn = serializers.CharField(source="order.supplier_company.name_cn", read_only=True)
+    confirmed_by_name = serializers.SerializerMethodField()
+    can_submit_payment = serializers.SerializerMethodField()
+    can_confirm_receipt = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
-        fields = ("id", "order", "order_number", "number", "amount", "currency", "method", "status", "bank_ref", "paid_at")
+        fields = (
+            "id",
+            "order",
+            "order_number",
+            "buyer_company_id",
+            "supplier_company_id",
+            "buyer_company_ru",
+            "buyer_company_cn",
+            "supplier_company_ru",
+            "supplier_company_cn",
+            "number",
+            "amount",
+            "currency",
+            "method",
+            "status",
+            "bank_ref",
+            "paid_at",
+            "confirmed_by_name",
+            "can_submit_payment",
+            "can_confirm_receipt",
+        )
+
+    def get_confirmed_by_name(self, obj):
+        if not obj.confirmed_by:
+            return ""
+        return obj.confirmed_by.full_name or obj.confirmed_by.username
+
+    def get_can_submit_payment(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        if obj.status not in ("pending", "partial", "disputed"):
+            return False
+        role = getattr(request.user, "role_code", "")
+        if role == "admin":
+            return True
+        return role in ("buyer", "finance") and request.user.company_id == obj.order.buyer_company_id
+
+    def get_can_confirm_receipt(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        if obj.status == "confirmed":
+            return False
+        role = getattr(request.user, "role_code", "")
+        if role == "admin":
+            return True
+        return (
+            role == "finance"
+            and request.user.company_id == obj.order.supplier_company_id
+            and obj.status in ("submitted", "partial")
+        )
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
-    queryset = Payment.objects.select_related("order", "order__buyer_company", "order__supplier_company").order_by("-updated_at")
+    queryset = Payment.objects.select_related(
+        "order",
+        "order__buyer",
+        "order__supplier",
+        "order__buyer_company",
+        "order__supplier_company",
+        "confirmed_by",
+    ).order_by("-updated_at")
     serializer_class = PaymentSerializer
     permission_classes = [IsAuthenticated]
 
@@ -58,18 +125,83 @@ class PaymentViewSet(viewsets.ModelViewSet):
             qs = qs.filter(order_id=order_id)
         return qs
 
-    @action(detail=True, methods=["post"])
-    def confirm(self, request, pk=None):
+    @action(detail=True, methods=["post"], url_path="submit-payment")
+    def submit_payment(self, request, pk=None):
+        """Step 1 (Buyer / Buyer Finance): submit bank transfer proof (SWIFT/CIPS ref) & notify supplier."""
+        payment = self.get_object()
         role = getattr(request.user, "role_code", "")
-        if role not in ("finance", "admin"):
+        is_buyer_side = role in ("buyer", "finance") and request.user.company_id == payment.order.buyer_company_id
+        if role != "admin" and not is_buyer_side:
             return Response(
-                {"detail": "Подтверждение оплаты доступно только финансовому специалисту или администратору. / 仅财务专员或管理员可确认付款结算。"},
+                {"detail": "Отправить платёжное поручение может только покупатель или финансист покупателя. / 仅买方采购商或买方财务可提交付款凭证。"},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        payment = self.get_object()
-        payment.status = "confirmed"
+        if payment.status == "confirmed":
+            return Response(
+                {"detail": "Платёж уже подтверждён. / 该笔付款已完成收款核销。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        bank_ref = (request.data.get("bank_ref") or "").strip()[:64]
+        if not bank_ref:
+            return Response(
+                {"detail": "Укажите банковский референс (SWIFT / CIPS). / 请填写银行付款流水号（SWIFT / CIPS）。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payment.status = "submitted"
+        payment.bank_ref = bank_ref
         payment.paid_at = timezone.now()
-        payment.bank_ref = request.data.get("bank_ref", payment.bank_ref)
+        payment.version += 1
+        payment.save()
+
+        # Notify supplier & supplier-side finance users in real time (WSS + N9 FCM)
+        from accounts.models import User
+        from comms.models import Notification
+        from comms.tasks import dispatch_push_notification_async
+        from sinorus_tradelite.celery import enqueue_task
+
+        supplier_recipients = list(
+            User.objects.filter(
+                company_id=payment.order.supplier_company_id,
+                role__code__in=("supplier", "finance"),
+            )
+        )
+        if payment.order.supplier not in supplier_recipients:
+            supplier_recipients.append(payment.order.supplier)
+        for recipient in supplier_recipients:
+            notif = Notification.objects.create(
+                user=recipient,
+                order=payment.order,
+                ntype="payment_submitted",
+                title=f"Покупатель оплатил {payment.number} / 买方已付款待核销",
+                body=f"Заказ {payment.order.number}: {payment.amount} {payment.currency} · {bank_ref}",
+            )
+            enqueue_task(dispatch_push_notification_async, notif.id)
+
+        return Response(PaymentSerializer(payment, context={"request": request}).data)
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, pk=None):
+        """Step 2 (Supplier Finance / Admin): confirm bank receipt & settle order."""
+        payment = self.get_object()
+        role = getattr(request.user, "role_code", "")
+        is_supplier_finance = role == "finance" and request.user.company_id == payment.order.supplier_company_id
+        if role != "admin" and not is_supplier_finance:
+            return Response(
+                {"detail": "Подтверждение поступления средств доступно только финансисту поставщика или администратору. Покупатель отправляет платёжное поручение. / 仅卖方财务或管理员可确认收款核销；买方请点击「提交付款凭证」。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if role != "admin" and payment.status == "pending":
+            return Response(
+                {"detail": "Покупатель ещё не отправил платёжное поручение. / 买方尚未提交付款凭证，请等待买方付款后再核销。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payment.status = "confirmed"
+        payment.paid_at = payment.paid_at or timezone.now()
+        incoming_ref = (request.data.get("bank_ref") or "").strip()[:64]
+        if incoming_ref:
+            payment.bank_ref = incoming_ref
         payment.confirmed_by = request.user
         payment.version += 1
         payment.save()
@@ -89,12 +221,49 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 order.version += 1
                 order.save(update_fields=["status", "version", "updated_at"])
 
+        from accounts.models import User
+        from comms.models import Notification
+        from comms.tasks import dispatch_push_notification_async
         from sinorus_tradelite.celery import enqueue_task
         from .tasks import sync_payment_to_1c_async
 
         enqueue_task(sync_payment_to_1c_async, payment.id)
 
-        return Response(PaymentSerializer(payment).data)
+        buyer_recipients = list(
+            User.objects.filter(
+                company_id=payment.order.buyer_company_id,
+                role__code__in=("buyer", "finance"),
+            )
+        )
+        if payment.order.buyer not in buyer_recipients:
+            buyer_recipients.append(payment.order.buyer)
+        for recipient in buyer_recipients:
+            notif = Notification.objects.create(
+                user=recipient,
+                order=payment.order,
+                ntype="payment_confirmed",
+                title=f"Поставщик подтвердил оплату {payment.number} / 卖方已确认收款",
+                body=f"Заказ {payment.order.number}: {payment.amount} {payment.currency} · {payment.bank_ref or 'OK'}",
+            )
+            enqueue_task(dispatch_push_notification_async, notif.id)
+
+        return Response(PaymentSerializer(payment, context={"request": request}).data)
+
+    @action(detail=True, methods=["post"])
+    def dispute(self, request, pk=None):
+        """Optional Step 2b (Supplier Finance / Admin): flag payment not received yet."""
+        payment = self.get_object()
+        role = getattr(request.user, "role_code", "")
+        is_supplier_finance = role == "finance" and request.user.company_id == payment.order.supplier_company_id
+        if role != "admin" and not is_supplier_finance:
+            return Response(
+                {"detail": "Оспорить поступление может только финансист поставщика или администратор. / 仅卖方财务或管理员可标记未到账争议。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        payment.status = "disputed"
+        payment.version += 1
+        payment.save()
+        return Response(PaymentSerializer(payment, context={"request": request}).data)
 
 
 class Erp1CSyncOrderAPIView(APIView):

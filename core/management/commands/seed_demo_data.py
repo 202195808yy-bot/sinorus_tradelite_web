@@ -144,6 +144,7 @@ class Command(BaseCommand):
             ("logistics_sergey", "Сергей Петров", "logistics", ru_carrier, "ru-RU", False),
             ("customs_elena", "Елена Смирнова", "customs", ru_carrier, "ru-RU", False),
             ("finance_olga", "Ольга Соколова", "finance", ru_buyer, "ru-RU", False),
+            ("finance_zhou", "Чжоу Минь (周敏)", "finance", cn_supplier, "zh-CN", False),
             ("admin_yao", "Янь Яо", "admin", platform_ops, "zh-CN", True),
             ("admin_ru", "Дмитрий Морозов", "admin", platform_ops, "ru-RU", True),
         ]

@@ -175,15 +175,46 @@ class Erp1CAndPaymentGatewayTests(TestCase):
         self.assertEqual(replay_resp.data["status"], "duplicate_ignored")
         self.assertEqual(Notification.objects.filter(order=self.order, ntype="payment_confirmed").count(), 2)
 
-    def test_manual_payment_confirm_endpoint_succeeds_without_timezone_error(self):
+    def test_two_step_b2b_payment_flow_buyer_submits_supplier_finance_confirms(self):
+        supplier_finance = User.objects.create_user(
+            username="finance_supplier_n11",
+            password="Password123!",
+            role=self.finance_role,
+            company=self.supplier_co,
+            full_name="Zhou Min",
+        )
+
+        # 1. Buyer finance CANNOT directly confirm receipt (separation of duties)
         self.client.force_authenticate(user=self.finance_user)
-        resp = self.client.post(
+        resp_self_confirm = self.client.post(
             f"/api/v1/payments/{self.payment.id}/confirm/",
             {"bank_ref": "CIPS-20261216-90421"},
             format="json",
         )
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.data["status"], "confirmed")
-        self.assertEqual(resp.data["bank_ref"], "CIPS-20261216-90421")
+        self.assertEqual(resp_self_confirm.status_code, 403)
+
+        # 2. Buyer (or buyer finance) submits payment proof -> status becomes "submitted"
+        resp_submit = self.client.post(
+            f"/api/v1/payments/{self.payment.id}/submit-payment/",
+            {"bank_ref": "CIPS-20261216-90421"},
+            format="json",
+        )
+        self.assertEqual(resp_submit.status_code, 200)
+        self.assertEqual(resp_submit.data["status"], "submitted")
+        self.assertEqual(resp_submit.data["bank_ref"], "CIPS-20261216-90421")
+        self.assertTrue(Notification.objects.filter(user=supplier_finance, ntype="payment_submitted").exists())
+
+        # 3. Supplier finance confirms receipt -> status becomes "confirmed" & order completes
+        self.client.force_authenticate(user=supplier_finance)
+        resp_confirm = self.client.post(
+            f"/api/v1/payments/{self.payment.id}/confirm/",
+            {},
+            format="json",
+        )
+        self.assertEqual(resp_confirm.status_code, 200)
+        self.assertEqual(resp_confirm.data["status"], "confirmed")
+        self.assertEqual(resp_confirm.data["bank_ref"], "CIPS-20261216-90421")
+        self.assertEqual(resp_confirm.data["confirmed_by_name"], "Zhou Min")
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, "completed")
+        self.assertTrue(Notification.objects.filter(user=self.buyer, ntype="payment_confirmed").exists())

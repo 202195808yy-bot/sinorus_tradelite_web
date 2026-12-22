@@ -7,9 +7,10 @@ from orders.models import Order
 
 class Payment(models.Model):
     class Status(models.TextChoices):
-        PENDING = "pending", "Ожидает / 待付款"
+        PENDING = "pending", "Ожидает оплаты / 待买方付款"
+        SUBMITTED = "submitted", "Оплачено покупателем / 买方已付款待核销"
         PARTIAL = "partial", "Частично / 部分到账"
-        CONFIRMED = "confirmed", "Подтверждён / 已确认"
+        CONFIRMED = "confirmed", "Подтверждён / 已确认收款"
         DISPUTED = "disputed", "Спор / 争议"
         CANCELLED = "cancelled", "Отменён / 已取消"
 
