@@ -280,3 +280,21 @@ FCM_SERVICE_ACCOUNT_FILE = os.getenv(
     os.getenv("GOOGLE_APPLICATION_CREDENTIALS", ""),
 ).strip()
 
+# ---------------------------------------------------------------------------
+# N10 — 1C:Enterprise ERP Integration (REST/JSON over TLS 1.3 :443)
+# ---------------------------------------------------------------------------
+ERP_1C_BASE_URL = os.getenv("ERP_1C_BASE_URL", "").strip()
+ERP_1C_USERNAME = os.getenv("ERP_1C_USERNAME", "").strip()
+ERP_1C_PASSWORD = os.getenv("ERP_1C_PASSWORD", "").strip()
+ERP_1C_API_TOKEN = os.getenv("ERP_1C_API_TOKEN", "").strip()
+
+# ---------------------------------------------------------------------------
+# N11 — External Payment Gateway & HMAC-SHA256 Webhook (PCI-DSS, HTTPS :443)
+# ---------------------------------------------------------------------------
+PAYMENT_GATEWAY_API_URL = os.getenv("PAYMENT_GATEWAY_API_URL", "").strip()
+PAYMENT_GATEWAY_API_KEY = os.getenv("PAYMENT_GATEWAY_API_KEY", "").strip()
+PAYMENT_GATEWAY_WEBHOOK_SECRET = os.getenv(
+    "PAYMENT_GATEWAY_WEBHOOK_SECRET",
+    "dev-tradelite-payment-webhook-secret",
+).strip()
+

@@ -21,7 +21,13 @@ from admin_panel.api import OfflineSyncAPIView
 from catalog.api import ProductViewSet
 from comms.api import MessageThreadViewSet, MessageViewSet, NotificationViewSet
 from documents.api import DocumentViewSet
-from finance.api import FxRatesAPIView, PaymentViewSet
+from finance.api import (
+    Erp1CSyncOrderAPIView,
+    Erp1CSyncPaymentAPIView,
+    FxRatesAPIView,
+    PaymentGatewayWebhookAPIView,
+    PaymentViewSet,
+)
 from logistics.api import ShipmentViewSet
 from orders.api import IncidentViewSet, OrderViewSet
 from orders.models import Order, OrderStage
@@ -127,5 +133,8 @@ urlpatterns = [
     path("sync/", OfflineSyncAPIView.as_view(), name="api-sync"),
     path("sync/batch/", OfflineSyncAPIView.as_view(), name="api-sync-batch"),
     path("fx/rates/", FxRatesAPIView.as_view(), name="api-fx-rates"),
+    path("erp/1c/sync-order/", Erp1CSyncOrderAPIView.as_view(), name="api-erp-1c-sync-order"),
+    path("erp/1c/sync-payment/", Erp1CSyncPaymentAPIView.as_view(), name="api-erp-1c-sync-payment"),
+    path("payments/webhook/", PaymentGatewayWebhookAPIView.as_view(), name="api-payments-webhook"),
     path("", include(router.urls)),
 ]

@@ -90,4 +90,90 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 order.version += 1
                 order.save(update_fields=["status", "version", "updated_at"])
 
+        from sinorus_tradelite.celery import enqueue_task
+        from .tasks import sync_payment_to_1c_async
+
+        enqueue_task(sync_payment_to_1c_async, payment.id)
+
         return Response(PaymentSerializer(payment).data)
+
+
+class Erp1CSyncOrderAPIView(APIView):
+    """N10 — Trigger 1C:Enterprise order & reconciliation sync (finance / admin only)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        role = getattr(request.user, "role_code", "")
+        if role not in ("finance", "admin"):
+            return Response(
+                {"detail": "Синхронизация с 1С доступна только финансовому специалисту или администратору. / 仅财务专员或管理员可执行 1C 同步。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        order_id = request.data.get("order_id") or request.data.get("order")
+        if not order_id:
+            return Response({"detail": "order_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from orders.models import Order
+        from .erp_1c import push_order_to_1c
+
+        order = (
+            Order.objects.select_related("buyer_company", "supplier_company")
+            .prefetch_related("payments")
+            .filter(pk=order_id)
+            .first()
+        )
+        if order is None:
+            return Response({"detail": "Order not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(push_order_to_1c(order, actor=request.user), status=status.HTTP_200_OK)
+
+
+class Erp1CSyncPaymentAPIView(APIView):
+    """N10 — Trigger 1C:Enterprise payment settlement sync (finance / admin only)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        role = getattr(request.user, "role_code", "")
+        if role not in ("finance", "admin"):
+            return Response(
+                {"detail": "Синхронизация с 1С доступна только финансовому специалисту или администратору. / 仅财务专员或管理员可执行 1C 同步。"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        payment_id = request.data.get("payment_id") or request.data.get("payment")
+        if not payment_id:
+            return Response({"detail": "payment_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from .erp_1c import push_payment_to_1c
+
+        payment = (
+            Payment.objects.select_related("order", "order__buyer_company", "order__supplier_company")
+            .filter(pk=payment_id)
+            .first()
+        )
+        if payment is None:
+            return Response({"detail": "Payment not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(push_payment_to_1c(payment, actor=request.user), status=status.HTTP_200_OK)
+
+
+class PaymentGatewayWebhookAPIView(APIView):
+    """N11 — PCI-DSS HTTPS payment gateway callback endpoint with HMAC-SHA256 verification."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        from .gateway import process_gateway_webhook, verify_webhook_signature
+
+        sig_header = request.META.get("HTTP_X_PAYMENT_SIGNATURE", "")
+        raw_body = request.body or b""
+        if not verify_webhook_signature(raw_body, sig_header):
+            return Response(
+                {"detail": "Invalid or missing X-Payment-Signature."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        ip_address = (request.META.get("HTTP_X_FORWARDED_FOR") or request.META.get("REMOTE_ADDR") or "").split(",")[0].strip() or None
+        payload = request.data if isinstance(request.data, dict) else {}
+        result, http_status = process_gateway_webhook(payload, ip_address=ip_address)
+        return Response(result, status=http_status)
