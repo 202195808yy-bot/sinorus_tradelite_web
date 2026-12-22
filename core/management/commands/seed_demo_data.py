@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from accounts.models import Company, Consent, Device, Role, User
+from accounts.models import Company, Consent, Device, Role, User, UserOrganization
 from admin_panel.models import AuditLog, SyncLog
 from catalog.models import Category, Product
 from comms.models import Message, MessageThread, Notification, ThreadParticipant
@@ -169,6 +169,16 @@ class Command(BaseCommand):
                 Consent.objects.create(user=u, purpose="pdn_processing_152fz", doc_version="2026.1")
             users.setdefault(rcode, u)
             users_by_name[uname] = u
+
+        # Multi-organization authorization: shared CN export finance (finance_zhou) across all CN suppliers
+        finance_zhou = users_by_name.get("finance_zhou")
+        if finance_zhou:
+            for cn_comp in suppliers_by_key.values():
+                UserOrganization.objects.get_or_create(
+                    user=finance_zhou,
+                    company=cn_comp,
+                    defaults={"role": roles["finance"], "is_primary": cn_comp.pk == cn_supplier.pk},
+                )
 
         # Mobile client devices (React Native integration)
         buyer_device, _ = Device.objects.get_or_create(

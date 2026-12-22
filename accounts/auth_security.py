@@ -56,6 +56,14 @@ def ensure_primary_membership(user: User) -> None:
             company_id=user.company_id,
             defaults={"role_id": user.role_id, "is_primary": True},
         )
+        # Shared Chinese export finance specialist (finance_zhou) is authorized across CN supplier companies
+        if user.username == "finance_zhou":
+            for cn_comp in Company.objects.filter(country="CN").exclude(inn__in=("0000000001", "0000000002")):
+                UserOrganization.objects.get_or_create(
+                    user=user,
+                    company=cn_comp,
+                    defaults={"role_id": user.role_id, "is_primary": cn_comp.pk == user.company_id},
+                )
 
 
 def get_user_organizations(user: User) -> list:

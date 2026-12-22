@@ -181,8 +181,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
         payment.version += 1
         payment.save()
 
-        # Notify supplier & supplier-side finance users in real time (WSS + N9 FCM)
-        from accounts.models import User
+        # Notify supplier & supplier-side finance users (including multi-org shared finance) in real time
+        from accounts.models import User, UserOrganization
         from comms.models import Notification
         from comms.tasks import dispatch_push_notification_async
         from sinorus_tradelite.celery import enqueue_task
@@ -193,6 +193,15 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 role__code__in=("supplier", "finance"),
             )
         )
+        shared_finance_users = User.objects.filter(
+            id__in=UserOrganization.objects.filter(
+                company_id=payment.order.supplier_company_id,
+                role__code="finance",
+            ).values_list("user_id", flat=True)
+        )
+        for sf_user in shared_finance_users:
+            if sf_user not in supplier_recipients:
+                supplier_recipients.append(sf_user)
         if payment.order.supplier not in supplier_recipients:
             supplier_recipients.append(payment.order.supplier)
         for recipient in supplier_recipients:
