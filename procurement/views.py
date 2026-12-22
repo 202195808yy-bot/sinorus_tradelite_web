@@ -145,6 +145,43 @@ def localize_unit_for_lang(unit: str, lang: str) -> str:
     return UNIT_ZH_TO_RU.get(raw, UNIT_ZH_TO_RU.get(low, raw))
 
 
+INCOTERMS_INFO = {
+    "CIF": {
+        "zh-hans": ("CIF 到岸价", "含运费与保险，不含进口清关"),
+        "ru": ("CIF (фрахт + страховка)", "Доставка и страховка до порта, без таможни"),
+        "en": ("CIF (Cost, Insurance & Freight)", "Freight & insurance to port, excl. customs"),
+    },
+    "FOB": {
+        "zh-hans": ("FOB 离岸价", "交货至装运港船上，海运由买方承担"),
+        "ru": ("FOB (борт судна)", "Погрузка в порту отправки, фрахт покупателя"),
+        "en": ("FOB (Free On Board)", "Loaded at origin port, buyer pays freight"),
+    },
+    "EXW": {
+        "zh-hans": ("EXW 工厂交货", "买方自提，承担全部运费与清关"),
+        "ru": ("EXW (самовывоз)", "Вся логистика и таможня за счёт покупателя"),
+        "en": ("EXW (Ex Works)", "Buyer handles pickup, freight & customs"),
+    },
+    "DAP": {
+        "zh-hans": ("DAP 目的地交货", "卖方运至指定地点，买方负责清关"),
+        "ru": ("DAP (доставка до места)", "Доставка до пункта, таможня покупателя"),
+        "en": ("DAP (Delivered at Place)", "Delivered to place, buyer clears customs"),
+    },
+    "DDP": {
+        "zh-hans": ("DDP 完税后交货", "包运费、清关及关税（门到门）"),
+        "ru": ("DDP (под ключ с пошлиной)", "Доставка, таможня и пошлины продавца"),
+        "en": ("DDP (Delivered Duty Paid)", "Door-to-door incl. customs & duties"),
+    },
+}
+
+
+def _localize_incoterms(code: str, lang: str) -> tuple[str, str]:
+    key = (code or "").strip().upper()
+    entry = INCOTERMS_INFO.get(key)
+    if not entry:
+        return (key or "—", "")
+    return entry.get(lang, entry["ru"])
+
+
 def _localize_unit(unit: str, is_zh: bool) -> str:
     return localize_unit_for_lang(unit, "zh-hans" if is_zh else "ru")
 
@@ -429,7 +466,9 @@ class OfferCompareView(RoleRequiredMixin, View):
 
         for off in offers:
             off.fx_equiv = _fmt_fx_equiv(off.price, off.currency)
+            off.incoterms_label, off.incoterms_desc = _localize_incoterms(off.incoterms, lang)
         rfq_target_fx = _fmt_fx_equiv(rfq.target_price, rfq.currency)
+        rfq.incoterms_label, rfq.incoterms_desc = _localize_incoterms(rfq.incoterms, lang)
 
         if sort == "lead_days":
             offers.sort(key=lambda o: (o.lead_days, o.price))

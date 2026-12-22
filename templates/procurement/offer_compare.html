@@ -59,8 +59,8 @@
     <div class="tl-card p-3 h-100">
       <div class="small text-muted">Целевая цена / 目标价</div>
       <div class="fw-bold fs-5">{% if rfq.target_price %}{{ rfq.target_price }} {{ rfq.currency }}{% else %}—{% endif %}</div>
-      {% if rfq_target_fx %}<div class="small text-primary">{{ rfq_target_fx }}</div>{% endif %}
-      <div class="small text-muted">{% if current_lang == 'zh-hans' %}贸易术语{% else %}Incoterms{% endif %}: {{ rfq.incoterms|default:"—" }}</div>
+      {% if rfq_target_fx %}<div class="fw-semibold text-primary" style="font-size:0.9rem;">{{ rfq_target_fx }}</div>{% endif %}
+      <div class="small text-muted" title="{{ rfq.incoterms_desc }}">{% if current_lang == 'zh-hans' %}贸易术语{% else %}Incoterms{% endif %}: <span class="fw-semibold text-dark">{{ rfq.incoterms_label|default:rfq.incoterms|default:"—" }}</span></div>
     </div>
   </div>
   <div class="col-md-3">
@@ -151,15 +151,17 @@
             <div class="small text-muted">{{ off.supplier_company.name_cn }}</div>
           </td>
           <td class="fw-bold">
-            {{ off.price }} {{ off.currency }}
-            {% if off.fx_equiv %}<div class="small fw-normal text-muted">{{ off.fx_equiv }}</div>{% endif %}
+            <div>{{ off.price }} {{ off.currency }}</div>
+            {% if off.fx_equiv %}
+            <div class="mt-1"><span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold" style="font-size:0.82rem;">{{ off.fx_equiv }}</span></div>
+            {% endif %}
             {% if off.target_diff_pct is not None %}
-            <div class="small {% if off.target_diff_pct <= 0 %}text-success{% else %}text-danger{% endif %}">
+            <div class="small mt-1 {% if off.target_diff_pct <= 0 %}text-success{% else %}text-danger{% endif %}">
               {% if off.target_diff_pct > 0 %}+{% endif %}{{ off.target_diff_pct }}% к цели
             </div>
             {% endif %}
             {% if best_price and off.price == best_price %}
-            <div><span class="badge bg-success-subtle text-success border border-success-subtle">Лучшая цена / 最低价</span></div>
+            <div class="mt-1"><span class="badge bg-success-subtle text-success border border-success-subtle">Лучшая цена / 最低价</span></div>
             {% endif %}
           </td>
           <td>{{ off.moq }}</td>
@@ -175,7 +177,12 @@
             <div><span class="badge bg-primary-subtle text-primary border border-primary-subtle">Рекомендуем / 推荐</span></div>
             {% endif %}
           </td>
-          <td>{{ off.incoterms }}</td>
+          <td style="min-width:170px;">
+            <span class="badge bg-light text-dark border fw-semibold">{{ off.incoterms_label|default:off.incoterms }}</span>
+            {% if off.incoterms_desc %}
+            <div class="small text-muted mt-1" style="line-height:1.3;">{{ off.incoterms_desc }}</div>
+            {% endif %}
+          </td>
           <td>
             {{ off.valid_until }}
             {% if off.is_expired %}
