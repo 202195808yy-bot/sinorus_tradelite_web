@@ -59,6 +59,7 @@
     <div class="tl-card p-3 h-100">
       <div class="small text-muted">Целевая цена / 目标价</div>
       <div class="fw-bold fs-5">{% if rfq.target_price %}{{ rfq.target_price }} {{ rfq.currency }}{% else %}—{% endif %}</div>
+      {% if rfq_target_fx %}<div class="small text-primary">{{ rfq_target_fx }}</div>{% endif %}
       <div class="small text-muted">{% if current_lang == 'zh-hans' %}贸易术语{% else %}Incoterms{% endif %}: {{ rfq.incoterms|default:"—" }}</div>
     </div>
   </div>
@@ -103,13 +104,24 @@
   </div>
   {% endif %}
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h6 class="fw-bold mb-0">
-      {% if user_role == 'supplier' %}
-        {% if current_lang == 'zh-hans' %}本公司报价记录 ({{ offers|length }}){% elif current_lang == 'en' %}Our Company Quotes ({{ offers|length }}){% else %}Мои коммерческие предложения ({{ offers|length }}){% endif %}
-      {% else %}
-        {% if current_lang == 'zh-hans' %}供应商报价表 ({{ offers|length }}){% elif current_lang == 'en' %}Supplier Offers ({{ offers|length }}){% else %}Коммерческие предложения поставщиков ({{ offers|length }}){% endif %}
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <h6 class="fw-bold mb-0">
+        {% if user_role == 'supplier' %}
+          {% if current_lang == 'zh-hans' %}本公司报价记录 ({{ offers|length }}){% elif current_lang == 'en' %}Our Company Quotes ({{ offers|length }}){% else %}Мои коммерческие предложения ({{ offers|length }}){% endif %}
+        {% else %}
+          {% if current_lang == 'zh-hans' %}供应商报价表 ({{ offers|length }}){% elif current_lang == 'en' %}Supplier Offers ({{ offers|length }}){% else %}Коммерческие предложения поставщиков ({{ offers|length }}){% endif %}
+        {% endif %}
+      </h6>
+      {% if fx_rates %}
+      <span class="badge {% if fx_rates.is_live %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-light text-muted border{% endif %} fw-normal">
+        {% if fx_rates.is_live %}
+          {% if current_lang == 'zh-hans' %}实时汇率 ({{ fx_rates.source }}): 1 CNY = {{ fx_rates.cny_to_rub|floatformat:2 }} RUB · 1 USD = {{ fx_rates.usd_to_cny|floatformat:2 }} CNY{% elif current_lang == 'en' %}Live FX ({{ fx_rates.source }}): 1 CNY = {{ fx_rates.cny_to_rub|floatformat:2 }} RUB · 1 USD = {{ fx_rates.usd_to_cny|floatformat:2 }} CNY{% else %}Курс {{ fx_rates.source }}: 1 CNY = {{ fx_rates.cny_to_rub|floatformat:2 }} ₽ · 1 USD = {{ fx_rates.usd_to_cny|floatformat:2 }} CNY{% endif %}
+        {% else %}
+          {% if current_lang == 'zh-hans' %}参考汇率: 1 CNY ≈ {{ fx_rates.cny_to_rub|floatformat:2 }} RUB{% elif current_lang == 'en' %}Ref FX: 1 CNY ≈ {{ fx_rates.cny_to_rub|floatformat:2 }} RUB{% else %}Ориентир. курс: 1 CNY ≈ {{ fx_rates.cny_to_rub|floatformat:2 }} ₽{% endif %}
+        {% endif %}
+      </span>
       {% endif %}
-    </h6>
+    </div>
     <div class="btn-group btn-group-sm">
       <a href="?sort=price" class="btn {% if sort == 'price' or sort != 'lead_days' and sort != 'score' %}btn-primary{% else %}btn-outline-secondary{% endif %}">По цене / 按价格</a>
       <a href="?sort=lead_days" class="btn {% if sort == 'lead_days' %}btn-primary{% else %}btn-outline-secondary{% endif %}">По сроку / 按交期</a>
@@ -140,6 +152,7 @@
           </td>
           <td class="fw-bold">
             {{ off.price }} {{ off.currency }}
+            {% if off.fx_equiv %}<div class="small fw-normal text-muted">{{ off.fx_equiv }}</div>{% endif %}
             {% if off.target_diff_pct is not None %}
             <div class="small {% if off.target_diff_pct <= 0 %}text-success{% else %}text-danger{% endif %}">
               {% if off.target_diff_pct > 0 %}+{% endif %}{{ off.target_diff_pct }}% к цели

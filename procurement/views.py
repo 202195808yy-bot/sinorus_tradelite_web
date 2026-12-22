@@ -15,6 +15,7 @@ from django.views import View
 from accounts.models import User
 from catalog.models import Product
 from comms.models import Notification
+from finance.fx import get_live_fx_rates
 from comms.translator import translate_trade_message
 from core.permissions import RoleRequiredMixin, check_consent_blocked
 from orders.models import Order, OrderStage
@@ -403,6 +404,33 @@ class OfferCompareView(RoleRequiredMixin, View):
         offers = list(offers_qs)
         best_price, best_lead_days, best_score = _annotate_offers(offers, rfq, today)
 
+        fx_rates = get_live_fx_rates()
+        cny_to_rub = float(fx_rates.get("cny_to_rub") or 13.20)
+        usd_to_cny = float(fx_rates.get("usd_to_cny") or 7.20)
+        usd_to_rub = float(fx_rates.get("usd_to_rub") or 95.04)
+        lang = get_request_lang(request)
+
+        def _fmt_fx_equiv(amount_val, currency_code):
+            if not amount_val:
+                return ""
+            amt = float(amount_val)
+            cur = (currency_code or "").upper()
+            if cur == "CNY":
+                rub = round(amt * cny_to_rub)
+                return f"≈ {rub:,} ₽" if lang == "ru" else f"≈ {rub:,} RUB"
+            if cur == "RUB":
+                cny = round(amt / cny_to_rub)
+                return f"≈ ¥{cny:,} CNY"
+            if cur == "USD":
+                cny = round(amt * usd_to_cny)
+                rub = round(amt * usd_to_rub)
+                return f"≈ ¥{cny:,} / {rub:,} ₽" if lang == "ru" else f"≈ ¥{cny:,} / {rub:,} RUB"
+            return ""
+
+        for off in offers:
+            off.fx_equiv = _fmt_fx_equiv(off.price, off.currency)
+        rfq_target_fx = _fmt_fx_equiv(rfq.target_price, rfq.currency)
+
         if sort == "lead_days":
             offers.sort(key=lambda o: (o.lead_days, o.price))
         elif sort == "score":
@@ -432,6 +460,8 @@ class OfferCompareView(RoleRequiredMixin, View):
         return {
             "rfq": rfq,
             "offers": offers,
+            "fx_rates": fx_rates,
+            "rfq_target_fx": rfq_target_fx,
             "best_price": best_price,
             "best_lead_days": best_lead_days,
             "best_score": best_score,
