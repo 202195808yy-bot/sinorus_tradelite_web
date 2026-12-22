@@ -466,3 +466,31 @@ class DocumentViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_404_NOT_FOUND,
         )
+
+    @action(detail=False, methods=["post"], url_path="generate-pdf")
+    def generate_pdf(self, request):
+        """Enqueue N5 Celery async PDF trade document generation for a scoped Order."""
+        order_id = request.data.get("order_id") or request.data.get("order")
+        doc_type_code = (request.data.get("doc_type_code") or "INV").strip().upper()
+        if not order_id:
+            return Response({"detail": "order_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        order = self._scoped_orders(request.user).filter(pk=order_id).first()
+        if order is None:
+            return Response({"detail": "Order not found or not accessible."}, status=status.HTTP_404_NOT_FOUND)
+
+        from sinorus_tradelite.celery import enqueue_task
+        from .tasks import generate_order_pdf_document_async
+
+        async_res = enqueue_task(
+            generate_order_pdf_document_async,
+            order.id,
+            doc_type_code,
+            request.user.id,
+        )
+        payload = async_res.result if hasattr(async_res, "result") and isinstance(async_res.result, dict) else {
+            "status": "queued",
+            "order_id": order.id,
+            "doc_type": doc_type_code,
+        }
+        return Response(payload, status=status.HTTP_202_ACCEPTED)

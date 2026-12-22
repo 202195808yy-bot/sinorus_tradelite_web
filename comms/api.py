@@ -34,17 +34,23 @@ class MessageViewSet(viewsets.ModelViewSet):
         orig = serializer.validated_data.get("body_original", "")
         src = serializer.validated_data.get("src_lang", "ru-RU")
         dst = serializer.validated_data.get("dst_lang", "zh-CN")
-        try:
-            from .translator import translate_trade_message
-            translated = translate_trade_message(orig, src, dst)
-        except Exception:
-            prefix = "[ZH перевод]" if dst.startswith("zh") else "[RU 翻译]"
-            translated = f"{prefix} {orig}"
+        async_translate = self.request.query_params.get("async_translate", "").lower() in ("1", "true", "yes")
+
+        if async_translate:
+            translated = ""
+        else:
+            try:
+                from .translator import translate_trade_message
+                translated = translate_trade_message(orig, src, dst)
+            except Exception:
+                prefix = "[ZH перевод]" if dst.startswith("zh") else "[RU 翻译]"
+                translated = f"{prefix} {orig}"
+
         msg = serializer.save(sender=self.request.user, body_translated=translated)
         thread = msg.thread
         thread.save(update_fields=["updated_at"])
         other_users = thread.participants.exclude(pk=self.request.user.pk)
-        Notification.objects.bulk_create(
+        notifications = Notification.objects.bulk_create(
             [
                 Notification(
                     user=recipient,
@@ -56,9 +62,15 @@ class MessageViewSet(viewsets.ModelViewSet):
                 for recipient in other_users
             ]
         )
+        from sinorus_tradelite.celery import enqueue_task
+        from .tasks import dispatch_push_notification_async, translate_message_async
         from .ws import broadcast_new_message
 
         broadcast_new_message(msg)
+        if async_translate:
+            enqueue_task(translate_message_async, msg.id)
+        for notif in notifications:
+            enqueue_task(dispatch_push_notification_async, notif.id)
 
 
 class NotificationSerializer(serializers.ModelSerializer):

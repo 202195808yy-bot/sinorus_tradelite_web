@@ -1,20 +1,24 @@
-"""Live cross-border FX rate service (CNY / RUB / USD) with 1-hour in-memory cache.
+"""Live cross-border FX rate service (CNY / RUB / USD) with 1-hour Redis cache (N7).
 
-Primary source: Central Bank of Russia (CBR) daily JSON feed.
+Primary source: Central Bank of Russia (CBR) daily JSON feed (N13).
 Secondary source: open.er-api.com free exchange rate feed.
-Offline fallback: static reference rates so procurement flows never break.
+Cache layer: Django cache framework (N7 Redis 7 in Docker/production, LocMemCache locally)
+with 3600s TTL so all N4 gunicorn workers and N5 Celery workers share the same FX snapshot.
+Offline fallback: stale cached snapshot or static reference rates so procurement flows never break.
 """
 from __future__ import annotations
 
 import json
-import time
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-_CACHE_TTL_SECONDS = 3600
-_cache_payload: dict[str, Any] | None = None
-_cache_expires_at: float = 0.0
+from django.core.cache import cache
+
+FX_CACHE_KEY = "fx:rates:cny"
+FX_STALE_CACHE_KEY = "fx:rates:cny:stale"
+FX_CACHE_TTL_SECONDS = 3600       # 1 hour (matches Deployment Diagram N7)
+FX_STALE_TTL_SECONDS = 86400      # 24 hours stale fallback
 
 _FALLBACK_RATES: dict[str, Any] = {
     "base": "CNY",
@@ -87,19 +91,20 @@ def _fetch_from_er_api() -> dict[str, Any] | None:
 
 
 def get_live_fx_rates(force_refresh: bool = False) -> dict[str, Any]:
-    global _cache_payload, _cache_expires_at
-    now = time.time()
-    if not force_refresh and _cache_payload is not None and now < _cache_expires_at:
-        return _cache_payload
+    if not force_refresh:
+        cached = cache.get(FX_CACHE_KEY)
+        if cached is not None:
+            return cached
 
     payload = _fetch_from_cbr() or _fetch_from_er_api()
     if payload is not None:
-        _cache_payload = payload
-        _cache_expires_at = now + _CACHE_TTL_SECONDS
+        cache.set(FX_CACHE_KEY, payload, timeout=FX_CACHE_TTL_SECONDS)
+        cache.set(FX_STALE_CACHE_KEY, payload, timeout=FX_STALE_TTL_SECONDS)
         return payload
 
-    if _cache_payload is not None:
-        return _cache_payload
+    stale = cache.get(FX_STALE_CACHE_KEY)
+    if stale is not None:
+        return stale
 
     fallback = dict(_FALLBACK_RATES)
     fallback["updated_at"] = datetime.now(timezone.utc).isoformat()

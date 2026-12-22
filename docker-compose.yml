@@ -13,6 +13,22 @@ services:
     networks:
       - tradelite_net
 
+  # N7 — Redis 7 (session cache, 1h FX rate cache, Celery broker & result backend, RESP :6379)
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - tradelite_net
+
   # N4 — Django 5 + DRF + ASGI WebSocket (gunicorn + uvicorn worker on internal port 8000)
   web:
     build: .
@@ -22,14 +38,49 @@ services:
       PORT: "8000"
       USE_POSTGRES: "True"
       POSTGRES_HOST: db
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/2"
+      CELERY_TASK_ALWAYS_EAGER: "False"
     expose:
       - "8000"
     ports:
       - "8000:8000"
     volumes:
       - staticfiles:/app/staticfiles
+      - mediafiles:/app/media
     depends_on:
-      - db
+      db:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    networks:
+      - tradelite_net
+
+  # N5 — Celery Async Worker (bilingual translation, PDF generation, push notifications)
+  celery_worker:
+    build: .
+    command: >
+      celery -A sinorus_tradelite worker
+      --loglevel=info
+      --concurrency=4
+      --queues=default,translation,documents,notifications
+    env_file:
+      - .env.example
+    environment:
+      USE_POSTGRES: "True"
+      POSTGRES_HOST: db
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/2"
+      CELERY_TASK_ALWAYS_EAGER: "False"
+    volumes:
+      - mediafiles:/app/media
+    depends_on:
+      db:
+        condition: service_started
+      redis:
+        condition: service_healthy
     networks:
       - tradelite_net
 
@@ -52,7 +103,9 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
   staticfiles:
+  mediafiles:
   nginx_certs:
 
 networks:

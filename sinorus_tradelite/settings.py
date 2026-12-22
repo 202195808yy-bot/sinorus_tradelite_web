@@ -205,3 +205,67 @@ if not CSRF_TRUSTED_ORIGINS:
         else:
             CSRF_TRUSTED_ORIGINS.append(f"{_https}{_h}")
             CSRF_TRUSTED_ORIGINS.append(f"{_http}{_h}:8000")
+
+# ---------------------------------------------------------------------------
+# N7 — Redis 7 Cache & Session Backend (RESP :6379)
+# Uses Django 5 native RedisCache when REDIS_URL is set and `redis` is installed;
+# falls back cleanly to LocMemCache for lightweight local/test runs.
+# ---------------------------------------------------------------------------
+import importlib.util as _importlib_util
+
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+_HAS_REDIS_PKG = bool(_importlib_util.find_spec("redis"))
+
+
+def build_cache_config(redis_url: str = REDIS_URL, has_redis_pkg: bool = _HAS_REDIS_PKG) -> dict:
+    if redis_url and has_redis_pkg:
+        return {
+            "default": {
+                "BACKEND": "django.core.cache.backends.redis.RedisCache",
+                "LOCATION": redis_url,
+                "KEY_PREFIX": "tradelite",
+                "TIMEOUT": 3600,
+            }
+        }
+    return {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "sinorus-tradelite-local-cache",
+            "KEY_PREFIX": "tradelite",
+            "TIMEOUT": 3600,
+        }
+    }
+
+
+CACHES = build_cache_config()
+
+if REDIS_URL and _HAS_REDIS_PKG:
+    SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+    SESSION_CACHE_ALIAS = "default"
+
+# ---------------------------------------------------------------------------
+# N5 — Celery 5 Async Task Queue (Broker & Result Backend on N7 Redis 7)
+# Queues: default, translation, documents, notifications
+# ---------------------------------------------------------------------------
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL or "redis://127.0.0.1:6379/1")
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", REDIS_URL or "redis://127.0.0.1:6379/2")
+CELERY_TASK_ALWAYS_EAGER = os.getenv(
+    "CELERY_TASK_ALWAYS_EAGER",
+    "False" if (REDIS_URL and _HAS_REDIS_PKG) else "True",
+).lower() == "true"
+CELERY_TASK_EAGER_PROPAGATES = True
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ACKS_LATE = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_DEFAULT_RETRY_DELAY = 15
+CELERY_TASK_MAX_RETRIES = 3
+CELERY_TASK_ROUTES = {
+    "comms.tasks.translate_message_async": {"queue": "translation"},
+    "comms.tasks.dispatch_push_notification_async": {"queue": "notifications"},
+    "documents.tasks.generate_order_pdf_document_async": {"queue": "documents"},
+    "finance.tasks.refresh_fx_rates_cache_async": {"queue": "default"},
+}
+
