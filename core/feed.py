@@ -29,6 +29,7 @@ STAGE_STATUS_LABELS = {
 }
 PAYMENT_STATUS_LABELS = {
     "pending": ("待付款", "Ожидает оплаты", "pending"),
+    "submitted": ("已提交待核销", "Оплата отправлена", "payment submitted"),
     "partial": ("部分到账", "Частично оплачен", "partial"),
     "confirmed": ("已确认", "Подтверждён", "confirmed"),
     "disputed": ("争议", "Спор", "disputed"),
