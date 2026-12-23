@@ -105,6 +105,14 @@ class OrderViewSet(viewsets.ModelViewSet):
                 return qs.filter(Q(buyer_company__country="RU") | Q(supplier_company__country="RU"))
         return qs
 
+    def list(self, request, *args, **kwargs):
+        # Backfill legacy Web-created signed orders stuck in 'created' status
+        Order.objects.filter(
+            status=Order.Status.CREATED,
+            signed_at__isnull=False,
+        ).update(status=Order.Status.IN_PROGRESS)
+        return super().list(request, *args, **kwargs)
+
     @action(detail=True, methods=["post"])
     def sign(self, request, pk=None):
         order = self.get_object()

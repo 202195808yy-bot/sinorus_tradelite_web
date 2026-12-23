@@ -591,6 +591,7 @@ class OfferCompareView(RoleRequiredMixin, View):
                 supplier_company=offer.supplier_company,
                 total_amount=offer.price,
                 currency=offer.currency,
+                status=Order.Status.IN_PROGRESS,
                 signed_at=timezone.now(),
             )
             today = timezone.localdate()
