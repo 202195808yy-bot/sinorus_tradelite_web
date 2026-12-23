@@ -111,6 +111,20 @@ class OrderViewSet(viewsets.ModelViewSet):
             status=Order.Status.CREATED,
             signed_at__isnull=False,
         ).update(status=Order.Status.IN_PROGRESS)
+        # Backfill orders that completed DELIVERED (6/7) but have not yet completed SETTLED (7/7)
+        delivered_ids = (
+            OrderStage.objects.filter(
+                stage_code="DELIVERED",
+                status=OrderStage.Status.COMPLETED,
+                order__status=Order.Status.IN_PROGRESS,
+            )
+            .exclude(
+                order__stages__stage_code="SETTLED",
+                order__stages__status=OrderStage.Status.COMPLETED,
+            )
+            .values_list("order_id", flat=True)
+        )
+        Order.objects.filter(id__in=delivered_ids).update(status=Order.Status.DELIVERED)
         return super().list(request, *args, **kwargs)
 
     @action(detail=True, methods=["post"])
@@ -229,7 +243,14 @@ class OrderViewSet(viewsets.ModelViewSet):
         )
 
         remaining = order.stages.exclude(status=OrderStage.Status.COMPLETED).count()
-        new_status = Order.Status.COMPLETED if remaining == 0 else Order.Status.IN_PROGRESS
+        if remaining == 0:
+            new_status = Order.Status.COMPLETED
+        elif stage.stage_code == "DELIVERED" or order.stages.filter(
+            stage_code="DELIVERED", status=OrderStage.Status.COMPLETED
+        ).exists():
+            new_status = Order.Status.DELIVERED
+        else:
+            new_status = Order.Status.IN_PROGRESS
         if order.status != new_status:
             order.status = new_status
             order.version += 1
