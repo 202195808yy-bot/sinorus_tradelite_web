@@ -105,26 +105,30 @@ class OrderViewSet(viewsets.ModelViewSet):
                 return qs.filter(Q(buyer_company__country="RU") | Q(supplier_company__country="RU"))
         return qs
 
+    @staticmethod
+    def _derive_order_status(order: Order) -> str:
+        if order.status in (Order.Status.CANCELLED, Order.Status.DISPUTED):
+            return order.status
+        stages = list(order.stages.all())
+        done = {s.stage_code for s in stages if s.status == OrderStage.Status.COMPLETED}
+        if stages and len(done) == len(stages) or "SETTLED" in done:
+            return Order.Status.COMPLETED
+        if "DELIVERED" in done:
+            return Order.Status.DELIVERED
+        if "CUSTOMS" in done:
+            return Order.Status.CUSTOMS
+        if "DISPATCHED" in done:
+            return Order.Status.SHIPPED
+        if order.signed_at or done:
+            return Order.Status.IN_PROGRESS
+        return Order.Status.CREATED
+
     def list(self, request, *args, **kwargs):
-        # Backfill legacy Web-created signed orders stuck in 'created' status
-        Order.objects.filter(
-            status=Order.Status.CREATED,
-            signed_at__isnull=False,
-        ).update(status=Order.Status.IN_PROGRESS)
-        # Backfill orders that completed DELIVERED (6/7) but have not yet completed SETTLED (7/7)
-        delivered_ids = (
-            OrderStage.objects.filter(
-                stage_code="DELIVERED",
-                status=OrderStage.Status.COMPLETED,
-                order__status=Order.Status.IN_PROGRESS,
-            )
-            .exclude(
-                order__stages__stage_code="SETTLED",
-                order__stages__status=OrderStage.Status.COMPLETED,
-            )
-            .values_list("order_id", flat=True)
-        )
-        Order.objects.filter(id__in=delivered_ids).update(status=Order.Status.DELIVERED)
+        # Sync order statuses with completed stage progression (created -> in_progress -> shipped -> customs -> delivered -> completed)
+        for ord_obj in self.get_queryset().exclude(status__in=(Order.Status.COMPLETED, Order.Status.CANCELLED, Order.Status.DISPUTED)):
+            expected = self._derive_order_status(ord_obj)
+            if ord_obj.status != expected:
+                Order.objects.filter(pk=ord_obj.pk).update(status=expected)
         return super().list(request, *args, **kwargs)
 
     @action(detail=True, methods=["post"])
@@ -242,15 +246,7 @@ class OrderViewSet(viewsets.ModelViewSet):
             },
         )
 
-        remaining = order.stages.exclude(status=OrderStage.Status.COMPLETED).count()
-        if remaining == 0:
-            new_status = Order.Status.COMPLETED
-        elif stage.stage_code == "DELIVERED" or order.stages.filter(
-            stage_code="DELIVERED", status=OrderStage.Status.COMPLETED
-        ).exists():
-            new_status = Order.Status.DELIVERED
-        else:
-            new_status = Order.Status.IN_PROGRESS
+        new_status = self._derive_order_status(order)
         if order.status != new_status:
             order.status = new_status
             order.version += 1
