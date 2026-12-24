@@ -279,6 +279,19 @@ class IncidentViewSet(viewsets.ModelViewSet):
         if role not in ("buyer", "supplier", "logistics", "customs", "admin"):
             raise PermissionDenied("Your role cannot report order incidents.")
         inc = serializer.save(reporter=self.request.user, status="open")
+        photo_file = self.request.FILES.get("photo_file")
+        if photo_file is not None:
+            from catalog.models import UploadedImage
+            raw_bytes = photo_file.read()
+            img = UploadedImage.objects.create(
+                filename=getattr(photo_file, "name", f"inc_{inc.pk}.jpg")[:255],
+                content_type=getattr(photo_file, "content_type", "image/jpeg") or "image/jpeg",
+                data=raw_bytes,
+                size_bytes=len(raw_bytes),
+                uploaded_by=self.request.user,
+            )
+            inc.photo_url = self.request.build_absolute_uri(f"/media/db/{img.pk}/")
+            inc.save(update_fields=["photo_url"])
         affected_item = (self.request.data.get("affected_item") or "").strip()
         AuditLog.objects.create(
             actor=self.request.user,
@@ -301,3 +314,51 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 title=f"Инцидент по заказу {inc.order.number} / 订单异常预警：{inc.order.number}",
                 body=f"{inc.incident_type}: {inc.description[:120]}" + (f" [{affected_item}]" if affected_item else ""),
             )
+
+    @action(detail=True, methods=["post"], url_path="status")
+    def update_status(self, request, pk=None):
+        """Transition an incident: open -> in_progress -> resolved with audit trail and party notification."""
+        role = getattr(request.user, "role_code", "")
+        if role not in ("buyer", "supplier", "logistics", "customs", "admin"):
+            raise PermissionDenied("Your role cannot update incident status.")
+        inc = self.get_object()
+        new_status = (request.data.get("status") or "").strip().lower()
+        if new_status not in ("in_progress", "resolved"):
+            return Response(
+                {"detail": "Invalid status. Expected 'in_progress' or 'resolved'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        resolution_note = (request.data.get("resolution_note") or "").strip()
+        inc.status = new_status
+        if new_status == "resolved":
+            inc.resolved_at = timezone.now()
+            if resolution_note and resolution_note not in inc.description:
+                inc.description = f"{inc.description}\n[结论] {resolution_note}".strip()
+        inc.save()
+
+        AuditLog.objects.create(
+            actor=request.user,
+            action="incident_status_updated",
+            target_model="Order",
+            target_id=inc.order_id,
+            details={
+                "incident_id": inc.pk,
+                "order_number": inc.order.number,
+                "status": new_status,
+                "resolution_note": resolution_note,
+            },
+        )
+        recipients = {inc.order.buyer, inc.order.supplier, inc.reporter} - {request.user, None}
+        for recipient in recipients:
+            Notification.objects.create(
+                user=recipient,
+                order=inc.order,
+                ntype="incident",
+                title=(
+                    f"Инцидент решён: {inc.order.number} / 异常已解决：{inc.order.number}"
+                    if new_status == "resolved"
+                    else f"Инцидент в работе: {inc.order.number} / 异常协商处理中：{inc.order.number}"
+                ),
+                body=resolution_note or inc.description[:120],
+            )
+        return Response(IncidentSerializer(inc).data)
