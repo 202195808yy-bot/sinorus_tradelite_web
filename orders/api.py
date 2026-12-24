@@ -328,6 +328,10 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 {"detail": "Invalid status. Expected 'in_progress' or 'resolved'."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if new_status == "resolved" and role not in ("buyer", "admin"):
+            raise PermissionDenied(
+                "Только покупатель (R1) или администратор (R6) может закрыть инцидент. / 仅买方 (R1) 或平台管理员 (R6) 可确认结案。"
+            )
         resolution_note = (request.data.get("resolution_note") or "").strip()
         inc.status = new_status
         if new_status == "resolved":
