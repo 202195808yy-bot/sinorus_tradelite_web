@@ -23,15 +23,37 @@ venv.bak/
 .env.local
 .env.*.local
 
-# IDE
+# IDE & Editor caches
 .vscode/
+.idea/
+Microsoft/
 *.swp
 *.swo
 *~
 
+# Test & coverage caches
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local course reports & office exports
+*.docx
+*.doc
+*.pdf
+*.pptx
+*.ppt
+~$*
+
+# Local archives
+*.zip
+*.7z
+*.tar.gz
+
 # OS
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Logs
 *.log
