@@ -45,6 +45,8 @@ class DocumentSerializer(serializers.ModelSerializer):
         )
 
     def get_download_url(self, obj):
+        if obj.file_url and obj.file_url.startswith(("http://", "https://")):
+            return obj.file_url
         if obj.file:
             request = self.context.get("request")
             url = obj.file.url
@@ -178,7 +180,10 @@ class DocumentViewSet(viewsets.ModelViewSet):
             )
 
         uploaded_file = request.FILES.get("file")
+        local_file_to_save = None
         if uploaded_file is not None:
+            from core.gcs import upload_bytes_to_gcs
+
             raw_bytes = uploaded_file.read()
             if not raw_bytes:
                 return Response(
@@ -188,7 +193,18 @@ class DocumentViewSet(viewsets.ModelViewSet):
             uploaded_file.seek(0)
             file_hash = hashlib.sha256(raw_bytes).hexdigest()
             size_kb = max(1, (len(raw_bytes) + 1023) // 1024)
-            file_url = uploaded_file.name
+            gcs_url = upload_bytes_to_gcs(
+                raw_bytes,
+                folder=f"documents/{order.number}",
+                filename=uploaded_file.name,
+                content_type=getattr(uploaded_file, "content_type", "") or "application/octet-stream",
+            )
+            if gcs_url:
+                file_url = gcs_url
+                local_file_to_save = ""
+            else:
+                file_url = uploaded_file.name
+                local_file_to_save = uploaded_file
         else:
             raw_url = (request.data.get("file_url") or "").strip()
             if not raw_url.startswith(("http://", "https://")):
@@ -230,8 +246,8 @@ class DocumentViewSet(viewsets.ModelViewSet):
 
         existing = same_type_qs.first()
         if existing:
-            if uploaded_file is not None:
-                existing.file = uploaded_file
+            if local_file_to_save is not None:
+                existing.file = local_file_to_save
             existing.file_url = file_url
             existing.file_hash = file_hash
             existing.size_kb = size_kb
@@ -242,7 +258,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
             existing.verified_by = None
             existing.verified_at = None
             existing.save()
-            if existing.file:
+            if existing.file and not existing.file_url.startswith(("http://", "https://")):
                 existing.file_url = existing.file.url
                 existing.save(update_fields=["file_url"])
             same_type_qs.exclude(pk=existing.pk).delete()
@@ -254,7 +270,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         doc = Document.objects.create(
             order=order,
             doc_type=doc_type,
-            file=uploaded_file if uploaded_file is not None else "",
+            file=local_file_to_save if local_file_to_save else "",
             file_url=file_url,
             file_hash=file_hash,
             size_kb=size_kb,
@@ -262,7 +278,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
             expires_at=expires_at,
             uploaded_by=request.user,
         )
-        if doc.file:
+        if doc.file and not doc.file_url.startswith(("http://", "https://")):
             doc.file_url = doc.file.url
             doc.save(update_fields=["file_url"])
 

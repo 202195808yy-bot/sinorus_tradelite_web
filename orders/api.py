@@ -282,15 +282,28 @@ class IncidentViewSet(viewsets.ModelViewSet):
         photo_file = self.request.FILES.get("photo_file")
         if photo_file is not None:
             from catalog.models import UploadedImage
+            from core.gcs import upload_bytes_to_gcs
+
             raw_bytes = photo_file.read()
-            img = UploadedImage.objects.create(
-                filename=getattr(photo_file, "name", f"inc_{inc.pk}.jpg")[:255],
-                content_type=getattr(photo_file, "content_type", "image/jpeg") or "image/jpeg",
-                data=raw_bytes,
-                size_bytes=len(raw_bytes),
-                uploaded_by=self.request.user,
+            filename = getattr(photo_file, "name", f"inc_{inc.pk}.jpg")[:255]
+            content_type = getattr(photo_file, "content_type", "image/jpeg") or "image/jpeg"
+            gcs_url = upload_bytes_to_gcs(
+                raw_bytes,
+                folder="incident_photos",
+                filename=filename,
+                content_type=content_type,
             )
-            inc.photo_url = self.request.build_absolute_uri(f"/media/db/{img.pk}/")
+            if gcs_url:
+                inc.photo_url = gcs_url
+            else:
+                img = UploadedImage.objects.create(
+                    filename=filename,
+                    content_type=content_type,
+                    data=raw_bytes,
+                    size_bytes=len(raw_bytes),
+                    uploaded_by=self.request.user,
+                )
+                inc.photo_url = self.request.build_absolute_uri(f"/media/db/{img.pk}/")
             inc.save(update_fields=["photo_url"])
         affected_item = (self.request.data.get("affected_item") or "").strip()
         AuditLog.objects.create(
