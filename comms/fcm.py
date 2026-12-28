@@ -83,6 +83,9 @@ def build_fcm_v1_payload(notification: Any, *, token: str | None = None, topic: 
             "notification": {
                 "channel_id": ANDROID_CHANNEL_ID,
                 "sound": "default",
+                "visibility": "PUBLIC",
+                "notification_priority": "PRIORITY_MAX",
+                "default_vibrate_timings": True,
             },
         },
     }
@@ -141,11 +144,13 @@ def send_fcm_notification(notification: Any) -> dict[str, Any]:
 
     if not devices:
         payload = build_fcm_v1_payload(notification, topic=f"user_{notification.user_id}")
-        status_code, _body = _post_fcm_v1(endpoint_url, access_token, payload)
+        status_code, resp_body = _post_fcm_v1(endpoint_url, access_token, payload)
         if 200 <= status_code < 300:
             delivered = 1
+            logger.info("FCM topic push delivered: notif=%s topic=user_%s status=%s", notification.id, notification.user_id, status_code)
         else:
             failed = 1
+            logger.warning("FCM topic push failed: notif=%s topic=user_%s status=%s body=%s", notification.id, notification.user_id, status_code, resp_body[:300])
         return {
             "configured": True,
             "mode": "topic",
@@ -161,12 +166,20 @@ def send_fcm_notification(notification: Any) -> dict[str, Any]:
             delivered += 1
         else:
             failed += 1
+            logger.warning("FCM device push failed: notif=%s device=%s status=%s body=%s", notification.id, device.id, status_code, resp_body[:300])
             if status_code in (400, 404) and ("UNREGISTERED" in resp_body or "INVALID_ARGUMENT" in resp_body or status_code == 404):
                 logger.info("Pruning stale FCM push_token on device %s (HTTP %s)", device.id, status_code)
                 device.push_token = None
                 device.save(update_fields=["push_token"])
                 pruned_tokens += 1
 
+    logger.info(
+        "FCM device push summary: notif=%s delivered=%s failed=%s pruned=%s",
+        notification.id,
+        delivered,
+        failed,
+        pruned_tokens,
+    )
     return {
         "configured": True,
         "mode": "device_tokens",
