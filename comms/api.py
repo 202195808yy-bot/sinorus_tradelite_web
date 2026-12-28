@@ -46,9 +46,16 @@ class MessageViewSet(viewsets.ModelViewSet):
                 prefix = "[ZH перевод]" if dst.startswith("zh") else "[RU 翻译]"
                 translated = f"{prefix} {orig}"
 
+        from .models import ThreadParticipant
+
         msg = serializer.save(sender=self.request.user, body_translated=translated)
         thread = msg.thread
         thread.save(update_fields=["updated_at"])
+        ThreadParticipant.objects.get_or_create(thread=thread, user=self.request.user)
+        order = thread.order
+        for party in (getattr(order, "buyer", None), getattr(order, "supplier", None)):
+            if party is not None:
+                ThreadParticipant.objects.get_or_create(thread=thread, user=party)
         other_users = thread.participants.exclude(pk=self.request.user.pk)
         notifications = Notification.objects.bulk_create(
             [

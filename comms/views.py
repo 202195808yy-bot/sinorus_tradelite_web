@@ -137,7 +137,7 @@ class DealChatView(LoginRequiredMixin, View):
 
             # Notify other thread participants
             other_users = thread.participants.exclude(pk=request.user.pk)
-            Notification.objects.bulk_create(
+            created_notifs = Notification.objects.bulk_create(
                 [
                     Notification(
                         user=recipient,
@@ -149,6 +149,27 @@ class DealChatView(LoginRequiredMixin, View):
                     for recipient in other_users
                 ]
             )
+            notif_ids = [n.id for n in created_notifs if n.id]
+
+            def _dispatch_realtime() -> None:
+                import logging
+
+                from sinorus_tradelite.celery import enqueue_task
+                from .tasks import dispatch_push_notification_async
+                from .ws import broadcast_new_message
+
+                _log = logging.getLogger(__name__)
+                try:
+                    broadcast_new_message(msg)
+                except Exception:
+                    _log.warning("Web chat WSS broadcast failed for msg %s", msg.pk, exc_info=True)
+                for nid in notif_ids:
+                    try:
+                        enqueue_task(dispatch_push_notification_async, nid)
+                    except Exception:
+                        _log.warning("Web chat FCM dispatch failed for notification %s", nid, exc_info=True)
+
+            transaction.on_commit(_dispatch_realtime)
             messages.success(request, "Сообщение отправлено с автоматическим переводом. / 双语消息已发送。")
             return redirect("orders:chat", pk=order.pk)
 
