@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Company, Role, User
+from logistics.models import Shipment
 from orders.models import Incident, Order, OrderStage
 from procurement.models import Offer, Request
 
@@ -61,7 +62,7 @@ def order_env(db):
         status=Order.Status.CREATED,
     )
     stages = {}
-    for idx, code in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED"]):
+    for idx, code in enumerate(["RFQ_CONFIRMED", "PRODUCTION", "PACKAGING", "DISPATCHED", "CUSTOMS", "DELIVERED", "SETTLED"]):
         stages[code] = OrderStage.objects.create(
             order=order,
             stage_code=code,
@@ -88,8 +89,9 @@ def test_order_stage_progression_syncs_status_and_rbac(client, order_env):
     client.force_login(order_env["buyer"])
     assert client.post(detail_url, {"action": "update_stage", "stage_id": stages["PRODUCTION"].pk}).status_code == 403
 
-    # Supplier marks PRODUCTION completed -> order status becomes IN_PROGRESS
+    # Supplier completes RFQ_CONFIRMED then PRODUCTION -> order status becomes IN_PROGRESS
     client.force_login(order_env["supplier"])
+    assert client.post(detail_url, {"action": "update_stage", "stage_id": stages["RFQ_CONFIRMED"].pk, "stage_status": "completed"}).status_code == 302
     resp = client.post(detail_url, {"action": "update_stage", "stage_id": stages["PRODUCTION"].pk, "stage_status": "completed"})
     assert resp.status_code == 302
     order.refresh_from_db()
@@ -97,6 +99,10 @@ def test_order_stage_progression_syncs_status_and_rbac(client, order_env):
     assert order.status == Order.Status.IN_PROGRESS
     assert stages["PRODUCTION"].actual_date is not None
     assert stages["PRODUCTION"].version == 2
+
+    # Supplier completes PACKAGING and registers shipment before DISPATCHED
+    assert client.post(detail_url, {"action": "update_stage", "stage_id": stages["PACKAGING"].pk, "stage_status": "completed"}).status_code == 302
+    Shipment.objects.create(order=order, number="PL-ORD-9001", carrier=order.supplier_company, created_by=order_env["logistics"])
 
     # Logistics marks DISPATCHED completed -> order status becomes SHIPPED
     client.force_login(order_env["logistics"])

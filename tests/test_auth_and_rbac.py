@@ -137,12 +137,12 @@ def test_profile_update(client, role_users):
     [
         ("admin_panel:users", {Role.Code.ADMIN}),
         ("admin_panel:dictionaries", {Role.Code.ADMIN}),
-        ("procurement:create", {Role.Code.BUYER, Role.Code.ADMIN}),
-        ("catalog:create", {Role.Code.SUPPLIER, Role.Code.ADMIN}),
+        ("procurement:create", {Role.Code.BUYER}),
+        ("catalog:create", {Role.Code.SUPPLIER}),
         ("finance:payments", {Role.Code.BUYER, Role.Code.SUPPLIER, Role.Code.FINANCE, Role.Code.ADMIN}),
         ("finance:analytics", {Role.Code.BUYER, Role.Code.SUPPLIER, Role.Code.FINANCE, Role.Code.ADMIN}),
-        ("catalog:list", {Role.Code.BUYER, Role.Code.SUPPLIER, Role.Code.FINANCE, Role.Code.ADMIN}),
-        ("logistics:list", {r[0] for r in ALL_ROLES}),
+        ("catalog:list", {Role.Code.BUYER, Role.Code.SUPPLIER, Role.Code.ADMIN}),
+        ("logistics:list", {Role.Code.BUYER, Role.Code.SUPPLIER, Role.Code.LOGISTICS, Role.Code.CUSTOMS, Role.Code.ADMIN}),
     ],
 )
 def test_rbac_mixin_matrix_returns_403_on_unauthorized(client, role_users, url_name, allowed_roles):

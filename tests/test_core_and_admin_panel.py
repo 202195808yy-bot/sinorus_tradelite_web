@@ -53,21 +53,21 @@ def test_dashboard_and_role_aware_global_search(client, control_env):
 
     s_buyer = client.get(reverse("core:search"), {"q": "XYZ"})
     assert s_buyer.status_code == 200
-    assert s_buyer.context["orders"].count() == 1
-    assert s_buyer.context["shipments"].count() == 1
-    assert s_buyer.context["rfqs"].count() == 1
-    assert s_buyer.context["products"].count() == 1
-    assert s_buyer.context["payments"].count() == 1
+    assert len(s_buyer.context["orders"]) == 1
+    assert len(s_buyer.context["shipments"]) == 1
+    assert len(s_buyer.context["rfqs"]) == 1
+    assert len(s_buyer.context["products"]) == 1
+    assert len(s_buyer.context["payments"]) == 1
 
     # Logistics search only returns orders & shipments (commercial modules hidden)
     client.force_login(control_env["logistics"])
     s_log = client.get(reverse("core:search"), {"q": "XYZ"})
     assert s_log.status_code == 200
-    assert s_log.context["orders"].count() == 1
-    assert s_log.context["shipments"].count() == 1
-    assert s_log.context["rfqs"].count() == 0
-    assert s_log.context["products"].count() == 0
-    assert s_log.context["payments"].count() == 0
+    assert len(s_log.context["orders"]) == 1
+    assert len(s_log.context["shipments"]) == 1
+    assert len(s_log.context["rfqs"]) == 0
+    assert len(s_log.context["products"]) == 0
+    assert len(s_log.context["payments"]) == 0
 
 
 @pytest.mark.django_db

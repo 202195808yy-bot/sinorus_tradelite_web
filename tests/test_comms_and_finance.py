@@ -66,8 +66,8 @@ def test_bilingual_chat_and_task_notifications(client, collab_env):
     assert notif.is_read
 
     # Create 2 more unread notifications and test mark_all_read
-    Notification.objects.create(user=supplier, order=order, title="T1", body="B1")
-    Notification.objects.create(user=supplier, order=order, title="T2", body="B2")
+    Notification.objects.create(user=supplier, order=order, ntype="new_message", title="T1", body="B1")
+    Notification.objects.create(user=supplier, order=order, ntype="new_message", title="T2", body="B2")
     assert client.post(tasks_url, {"action": "mark_all_read"}).status_code == 302
     assert Notification.objects.filter(user=supplier, is_read=False).count() == 0
 

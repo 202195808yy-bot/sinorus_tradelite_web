@@ -127,7 +127,7 @@ def _call_mymemory(text: str, src_lang: str, dst_lang: str, timeout: float) -> s
 
 
 def _call_libretranslate(text: str, src_lang: str, dst_lang: str, timeout: float) -> str | None:
-    url = os.getenv("TRANSLATION_API_URL", "https://libretranslate.com/translate").strip()
+    url = (os.getenv("TRANSLATION_API_URL") or "").strip() or "https://libretranslate.com/translate"
     payload = {
         "q": text,
         "source": _norm_lang(src_lang, "libretranslate"),
@@ -153,10 +153,10 @@ def _call_deepl(text: str, src_lang: str, dst_lang: str, timeout: float) -> str 
     api_key = os.getenv("TRANSLATION_API_KEY", "").strip()
     if not api_key:
         return None
-    base_url = os.getenv(
-        "TRANSLATION_API_URL",
-        "https://api-free.deepl.com/v2/translate" if api_key.endswith(":fx") else "https://api.deepl.com/v2/translate",
-    ).strip()
+    default_url = (
+        "https://api-free.deepl.com/v2/translate" if api_key.endswith(":fx") else "https://api.deepl.com/v2/translate"
+    )
+    base_url = (os.getenv("TRANSLATION_API_URL") or "").strip() or default_url
     form_data = urllib.parse.urlencode(
         {
             "text": text,

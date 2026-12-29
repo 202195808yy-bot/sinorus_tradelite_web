@@ -83,13 +83,13 @@ def test_m0_global_search_documents_and_scope_filter(client, m0_env):
     resp = client.get(reverse("core:search"), {"q": "CERT-EAC", "scope": "documents"})
     assert resp.status_code == 200
     assert resp.context["scope"] == "documents"
-    assert resp.context["documents"].count() == 1
-    assert resp.context["orders"].count() == 0
+    assert len(resp.context["documents"]) == 1
+    assert len(resp.context["orders"]) == 0
 
     # Company scoping prevents Buyer A from seeing Company B's order ORD-M0-B
     resp_b = client.get(reverse("core:search"), {"q": "ORD-M0-B"})
     assert resp_b.status_code == 200
-    assert resp_b.context["orders"].count() == 0
+    assert len(resp_b.context["orders"]) == 0
 
 
 @pytest.mark.django_db

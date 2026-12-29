@@ -44,7 +44,7 @@ def test_catalog_crud_filter_and_ownership(client, presales_env):
     # Supplier 1 creates product cleanly
     ok = client.post(
         reverse("catalog:create"),
-        {"category": cat.pk, "title_ru": "Хлопковая ткань", "title_cn": "纯棉面料", "hs_code": "5208110000", "unit": "м", "moq": "100.000"},
+        {"category": cat.pk, "title_ru": "Хлопковая ткань", "title_cn": "纯棉面料", "hs_code": "5208110000", "unit": "м", "moq": "100.000", "ref_currency": "CNY"},
     )
     assert ok.status_code == 302
     product = Product.objects.get(hs_code="5208110000")
@@ -139,13 +139,13 @@ def test_rfq_offer_compare_and_order_conversion(client, presales_env):
     cheapest = Offer.objects.get(request=rfq, price=Decimal("47500.00"))
     other = Offer.objects.get(request=rfq, price=Decimal("51000.00"))
 
-    # Buyer accepts cheapest offer -> creates Order + 6 OrderStages & rejects competing offer
+    # Buyer accepts cheapest offer -> creates Order + 7 OrderStages & rejects competing offer
     acc_resp = client.post(offers_url, {"action": "accept_offer", "offer_id": cheapest.pk})
     assert acc_resp.status_code == 302
     order = Order.objects.get(request=rfq)
     assert order.offer == cheapest
     assert order.total_amount == Decimal("47500.00")
-    assert OrderStage.objects.filter(order=order).count() == 6
+    assert OrderStage.objects.filter(order=order).count() == 7
 
     cheapest.refresh_from_db()
     other.refresh_from_db()

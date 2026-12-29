@@ -157,7 +157,13 @@ def test_document_upload_sha256_dedup_and_customs_review(client, delivery_env, t
     assert doc.status == "verified"
     assert doc.verified_by == delivery_env["customs"]
 
-    # Customs can also reject document if discrepancy found
-    assert client.post(upload_url, {"reject_doc_id": doc.pk}).status_code == 302
-    doc.refresh_from_db()
-    assert doc.status == "rejected"
+    # Customs can also reject an uploaded document if discrepancy found
+    client.force_login(delivery_env["supplier"])
+    pl_file = SimpleUploadedFile("packing_list.pdf", b"%PDF-1.4 packing list", content_type="application/pdf")
+    assert client.post(upload_url, {"doc_type": delivery_env["dt_pack"].pk, "file": pl_file}).status_code == 302
+    doc_pl = Document.objects.get(order=order, doc_type=delivery_env["dt_pack"])
+
+    client.force_login(delivery_env["customs"])
+    assert client.post(upload_url, {"reject_doc_id": doc_pl.pk}).status_code == 302
+    doc_pl.refresh_from_db()
+    assert doc_pl.status == "rejected"
